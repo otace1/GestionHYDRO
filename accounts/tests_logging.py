@@ -13,6 +13,7 @@ class LoggingSystemTest(TestCase):
         self.factory = RequestFactory()
         # MyUser.create_user takes username, role, password
         from accounts.models import Roles
+        Roles.objects.create(role='Other')
         self.role = Roles.objects.create(role='Admin')
         self.user = User.objects.create_user(username='testuser', role=self.role, password='password123')
 
@@ -122,6 +123,9 @@ class LoggingSystemTest(TestCase):
         from unittest.mock import patch
         from accounts.tasks import purge_old_logs
 
+        self.user.is_admin = True
+        self.user.save(update_fields=['is_admin'])
+
         old_date = timezone.now() - timezone.timedelta(days=31)
         recent_date = timezone.now() - timezone.timedelta(days=29)
         for action, timestamp in [('OLD_1', old_date), ('OLD_2', old_date), ('OLD_3', old_date), ('NEW', recent_date)]:
@@ -165,6 +169,8 @@ class LoggingSystemTest(TestCase):
         """
         from unittest.mock import patch, MagicMock
 
+        self.user.is_admin = True
+        self.user.save(update_fields=['is_admin'])
         self.client.login(username='testuser', password='password123')
         session = self.client.session
         session['purge_task_id'] = 'fake-id'

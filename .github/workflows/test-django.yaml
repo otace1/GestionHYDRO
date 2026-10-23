@@ -3,14 +3,6 @@ name: Django Tests
 on:
   workflow_dispatch:
   workflow_call:
-  push:
-    branches: ["Dockerized"]
-  pull_request:
-    branches: ["Dockerized"]
-
-concurrency:
-  group: django-tests-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:

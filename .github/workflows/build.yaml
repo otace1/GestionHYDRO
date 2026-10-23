@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   test_django_job:
-    uses: otace1/GestionHYDRO/.github/workflows/test-django.yaml@Dockerized
+    uses: ./.github/workflows/test-django.yaml
 
   build:
     needs: [test_django_job]
