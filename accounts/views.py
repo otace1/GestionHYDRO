@@ -1091,8 +1091,10 @@ def activityLogPurge(request):
     """
     Initiate asynchronous purge of old audit logs.
     """
-    days = int(request.POST.get('days', 90))
-    task = purge_old_logs.delay(days, request.user.id)
+    if not (request.user.role_id == 1 or request.user.is_admin):
+        return JsonResponse({'status': 'error', 'message': 'Permission refusée.'}, status=403)
+    task = purge_old_logs.delay(user_id=request.user.id)
+    request.session['purge_task_id'] = task.id
 
     return JsonResponse({
         'status': 'success',
@@ -1105,6 +1107,8 @@ def get_task_status(request, task_id):
     """
     Check the status of a Celery task.
     """
+    if not (request.user.role_id == 1 or request.user.is_admin) or request.session.get('purge_task_id') != task_id:
+        return JsonResponse({'status': 'error', 'message': 'Permission refusée.'}, status=403)
     task_result = AsyncResult(task_id)
     
     # When a task fails, task_result.result is an Exception object, which is not JSON serializable.

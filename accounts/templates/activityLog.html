@@ -42,11 +42,11 @@
         <button id="btnExportXlsx" class="btn btn-outline-success">
           <i class="fas fa-file-excel mr-1"></i> {% trans "Exporter Excel" %}
         </button>
-{#        {% if user.is_superuser %}#}
+        {% if user.role_id == 1 or user.is_admin %}
         <button id="btnPurgeLogs" class="btn btn-outline-danger">
           <i class="fas fa-trash-alt mr-1"></i> {% trans "Purger" %}
         </button>
-{#        {% endif %}#}
+        {% endif %}
       </div>
     </div>
 
@@ -251,7 +251,7 @@
                     <li>{% trans "Logs d'activité supprimés" %} : <span id="summary-activity">-</span></li>
                     <li>{% trans "Logs d'audit supprimés" %} : <span id="summary-audit">-</span></li>
                     <li>{% trans "Total supprimé" %} : <span id="summary-total">-</span></li>
-                    <li><strong>{% trans "Espace disque économisé" %} : <span id="summary-space">-</span></strong></li>
+                    <li>{% trans "Lots traités" %} : <span id="summary-batches">-</span></li>
                 </ul>
             </div>
         </div>
@@ -423,10 +423,7 @@
 
     // Purge logic
     $('#btnPurgeLogs').on('click', function() {
-        const days = prompt("{% trans 'Purger les logs de plus de combien de jours ? (Par défaut: 90)' %}", "90");
-        if (days === null) return;
-
-        const confirmMsg = "{% trans 'Êtes-vous sûr de vouloir supprimer définitivement les logs de plus de' %} " + days + " {% trans 'jours ?' %}";
+        const confirmMsg = "{% trans 'Êtes-vous sûr de vouloir supprimer définitivement les logs de plus de 30 jours ?' %}";
         if (!confirm(confirmMsg)) return;
 
         // Reset UI
@@ -441,7 +438,6 @@
             url: '{% url "activityLogPurge" %}',
             type: 'POST',
             data: {
-                'days': days,
                 'csrfmiddlewaretoken': '{{ csrf_token }}'
             },
             success: function(response) {
@@ -492,7 +488,7 @@
                     alert("{% trans 'Erreur lors de la vérification du statut.' %}");
                 }
             });
-        }, 1000);
+        }, 2000);
     }
 
     function showPurgeSummary(result) {
@@ -500,7 +496,7 @@
         $('#summary-activity').text(result.activity_count);
         $('#summary-audit').text(result.audit_count);
         $('#summary-total').text(result.total_deleted);
-        $('#summary-space').text(result.space_saved);
+        $('#summary-batches').text(result.batches);
         $('#purge-summary').show();
         $('#purge-modal-footer').show();
     }

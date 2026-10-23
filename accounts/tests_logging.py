@@ -118,41 +118,57 @@ class LoggingSystemTest(TestCase):
         # Should be cleared after request
         self.assertIsNone(get_current_request())
 
-    @override_settings(CELERY_TASK_ALWAYS_EAGER=True)
     def test_activity_log_purge(self):
-        # Create some old logs
-        old_date = timezone.now() - timezone.timedelta(days=100)
-        u1 = UserActivityLog.objects.create(user=self.user, action='OLD', description='Old activity')
-        UserActivityLog.objects.filter(id=u1.id).update(timestamp=old_date)
+        from unittest.mock import patch
+        from accounts.tasks import purge_old_logs
 
-        a1 = AuditLog.objects.create(actor=self.user, action='OLD', app_label='accounts', model_name='MyUser', object_pk='1')
-        AuditLog.objects.filter(id=a1.id).update(timestamp=old_date)
-
-        # Create some recent logs
-        UserActivityLog.objects.create(user=self.user, action='NEW', description='New activity')
-        AuditLog.objects.create(actor=self.user, action='NEW', app_label='accounts', model_name='MyUser', object_pk='1')
+        old_date = timezone.now() - timezone.timedelta(days=31)
+        recent_date = timezone.now() - timezone.timedelta(days=29)
+        for action, timestamp in [('OLD_1', old_date), ('OLD_2', old_date), ('OLD_3', old_date), ('NEW', recent_date)]:
+            activity = UserActivityLog.objects.create(user=self.user, action=action, description=action)
+            UserActivityLog.objects.filter(pk=activity.pk).update(timestamp=timestamp)
+            audit = AuditLog.objects.create(actor=self.user, action=action, app_label='accounts', model_name='MyUser', object_pk='1')
+            AuditLog.objects.filter(pk=audit.pk).update(timestamp=timestamp)
 
         self.client.login(username='testuser', password='password123')
 
-        # Call purge for logs older than 90 days
-        response = self.client.post(reverse('activityLogPurge'), {'days': '90'})
+        with patch('accounts.tasks.PURGE_BATCH_SIZE', 2), patch.object(purge_old_logs, 'update_state'):
+            result = purge_old_logs.run(user_id=self.user.id)
+        self.assertEqual(result['activity_count'], 3)
+        self.assertEqual(result['audit_count'], 3)
+        self.assertGreater(result['batches'], 2)
+
+        with patch('accounts.views.purge_old_logs.delay') as delay:
+            delay.return_value.id = 'purge-task'
+            response = self.client.post(reverse('activityLogPurge'), {'days': '1'})
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data['status'], 'success')
+        delay.assert_called_once_with(user_id=self.user.id)
 
-        # Verify old logs are gone
-        self.assertEqual(UserActivityLog.objects.filter(action='OLD').count(), 0)
-        self.assertEqual(AuditLog.objects.filter(action='OLD').count(), 0)
-
-        # Verify new logs remain
+        self.assertEqual(UserActivityLog.objects.filter(action__startswith='OLD_').count(), 0)
+        self.assertEqual(AuditLog.objects.filter(action__startswith='OLD_').count(), 0)
         self.assertEqual(UserActivityLog.objects.filter(action='NEW').count(), 1)
         self.assertEqual(AuditLog.objects.filter(action='NEW').count(), 1)
+
+    def test_non_staff_cannot_purge_logs(self):
+        from accounts.models import Roles
+        self.user.role = Roles.objects.create(role='Viewer')
+        self.user.save(update_fields=['role'])
+        self.client.login(username='testuser', password='password123')
+        response = self.client.post(reverse('activityLogPurge'))
+        self.assertEqual(response.status_code, 403)
 
     def test_get_task_status_exception_serialization(self):
         """
         Verify that get_task_status correctly handles Exception objects in task_result.result.
         """
         from unittest.mock import patch, MagicMock
+
+        self.client.login(username='testuser', password='password123')
+        session = self.client.session
+        session['purge_task_id'] = 'fake-id'
+        session.save()
         
         with patch('accounts.views.AsyncResult') as mock_async_result:
             mock_task = MagicMock()
@@ -160,10 +176,14 @@ class LoggingSystemTest(TestCase):
             mock_task.result = TypeError("Some error message")
             mock_async_result.return_value = mock_task
             
-            self.client.login(username='testuser', password='password123')
             response = self.client.get(reverse('task_status', kwargs={'task_id': 'fake-id'}))
             
             self.assertEqual(response.status_code, 200)
             data = response.json()
             self.assertEqual(data['task_status'], 'FAILURE')
             self.assertEqual(data['task_result'], "Some error message")
+
+    def test_task_status_requires_own_purge_task(self):
+        self.client.login(username='testuser', password='password123')
+        response = self.client.get(reverse('task_status', kwargs={'task_id': 'other-task'}))
+        self.assertEqual(response.status_code, 403)

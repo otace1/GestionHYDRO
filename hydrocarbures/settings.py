@@ -14,6 +14,7 @@ from django.core.management.utils import get_random_secret_key
 # import mysql.connector.django as mysql
 from django.contrib.messages import constants as messages
 from datetime import timedelta
+from celery.schedules import crontab
 
 # BASE_DIR definition
 
@@ -353,7 +354,7 @@ CELERY_ACCEPT_CONTENT = ["application/json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_BACKEND = "django-db"
-# CELERY_TIMEZONE = 'Africa/Lubumbashi'
+CELERY_TIMEZONE = 'Africa/Lubumbashi'
 
 
 # SECRET DELETION CODE
@@ -375,4 +376,12 @@ AUDIT_LOG_EXCLUDE_MODELS = [
     'django_celery_beat.solarschedule',
     'django_celery_beat.clockedschedule',
 ]
-AUDIT_LOG_RETENTION_DAYS = 90
+AUDIT_LOG_RETENTION_DAYS = 30
+
+
+CELERY_BEAT_SCHEDULE = {
+    'purge-logs-daily': {
+        'task': 'accounts.tasks.purge_old_logs',
+        'schedule': crontab(hour=2, minute=0),
+    },
+}

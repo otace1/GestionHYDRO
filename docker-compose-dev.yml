@@ -55,6 +55,21 @@ services:
       - app
       - redis
 
+  celery-beat:
+    container_name: celery-beat
+    restart: unless-stopped
+    build:
+      context: .
+    env_file:
+      - .env
+    volumes:
+      - .:/app/
+    entrypoint: []
+    command: celery -A hydrocarbures beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      - app
+      - redis
+
   flower:
     restart: unless-stopped
     container_name: flower-service

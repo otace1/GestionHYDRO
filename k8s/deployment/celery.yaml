@@ -31,3 +31,39 @@ spec:
             limits:
               memory: "1Gi"
               cpu: "500m"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gestionhydro-celery-beat
+  labels:
+    app: gestionhydro-celery-beat
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gestionhydro-celery-beat
+  template:
+    metadata:
+      labels:
+        app: gestionhydro-celery-beat
+    spec:
+      imagePullSecrets:
+        - name: otace
+      containers:
+        - name: celery-beat
+          image: registry.digitalocean.com/otace/gestionhydro-amd64:latest
+          imagePullPolicy: Always
+          envFrom:
+            - secretRef:
+                name: django-deploy-env
+          command: ["celery", "-A", "hydrocarbures", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
