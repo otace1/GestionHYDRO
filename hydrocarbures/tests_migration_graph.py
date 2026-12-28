@@ -7,3 +7,7 @@ class ReleaseMigrationGraphTests(SimpleTestCase):
         state = MigrationLoader(None).project_state()
         self.assertIn(('enreg', 'cargaison'), state.models)
         self.assertIn(('accounts', 'myuser'), state.models)
+        self.assertIn(('enreg', 'liquidationmodel'), state.models)
+        self.assertIn(('accounts', 'auditlog'), state.models)
+        self.assertIn('updated_at', state.models['accounts', 'signaturesmodel'].fields)
+        self.assertIn('object_id', state.models['accounts', 'useractivitylog'].fields)

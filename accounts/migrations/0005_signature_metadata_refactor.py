@@ -3,7 +3,35 @@
 from django.db import migrations, models
 
 
+class AddFieldIfMissing(migrations.AddField):
+    """Allow a retry after MySQL committed earlier DDL in this migration."""
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.model_name)
+        field = model._meta.get_field(self.name)
+        with schema_editor.connection.cursor() as cursor:
+            columns = {
+                column.name for column in schema_editor.connection.introspection.get_table_description(
+                    cursor, model._meta.db_table
+                )
+            }
+        if field.column not in columns:
+            super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+
+class AddIndexIfMissing(migrations.AddIndex):
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.model_name)
+        with schema_editor.connection.cursor() as cursor:
+            constraints = schema_editor.connection.introspection.get_constraints(
+                cursor, model._meta.db_table
+            )
+        if self.index.name not in constraints:
+            super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+
 class Migration(migrations.Migration):
+    atomic = False
 
     dependencies = [
         ('accounts', '0004_affectationville_accounts_af_usernam_e45a24_idx'),
@@ -11,52 +39,57 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='byte_size',
             field=models.PositiveIntegerField(default=0),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='content_type',
             field=models.CharField(default='image/png', max_length=64),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='created_at',
             field=models.DateTimeField(auto_now_add=True, null=True),
             preserve_default=False,
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='file_name',
             field=models.CharField(blank=True, max_length=255, null=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='height',
             field=models.PositiveIntegerField(blank=True, null=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='sha256',
             field=models.CharField(blank=True, db_index=True, max_length=64),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='source',
             field=models.CharField(choices=[('draw', 'Drawn on screen'), ('upload', 'Uploaded PNG'), ('legacy', 'Legacy import')], default='draw', max_length=20),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='signaturesmodel',
             name='width',
             field=models.PositiveIntegerField(blank=True, null=True),
         ),
-        migrations.AddIndex(
+        AddFieldIfMissing(
+            model_name='signaturesmodel',
+            name='updated_at',
+            field=models.DateTimeField(auto_now=True, null=True),
+        ),
+        AddIndexIfMissing(
             model_name='signaturesmodel',
             index=models.Index(fields=['userId', 'updated_at'], name='accounts_si_userId__7f94cb_idx'),
         ),
-        migrations.AddIndex(
+        AddIndexIfMissing(
             model_name='signaturesmodel',
             index=models.Index(fields=['sha256'], name='accounts_si_sha256_82111e_idx'),
         ),
