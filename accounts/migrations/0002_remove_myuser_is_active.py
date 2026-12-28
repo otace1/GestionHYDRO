@@ -9,9 +9,7 @@ class Migration(migrations.Migration):
         ('accounts', '0001_initial'),
     ]
 
-    operations = [
-        migrations.RemoveField(
-            model_name='myuser',
-            name='is_active',
-        ),
-    ]
+    # The committed 0001 state never declared is_active. Keep this historical
+    # migration name for databases that recorded it, without removing a field
+    # that does not exist in the migration state.
+    operations = []
