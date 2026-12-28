@@ -308,7 +308,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 
 # Sentry
 # Read config from environment to support all environments (dev/staging/prod)
-SENTRY_DSN = os.environ.get("SENTRY_DSN", "https://0b479a1d226644afad74678a3d3779a9@o554823.ingest.sentry.io/4505436514746368")
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
 SENTRY_ENV = os.environ.get("SENTRY_ENV", "development")
 SENTRY_RELEASE = os.environ.get("SENTRY_RELEASE", "")
 try:
