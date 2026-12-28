@@ -1,28 +1,13 @@
-from datetime import datetime as dt
-
 from django.db.models import *
+from django.utils import timezone
 
 from accounts.models import *
 from enreg.models import *
+import datetime as dt
 
 
 def codeLabo(v):
-    ville = v
-    # Get the current date
-    current_date = dt.now()
-    code = LaboReception.objects.filter(
-        datereceptionlabo__month=current_date.month,
-        datereceptionlabo__year=current_date.year,
-        idcargaison__idcargaison__entrepot__ville=ville
-    ).aggregate(Max('codelabo'))
-
-    codelabo = code.get('codelabo__max')
-    if codelabo is None:
-        codelabo = 1
-    else:
-        codelabo = int(codelabo) + 1
-
-    return codelabo
+    return generate_labo_code(v)
 
 #
 # def generate_labo_code(ville_id):
@@ -52,13 +37,17 @@ def codeLabo(v):
 #     return last_code
 
 def generate_labo_code(ville_id):
-    current_date = dt.now()
-    current_month = current_date.month
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+    next_month = (month_start.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    tz = timezone.get_current_timezone()
+    start = timezone.make_aware(dt.datetime.combine(month_start, dt.time.min), tz)
+    end = timezone.make_aware(dt.datetime.combine(next_month, dt.time.min), tz)
 
     # Get the maximum code for the specified city and current month
     max_code_dict = LaboReception.objects.filter(
-        datereceptionlabo__month=current_month,
-        datereceptionlabo__year=current_date.year,
+        datereceptionlabo__gte=start,
+        datereceptionlabo__lt=end,
         idcargaison__idcargaison__entrepot__ville=ville_id
     ).aggregate(max_code=Max('codelabo'))
 

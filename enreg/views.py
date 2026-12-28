@@ -6,11 +6,12 @@ from datetime import date, datetime
 import pyqrcode
 from PIL import Image
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Q
-from django.http import JsonResponse, FileResponse
+from django.http import JsonResponse, FileResponse, HttpResponseForbidden
 from django.shortcuts import render, HttpResponse, redirect, get_object_or_404
 from django.template.loader import render_to_string
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
 
@@ -34,9 +35,15 @@ def getCargaison(request):
 
 
 # Affichage du Tableau
+def _can_register_cargaison(user):
+    return user.role_id in (1, 2)
+
+
 @login_required(login_url='login')
 def showTableauTemplate(request):
     user = request.user
+    if not _can_register_cargaison(user):
+        return HttpResponseForbidden()
     today = date.today()
     q = request.GET.get('q')
     f = request.GET.get('f')
@@ -60,7 +67,7 @@ def showTableauTemplate(request):
     form = Ajoutcargaison()
     table = CargaisonTable(qs)
     template = 'cargaison/cargaison.html'
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator, "per_page": 5}).configure(table)
+    RequestConfig(request, paginate={"paginator_class": LazyPaginator, "per_page": 15}).configure(table)
     context = {
         'table': table,
         'form': form,
@@ -70,7 +77,10 @@ def showTableauTemplate(request):
 
 
 @login_required(login_url='login')
+@require_GET
 def cargaison_create_form(request):
+    if not _can_register_cargaison(request.user):
+        return JsonResponse({'error': "Accès refusé."}, status=403)
     form = Ajoutcargaison()
     html = render_to_string('cargaison/partial_create_form.html', {'form': form}, request=request)
     return JsonResponse({'html': html})
@@ -78,8 +88,11 @@ def cargaison_create_form(request):
 
 @login_required(login_url='login')
 @require_POST
+@transaction.atomic
 def cargaison_create(request):
     user = request.user
+    if not _can_register_cargaison(user):
+        return JsonResponse({'error': "Accès refusé."}, status=403)
     form = Ajoutcargaison(request.POST)
     if form.is_valid():
         instance = Cargaison(
@@ -114,6 +127,25 @@ def cargaison_create(request):
     else:
         html = render_to_string('cargaison/partial_create_form.html', {'form': form}, request=request)
         return JsonResponse({'success': False, 'html': html}, status=400)
+
+
+def certificate_verify(request, token):
+    cargaison = get_object_or_404(
+        Cargaison.objects.select_related('importateur', 'produit', 'entrepot'),
+        certificate_verification_token=token
+    )
+    impression = ImpressionResultat.objects.filter(idcargaison=cargaison).first()
+    is_valid = bool(impression and impression.isPrinted)
+
+    context = {
+        'cargaison': cargaison,
+        'impression': impression,
+        'is_valid': is_valid,
+        'certificate_number': cargaison.num_certificat_qualite,
+        'code_labo': cargaison.code_labo,
+        'verification_token': token,
+    }
+    return render(request, 'cargaison/certificate_verify.html', context)
 
 
 # Create your views here.
@@ -177,6 +209,12 @@ class GestionCargaison():
                 # Extract form data
                 form = Ajoutcargaison(request.POST, request.FILES)
                 if form.is_valid():
+                    # Check volume limit for Camion citerne
+                    typeunitetransport = form.cleaned_data['typeunitetransport']
+                    volume = form.cleaned_data['volume']
+                    if typeunitetransport and typeunitetransport.unitetransport.strip().upper() == "CAMION CITERNE" and volume > 40:
+                        return JsonResponse({'error': 'Pour un Camion citerne, le volume ne peut pas dépasser 40.'}, status=400)
+
                     voie = form.cleaned_data['voie']
                     frontiere = form.cleaned_data['frontiere']
                     typeunitetransport = form.cleaned_data['typeunitetransport']
@@ -325,7 +363,11 @@ class GestionCargaison():
 
 @login_required(login_url='login')
 def cargaison_details_partial(request, pk):
-    cargaison = get_object_or_404(Cargaison, pk=pk)
+    cargaison = get_object_or_404(
+        Cargaison.objects.select_related('importateur', 'entrepot', 'produit'),
+        pk=pk,
+        user=str(request.user.id),
+    )
 
     # Generate QR Code as base64 for preview
     qr = pyqrcode.create(cargaison.qrcode, encoding='utf-8')
@@ -342,7 +384,7 @@ def cargaison_details_partial(request, pk):
 
 @login_required(login_url='login')
 def cargaison_qrcode_download(request, pk):
-    cargaison = get_object_or_404(Cargaison, pk=pk)
+    cargaison = get_object_or_404(Cargaison, pk=pk, user=str(request.user.id))
     qr = pyqrcode.create(cargaison.qrcode, encoding='utf-8')
     buffer = io.BytesIO()
     qr.png(buffer, scale=10)

@@ -1,507 +1,184 @@
 {% extends 'base_template/base_template.html' %}
 {% load i18n %}
-
-{% block content %}
-
+{% block extra_css %}
 <style>
-  /* Small, clean helpers */
-  .tf-toolbar .form-control, .tf-toolbar .btn { height: calc(1.5em + .75rem + 2px); }
-  #data-table-wrapper { position: relative; }
-  #data-table-wrapper .loading-spinner{
-    display:none; position:absolute; inset:0; background:rgba(255,255,255,.6);
-    z-index: 5; align-items:center; justify-content:center;
-  }
-  #data-table-wrapper .loading-spinner::after{
-    content:""; width:2.2rem; height:2.2rem; border:.3rem solid #cbd5e1;
-    border-top-color:#0d6efd; border-radius:50%; display:block; animation:spin 1s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .badge-action { font-size: 0.75rem; }
-  .text-xs { font-size: .78rem; }
+.audit-page { color:#19364b; }
+.audit-head { background:#183c59; border-left:5px solid #3fa4bd; color:#fff; padding:18px 22px; border-radius:7px; display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:13px; }
+.audit-head h1 { font-size:1.4rem; font-weight:700; margin:0 0 3px; }
+.audit-head p { color:#d6e7f0; font-size:.83rem; margin:0; }
+.audit-head-actions { display:flex; gap:7px; flex-wrap:wrap; }
+.audit-head-actions .btn { font-size:.79rem; font-weight:600; white-space:nowrap; }
+.audit-head-actions .btn-outline-light { border-color:#adc8d7; }
+.audit-head-actions .btn-light { color:#174968; }
+.audit-panel { border:1px solid #dce5ec; border-radius:7px; box-shadow:none; margin-bottom:13px; }
+.audit-panel .card-body { padding:13px 16px; }
+.audit-filter label { color:#506c80; font-size:.77rem; font-weight:600; margin-bottom:4px; }
+.audit-filter .form-control { height:35px; border-color:#cfdae3; font-size:.83rem; }
+.audit-filter .btn { height:35px; font-size:.79rem; }
+.audit-table-title { padding:10px 16px; border-bottom:1px solid #dce5ec; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.audit-table-title h2 { font-size:.96rem; font-weight:700; margin:0; }
+.audit-table-title small { color:#6b8191; }
+.audit-table-wrap { overflow-x:auto; }
+#data-table { min-width:1040px; width:100% !important; table-layout:fixed; margin:0; border-collapse:collapse; }
+#data-table th:nth-child(1) { width:62px; }
+#data-table th:nth-child(2) { width:142px; }
+#data-table th:nth-child(3) { width:150px; }
+#data-table th:nth-child(4) { width:104px; }
+#data-table th:nth-child(5) { width:132px; }
+#data-table th:nth-child(7) { width:90px; }
+#data-table th:nth-child(8) { width:76px; }
+#data-table thead th { border:0; border-bottom:1px solid #cad8e1; background:#eaf2f7; color:#36546b; font-size:.74rem; font-weight:700; padding:8px 9px; white-space:nowrap; }
+#data-table tbody td { border:0; border-bottom:1px solid #e6edf2; padding:6px 9px; font-size:.8rem; line-height:1.25; white-space:nowrap; vertical-align:middle; overflow:hidden; text-overflow:ellipsis; }
+#data-table tbody tr:nth-child(even) { background:#fbfdfe; }
+#data-table tbody tr:hover { background:#f1f7fb; box-shadow:inset 3px 0 #3fa4bd; }
+#data-table .log-description { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#data-table .badge { padding:4px 7px; font-size:.71rem; font-weight:650; letter-spacing:0; }
+#data-table .log-detail-link { padding:3px 8px; font-size:.76rem; font-weight:600; }
+.audit-page .dataTables_filter { display:none; }
+.audit-page .dataTables_wrapper .row { align-items:center; margin-top:5px; }
+.audit-page .dataTables_info,.audit-page .dataTables_paginate,.audit-page .dataTables_length { font-size:.78rem; color:#657c8d; padding-top:5px; }
+.audit-page .dataTables_length select { height:30px; min-width:62px; padding:2px 22px 2px 7px; font-size:.78rem; border-color:#cedae3; }
+.audit-page .page-link { padding:.28rem .52rem; min-width:29px; text-align:center; }
+.audit-page .dataTables_processing { display:none !important; }
+.audit-page :focus-visible { outline:2px solid #1784ab; outline-offset:2px; }
+#modal-purge-progress .modal-content { border:0; border-radius:8px; overflow:hidden; }
+#modal-purge-progress .modal-header { background:#183c59; color:#fff; padding:13px 18px; }
+@media(max-width:900px) { .audit-head { flex-direction:column; align-items:stretch; } }
 </style>
-
-<section class="content">
-  <div class="container-fluid">
-
-    <!-- Header -->
-    <div class="d-flex align-items-start justify-content-between mb-3">
-      <div>
-        <h1 class="h3 mb-0">{% trans "Journal d'activités" %}</h1>
-        <small class="text-muted">
-          {% trans "Filtrez, recherchez, exportez et archivez les événements pour l’audit et le suivi." %}
-        </small>
-      </div>
-
-      <div class="d-flex gap-2">
-        <button id="btnRefresh" class="btn btn-outline-secondary">
-          <i class="fas fa-sync-alt mr-1"></i> {% trans "Actualiser" %}
-        </button>
-        <button id="btnExportCsv" class="btn btn-outline-primary">
-          <i class="fas fa-file-csv mr-1"></i> {% trans "Exporter CSV" %}
-        </button>
-        <button id="btnExportXlsx" class="btn btn-outline-success">
-          <i class="fas fa-file-excel mr-1"></i> {% trans "Exporter Excel" %}
-        </button>
-        {% if user.role_id == 1 or user.is_admin %}
-        <button id="btnPurgeLogs" class="btn btn-outline-danger">
-          <i class="fas fa-trash-alt mr-1"></i> {% trans "Purger" %}
-        </button>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Filters / Controls -->
-    <div class="card card-outline card-secondary tf-toolbar">
-      <div class="card-body">
-        <div class="row">
-          <div class="col-lg-3 mb-2">
-            <label class="mb-1 text-xs">{% trans "Recherche" %}</label>
-            <input id="logSearch" type="text" class="form-control"
-                   placeholder="{% trans 'Utilisateur, action, description…' %}">
-          </div>
-
-          <div class="col-lg-2 mb-2">
-            <label class="mb-1 text-xs">{% trans "Source" %}</label>
-            <select id="sourceFilter" class="form-control">
-              <option value="audit">{% trans "Audit Données" %}</option>
-              <option value="activity">{% trans "Activités Utilisateur" %}</option>
-            </select>
-          </div>
-
-          <div class="col-lg-2 mb-2">
-            <label class="mb-1 text-xs">{% trans "Utilisateur" %}</label>
-            <input id="userFilter" type="text" class="form-control"
-                   placeholder="{% trans 'username…' %}">
-          </div>
-
-          <div class="col-lg-2 mb-2">
-            <label class="mb-1 text-xs">{% trans "Action" %}</label>
-            <select id="actionFilter" class="form-control">
-              <option value="">{% trans "Toutes" %}</option>
-              <option value="CREATE">CREATE</option>
-              <option value="UPDATE">UPDATE</option>
-              <option value="DELETE">DELETE</option>
-              <option value="LOGIN">LOGIN</option>
-              <option value="LOGOUT">LOGOUT</option>
-              <option value="EXPORT">EXPORT</option>
-              <option value="OTHER">OTHER</option>
-            </select>
-            <small class="text-muted text-xs d-block mt-1">
-              {% trans "Optionnel: adaptez selon vos valeurs d’action." %}
-            </small>
-          </div>
-
-          <div class="col-lg-2 mb-2">
-            <label class="mb-1 text-xs">{% trans "Du" %}</label>
-            <input id="dateFrom" type="date" class="form-control">
-          </div>
-
-          <div class="col-lg-2 mb-2">
-            <label class="mb-1 text-xs">{% trans "Au" %}</label>
-            <input id="dateTo" type="date" class="form-control">
-          </div>
-
-          <div class="col-lg-1 mb-2 d-flex align-items-end">
-            <button id="btnResetFilters" class="btn btn-outline-secondary btn-block">
-              {% trans "Reset" %}
-            </button>
-          </div>
-        </div>
-
-        <div class="row mt-1">
-          <div class="col-lg-3 mb-2">
-            <label class="mb-1 text-xs">{% trans "Niveau" %}</label>
-            <select id="levelFilter" class="form-control">
-              <option value="">{% trans "Tous" %}</option>
-              <option value="INFO">INFO</option>
-              <option value="WARNING">WARNING</option>
-              <option value="ERROR">ERROR</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </select>
-            <small class="text-muted text-xs d-block mt-1">
-              {% trans "Si votre modèle de logs supporte un niveau." %}
-            </small>
-          </div>
-
-          <div class="col-lg-3 mb-2">
-            <label class="mb-1 text-xs">{% trans "Type / Module" %}</label>
-            <input id="moduleFilter" type="text" class="form-control" placeholder="{% trans 'ex: accounts, labo…' %}">
-          </div>
-
-          <div class="col-lg-3 mb-2">
-            <label class="mb-1 text-xs">{% trans "Adresse IP" %}</label>
-            <input id="ipFilter" type="text" class="form-control" placeholder="{% trans 'ex: 41.***.***.***' %}">
-          </div>
-
-          <div class="col-lg-3 mb-2 d-flex align-items-end justify-content-between">
-            <div class="custom-control custom-switch">
-              <input type="checkbox" class="custom-control-input" id="onlyMine">
-              <label class="custom-control-label" for="onlyMine">{% trans "Mes activités" %}</label>
-            </div>
-
-            <button id="btnApplyFilters" class="btn btn-primary">
-              <i class="fas fa-filter mr-1"></i> {% trans "Appliquer" %}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Table -->
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">{% trans "Événements" %}</h3>
-        <div class="card-tools">
-          <button type="button" class="btn btn-tool" data-card-widget="collapse" title="{% trans 'Réduire' %}">
-            <i class="fas fa-minus"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="card-body">
-        <div id="data-table-wrapper">
-          <div class="loading-spinner"></div>
-
-          <table id="data-table" class="table table-hover table-bordered display responsive" style="width:100%">
-            <thead>
-              <tr>
-                <th>{% trans "ID" %}</th>
-                <th>{% trans "Utilisateur" %}</th>
-                <th>{% trans "Date/Heure" %}</th>
-                <th>{% trans "Action" %}</th>
-                <th>{% trans "Description" %}</th>
-                <th class="text-center">{% trans "Détails" %}</th>
-              </tr>
-            </thead>
-          </table>
-        </div>
-      </div>
-
-      <div class="card-footer text-muted text-xs">
-        <span>{% trans "Conseil:" %}</span>
-        {% trans "définissez une politique de rétention (ex: 90 jours), activez l’export, et limitez l’accès au journal aux rôles autorisés." %}
-      </div>
+{% endblock %}
+{% block content %}
+<section class="content audit-page"><div class="container-fluid">
+  <div class="audit-head">
+    <div><h1>{% trans "Journal d’activités" %}</h1><p>{% trans "Suivez les opérations et les changements enregistrés dans TrackFlow+." %}</p></div>
+    <div class="audit-head-actions">
+      <button id="btnRefresh" type="button" class="btn btn-sm btn-outline-light"><i class="fas fa-sync-alt mr-1"></i>{% trans "Actualiser" %}</button>
+      <button id="btnExportCsv" type="button" class="btn btn-sm btn-light"><i class="fas fa-file-csv mr-1"></i>{% trans "CSV" %}</button>
+      <button id="btnExportXlsx" type="button" class="btn btn-sm btn-light"><i class="fas fa-file-excel mr-1"></i>{% trans "Excel" %}</button>
+      {% if can_view_audit %}<button id="btnPurgeLogs" type="button" class="btn btn-sm btn-outline-light"><i class="fas fa-trash-alt mr-1"></i>{% trans "Purger les anciens journaux" %}</button>{% endif %}
     </div>
   </div>
-</section>
-
-<!-- Detail Modal -->
-<div class="modal fade" id="modal-log-detail" tabindex="-1" role="dialog" aria-hidden="true">
-  <div class="modal-dialog modal-lg" role="document">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">{% trans "Détail de l’activité" %}</h5>
-        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
-      </div>
-      <div class="modal-body">
-        <div class="row">
-          <div class="col-md-6">
-            <table class="table table-sm table-borderless mb-0">
-              <tr><th style="width: 40%">{% trans "ID" %}</th><td id="d-id">-</td></tr>
-              <tr><th>{% trans "Utilisateur" %}</th><td id="d-user">-</td></tr>
-              <tr><th>{% trans "Date/Heure" %}</th><td id="d-ts">-</td></tr>
-              <tr><th>{% trans "Action" %}</th><td id="d-action">-</td></tr>
-              <tr><th>{% trans "Status" %}</th><td id="d-status">-</td></tr>
-            </table>
-          </div>
-          <div class="col-md-6">
-            <table class="table table-sm table-borderless mb-0">
-              <tr><th style="width: 40%">{% trans "Module" %}</th><td id="d-module">-</td></tr>
-              <tr><th>{% trans "IP" %}</th><td id="d-ip">-</td></tr>
-              <tr><th>{% trans "Correlation ID" %}</th><td id="d-request-id" class="text-xs">-</td></tr>
-            </table>
-          </div>
-        </div>
-        <hr>
-        <div class="px-2">
-          <label class="text-xs text-muted mb-1">{% trans "Description" %}</label>
-          <p id="d-desc" class="mb-3"></p>
-          
-          <div id="d-changes-wrapper" style="display:none">
-            <label class="text-xs text-muted mb-1">{% trans "Changements / Données" %}</label>
-            <pre id="d-changes" class="bg-light p-2 border rounded" style="max-height: 300px; overflow: auto; font-size: 0.75rem;"></pre>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">{% trans "Fermer" %}</button>
-      </div>
+  {% if can_view_audit %}<p class="small text-muted mb-2 px-1">{% trans "Conservation des journaux :" %} {{ retention_days }} {% trans "jours" %}. {% if purge_enabled %}{% trans "Purge automatique quotidienne à" %} {{ purge_time }} (Africa/Lubumbashi).{% else %}{% trans "Purge automatique désactivée." %}{% endif %}</p>{% endif %}
+  <div id="page-message" class="alert d-none" role="status"></div>
+  <div class="card audit-panel"><div class="card-body audit-filter">
+    <div class="row">
+      <div class="col-xl-3 col-md-4 mb-2"><label for="logSearch">{% trans "Recherche" %}</label><input id="logSearch" type="search" class="form-control" maxlength="100" placeholder="{% trans 'Utilisateur, action ou dossier' %}"></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="sourceFilter">{% trans "Source" %}</label><select id="sourceFilter" class="form-control">{% if can_view_audit %}<option value="audit">{% trans "Audit des données" %}</option>{% endif %}<option value="activity">{% trans "Activités utilisateur" %}</option></select></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="userFilter">{% trans "Utilisateur" %}</label><input id="userFilter" type="search" class="form-control" maxlength="50" placeholder="{% trans 'Identifiant' %}"></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="actionFilter">{% trans "Action" %}</label><select id="actionFilter" class="form-control"><option value="">{% trans "Toutes" %}</option><option value="CREATE">CREATE</option><option value="UPDATE">UPDATE</option><option value="DELETE">DELETE</option><option value="LOGIN">LOGIN</option><option value="LOGOUT">LOGOUT</option><option value="PURGE">PURGE</option></select></div>
+      <div class="col-xl-3 col-md-4 mb-2"><label for="moduleFilter">{% trans "Module ou type" %}</label><input id="moduleFilter" type="search" class="form-control" maxlength="60" placeholder="{% trans 'Ex. : accounts, cargaison' %}"></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="dateFrom">{% trans "Du" %}</label><input id="dateFrom" type="date" class="form-control" value="{{ default_date_from|date:'Y-m-d' }}"></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="dateTo">{% trans "Au" %}</label><input id="dateTo" type="date" class="form-control" value="{{ default_date_to|date:'Y-m-d' }}"></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="statusFilter">{% trans "Résultat" %}</label><select id="statusFilter" class="form-control"><option value="">{% trans "Tous" %}</option><option value="success">{% trans "Réussi" %}</option><option value="failure">{% trans "Échec" %}</option></select></div>
+      <div class="col-xl-2 col-md-4 mb-2"><label for="ipFilter">{% trans "Adresse IP" %}</label><input id="ipFilter" type="search" class="form-control" maxlength="45" placeholder="{% trans 'Adresse IP' %}"></div>
+      {% if can_view_audit %}<div class="col-xl-2 col-md-4 mb-2 d-flex align-items-end"><div class="custom-control custom-switch mb-2"><input id="onlyMine" type="checkbox" class="custom-control-input"><label for="onlyMine" class="custom-control-label">{% trans "Mes événements" %}</label></div></div>{% endif %}
+      <div class="col-xl-2 col-md-4 mb-2 d-flex align-items-end" style="gap:6px;"><button id="btnApplyFilters" type="button" class="btn btn-primary btn-sm flex-fill">{% trans "Appliquer" %}</button><button id="btnResetFilters" type="button" class="btn btn-outline-secondary btn-sm flex-fill">{% trans "Réinitialiser" %}</button></div>
     </div>
+    <small class="text-muted">{% trans "Les 30 derniers jours sont affichés au départ. Effacez les dates pour consulter toute la période." %}</small>
+    <small id="filter-pending" class="text-primary ml-2 d-none" role="status">{% trans "Filtres modifiés : cliquez sur Appliquer." %}</small>
+  </div></div>
+  <div class="card audit-panel">
+    <div class="audit-table-title"><h2>{% trans "Événements" %}</h2><small>{% trans "Les exports incluent les résultats filtrés, jusqu’à 10 000 lignes." %}</small></div>
+    <div class="card-body"><div class="audit-table-wrap">
+      <table id="data-table" class="table table-hover w-100">
+        <thead><tr><th>ID</th><th>{% trans "Date et heure" %}</th><th>{% trans "Utilisateur" %}</th><th>{% trans "Action" %}</th><th>{% trans "Module" %}</th><th>{% trans "Description" %}</th><th>{% trans "Résultat" %}</th><th class="text-right">{% trans "Détail" %}</th></tr></thead>
+      </table>
+    </div></div>
   </div>
+</div></section>
+{% if can_view_audit %}
+<div class="modal fade" id="modal-purge-progress" data-backdrop="static" data-keyboard="false" tabindex="-1" role="dialog" aria-labelledby="purge-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title h5" id="purge-title">{% trans "Purge des anciens journaux" %}</h2></div>
+    <div class="modal-body"><p id="purge-status-text">{% trans "Préparation…" %}</p><div class="progress"><div id="purge-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width:0%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">0%</div></div><div id="purge-summary" class="small mt-3 d-none"></div></div>
+    <div class="modal-footer"><button id="purge-close" type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal" disabled>{% trans "Fermer" %}</button></div>
+  </div></div>
 </div>
-
-<!-- Purge Progress Modal -->
-<div class="modal fade" id="modal-purge-progress" data-backdrop="static" data-keyboard="false" tabindex="-1" role="dialog" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered" role="document">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">{% trans "Purge des logs" %}</h5>
-      </div>
-      <div class="modal-body">
-        <div id="purge-step-progress">
-            <p id="purge-status-text">{% trans "Initialisation..." %}</p>
-            <div class="progress mb-3" style="height: 25px;">
-              <div id="purge-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
-            </div>
-        </div>
-        <div id="purge-summary" style="display: none;">
-            <div class="alert alert-success">
-                <h5><i class="icon fas fa-check"></i> {% trans "Purge terminée !" %}</h5>
-                <ul class="mb-0">
-                    <li>{% trans "Logs d'activité supprimés" %} : <span id="summary-activity">-</span></li>
-                    <li>{% trans "Logs d'audit supprimés" %} : <span id="summary-audit">-</span></li>
-                    <li>{% trans "Total supprimé" %} : <span id="summary-total">-</span></li>
-                    <li>{% trans "Lots traités" %} : <span id="summary-batches">-</span></li>
-                </ul>
-            </div>
-        </div>
-      </div>
-      <div class="modal-footer" id="purge-modal-footer" style="display: none;">
-        <button type="button" class="btn btn-primary" data-dismiss="modal">OK</button>
-      </div>
-    </div>
-  </div>
-</div>
-
+{% endif %}
+{% endblock %}
+{% block extra_js %}
 <script>
-  // ---- Helpers for export without backend (uses current DataTables filter) ----
-  function downloadBlob(content, filename, mime) {
-    const blob = new Blob([content], { type: mime });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
+$(function(){
+  const csrf='{{ csrf_token }}', detailPattern='{% url "activityLogDetail" "audit" 0 %}';
+  function escapeHtml(value){return $('<div>').text(value==null?'':String(value)).html();}
+  function message(text,success){$('#page-message').removeClass('d-none alert-danger alert-success').addClass(success?'alert-success':'alert-danger').text(text);}
+  function filters(){
+    return {source:$('#sourceFilter').val(),q:$('#logSearch').val(),user:$('#userFilter').val(),action:$('#actionFilter').val(),module:$('#moduleFilter').val(),ip:$('#ipFilter').val(),date_from:$('#dateFrom').val(),date_to:$('#dateTo').val(),status:$('#statusFilter').val(),only_mine:$('#onlyMine').is(':checked')?'1':'0'};
   }
-
-  function exportCurrentTableToCSV(dt) {
-    const rows = dt.rows({ search: 'applied' }).data().toArray();
-    const header = ["ID","Utilisateur","Date/Heure","Action","Description"];
-    const escape = (v) => {
-      const s = (v ?? "").toString().replace(/"/g,'""');
-      return `"${s}"`;
-    };
-    const lines = [header.map(escape).join(",")].concat(
-      rows.map(r => [r.id, r.user__username, r.timestamp, r.action, r.description].map(escape).join(","))
-    );
-    downloadBlob(lines.join("\n"), "activity_logs.csv", "text/csv;charset=utf-8");
-  }
-
-  $(document).ready(function () {
-
-    // DataTable
-    const dt = $('#data-table').DataTable({
-      lengthChange: true,
-      ordering: false,
-      processing: true,
-      serverSide: true,
-      responsive: true,
-      pageLength: 25,
-      ajax: {
-        url: '{% url "activityLogResponse" %}',
-        type: 'POST',
-        data: function(d){
-          d.csrfmiddlewaretoken = '{{ csrf_token }}';
-          d.source = $('#sourceFilter').val();
-          d.q = $('#logSearch').val();
-          d.user = $('#userFilter').val();
-          d.action = $('#actionFilter').val();
-          d.level = $('#levelFilter').val();
-          d.module = $('#moduleFilter').val();
-          d.ip = $('#ipFilter').val();
-          d.date_from = $('#dateFrom').val();
-          d.date_to = $('#dateTo').val();
-          d.only_mine = $('#onlyMine').is(':checked') ? 1 : 0;
-        },
-        beforeSend: function() { $('#data-table-wrapper .loading-spinner').css('display','flex'); },
-        complete: function() { $('#data-table-wrapper .loading-spinner').hide(); }
-      },
-      columns: [
-        { data: 'id' },
-        { data: 'user__username' },
-        { data: 'timestamp' },
-        {
-          data: 'action',
-          render: function(val){
-            const v = (val || '').toString().toUpperCase();
-            let cls = 'badge-secondary';
-            if (v.includes('DELETE')) cls = 'badge-danger';
-            else if (v.includes('CREATE')) cls = 'badge-success';
-            else if (v.includes('UPDATE')) cls = 'badge-info';
-            else if (v.includes('LOGIN')) cls = 'badge-primary';
-            else if (v.includes('ERROR')) cls = 'badge-danger';
-            return `<span class="badge ${cls} badge-action">${v || '-'}</span>`;
-          }
-        },
-        {
-          data: 'description',
-          render: function(val){
-            const s = (val || '').toString();
-            return s.length > 140 ? (s.slice(0,140) + '…') : s;
-          }
-        },
-        {
-          data: null,
-          className: 'text-center',
-          render: function(_, __, row){
-            return `
-              <button class="btn btn-sm btn-outline-primary btn-log-detail" data-id="${row.id}">
-                <i class="fas fa-eye"></i>
-              </button>
-            `;
-          }
-        }
-      ]
-    });
-
-    // Search debounce
-    let t = null;
-    $('#logSearch').on('keyup', function(){
-      clearTimeout(t);
-      t = setTimeout(() => dt.ajax.reload(), 250);
-    });
-
-    // Apply / Reset
-    $('#btnApplyFilters').on('click', function(){ dt.ajax.reload(); });
-    $('#btnRefresh').on('click', function(){ dt.ajax.reload(null, false); });
-
-    $('#btnResetFilters').on('click', function(){
-      $('#logSearch,#userFilter,#moduleFilter,#ipFilter').val('');
-      $('#actionFilter,#levelFilter').val('');
-      $('#dateFrom,#dateTo').val('');
-      $('#onlyMine').prop('checked', false);
-      dt.ajax.reload();
-    });
-
-    // Export (front-only). If you prefer server export, replace by window.location to an export endpoint.
-    $('#btnExportCsv').on('click', function(){
-      exportCurrentTableToCSV(dt);
-    });
-
-    $('#btnExportXlsx').on('click', function(){
-      // Simple approach: export CSV but with .xls extension is NOT real Excel.
-      // Better: create a backend endpoint that returns a real xlsx.
-      exportCurrentTableToCSV(dt);
-    });
-
-    // Detail modal (using row data directly; if you have more fields, include them in response)
-    $(document).on('click', '.btn-log-detail', function(){
-      const tr = $(this).closest('tr');
-      const row = dt.row(tr).data();
-      if (!row) return;
-
-      $('#d-id').text(row.id ?? '-');
-      $('#d-user').text(row.user__username ?? '-');
-      $('#d-ts').text(row.timestamp ?? '-');
-      $('#d-action').text(row.action ?? '-');
-      $('#d-desc').text(row.description ?? '-');
-      $('#d-status').text(row.status ?? '-');
-      $('#d-module').text(row.module ?? '-');
-      $('#d-ip').text(row.ip_address ?? '-');
-      $('#d-request-id').text(row.request_id ?? '-');
-
-      // Show changes if available
-      if (row.changes || row.new_state || row.old_state) {
-        const payload = {
-          changes: row.changes,
-          new_state: row.new_state,
-          old_state: row.old_state
-        };
-        $('#d-changes').text(JSON.stringify(payload, null, 2));
-        $('#d-changes-wrapper').show();
-      } else {
-        $('#d-changes-wrapper').hide();
-      }
-
-      $('#modal-log-detail').modal('show');
-    });
-
-    $('#sourceFilter').on('change', function(){ dt.ajax.reload(); });
-
-    // Purge logic
-    $('#btnPurgeLogs').on('click', function() {
-        const confirmMsg = "{% trans 'Êtes-vous sûr de vouloir supprimer définitivement les logs de plus de 30 jours ?' %}";
-        if (!confirm(confirmMsg)) return;
-
-        // Reset UI
-        $('#purge-status-text').text("{% trans 'Démarrage du processus...' %}");
-        $('#purge-progress-bar').css('width', '0%').attr('aria-valuenow', 0).text('0%');
-        $('#purge-step-progress').show();
-        $('#purge-summary').hide();
-        $('#purge-modal-footer').hide();
-        $('#modal-purge-progress').modal('show');
-
-        $.ajax({
-            url: '{% url "activityLogPurge" %}',
-            type: 'POST',
-            data: {
-                'csrfmiddlewaretoken': '{{ csrf_token }}'
-            },
-            success: function(response) {
-                if (response.status === 'success') {
-                    pollTaskStatus(response.task_id);
-                } else {
-                    $('#modal-purge-progress').modal('hide');
-                    alert("{% trans 'Erreur:' %} " + response.message);
-                }
-            },
-            error: function(xhr) {
-                $('#modal-purge-progress').modal('hide');
-                let msg = "{% trans 'Une erreur est survenue lors de la purge.' %}";
-                if (xhr.responseJSON && xhr.responseJSON.message) {
-                    msg += " " + xhr.responseJSON.message;
-                }
-                alert(msg);
-            }
-        });
-    });
-
-    function pollTaskStatus(taskId) {
-        const pollInterval = setInterval(function() {
-            $.ajax({
-                url: `/accounts/task-status/${taskId}/`,
-                type: 'GET',
-                success: function(data) {
-                    if (data.task_status === 'SUCCESS') {
-                        clearInterval(pollInterval);
-                        showPurgeSummary(data.task_result);
-                        dt.ajax.reload();
-                    } else if (data.task_status === 'PROGRESS') {
-                        if (data.task_result) {
-                            const progress = data.task_result.progress || 0;
-                            const status = data.task_result.status || "{% trans 'En cours...' %}";
-                            $('#purge-progress-bar').css('width', progress + '%').attr('aria-valuenow', progress).text(progress + '%');
-                            $('#purge-status-text').text(status);
-                        }
-                    } else if (data.task_status === 'FAILURE') {
-                        clearInterval(pollInterval);
-                        $('#modal-purge-progress').modal('hide');
-                        alert("{% trans 'La purge a échoué.' %}");
-                    }
-                },
-                error: function() {
-                    clearInterval(pollInterval);
-                    $('#modal-purge-progress').modal('hide');
-                    alert("{% trans 'Erreur lors de la vérification du statut.' %}");
-                }
-            });
-        }, 2000);
-    }
-
-    function showPurgeSummary(result) {
-        $('#purge-step-progress').hide();
-        $('#summary-activity').text(result.activity_count);
-        $('#summary-audit').text(result.audit_count);
-        $('#summary-total').text(result.total_deleted);
-        $('#summary-batches').text(result.batches);
-        $('#purge-summary').show();
-        $('#purge-modal-footer').show();
-    }
-
+  let appliedFilters=filters();
+  const table=$('#data-table').DataTable({
+    processing:false,serverSide:true,ordering:false,searching:false,responsive:false,
+    autoWidth:false,pageLength:20,lengthMenu:[[20,50,100],[20,50,100]],
+    language:{emptyTable:'{% trans "Aucun événement pour ces filtres." %}',zeroRecords:'{% trans "Aucun événement pour ces filtres." %}',loadingRecords:' ',processing:' ',lengthMenu:'{% trans "Afficher" %} _MENU_',info:'_START_–_END_ {% trans "sur" %} _TOTAL_ {% trans "événements" %}',infoEmpty:'{% trans "Aucun événement" %}',infoFiltered:'(_MAX_ {% trans "dans le journal" %})',paginate:{previous:'{% trans "Précédent" %}',next:'{% trans "Suivant" %}'}},
+    ajax:{url:'{% url "activityLogResponse" %}',type:'POST',headers:{'X-CSRFToken':csrf},
+      data:function(d){Object.assign(d,appliedFilters);},
+      error:function(xhr){message(xhr.responseJSON && xhr.responseJSON.error || '{% trans "Impossible de charger les événements." %}',false);}
+    },
+    columns:[
+      {data:'id'},
+      {data:'timestamp',render:escapeHtml},
+      {data:'user__username',render:escapeHtml},
+      {data:'action',render:function(value){const action=String(value||'').toUpperCase();const color=action.includes('DELETE')?'badge-danger':action.includes('CREATE')?'badge-success':action.includes('UPDATE')?'badge-info':'badge-secondary';return '<span class="badge '+color+'">'+escapeHtml(value)+'</span>';}},
+      {data:'module',render:escapeHtml},
+      {data:'description',render:function(value){return '<span class="log-description">'+escapeHtml(value)+'</span>';}},
+      {data:'status',render:function(value){const good=value==='success';return '<span class="badge '+(good?'badge-success':'badge-danger')+'">'+(good?'{% trans "Réussi" %}':'{% trans "Échec" %}')+'</span>';}},
+      {data:'id',className:'text-right',render:function(id){const url=detailPattern.replace('audit/0/',appliedFilters.source+'/'+id+'/');return '<a class="btn btn-sm btn-outline-primary log-detail-link" href="'+url+'">{% trans "Voir" %}</a>';}}
+    ]
   });
+  function reload(reset){table.ajax.reload(null,reset!==false);}
+  function applyFilters(){appliedFilters=filters();$('#filter-pending').addClass('d-none');reload();}
+  $('#btnApplyFilters').on('click',applyFilters);
+  $('#btnRefresh').on('click',function(){reload(false);});
+  $('#sourceFilter').on('change',applyFilters);
+  $('.audit-filter input,.audit-filter select').on('input change',function(){$('#filter-pending').toggleClass('d-none',JSON.stringify(filters())===JSON.stringify(appliedFilters));});
+  $('.audit-filter input').on('keydown',function(event){if(event.key==='Enter'){event.preventDefault();applyFilters();}});
+  $('#btnResetFilters').on('click',function(){
+    $('#logSearch,#userFilter,#moduleFilter,#ipFilter,#actionFilter,#statusFilter').val('');
+    $('#dateFrom').val('{{ default_date_from|date:"Y-m-d" }}');$('#dateTo').val('{{ default_date_to|date:"Y-m-d" }}');
+    $('#onlyMine').prop('checked',false);applyFilters();
+  });
+  function exportLogs(format){
+    const button=format==='csv'?$('#btnExportCsv'):$('#btnExportXlsx');
+    button.prop('disabled',true);
+    $.ajax({url:'{% url "activityLogExport" %}',type:'POST',data:Object.assign({format:format},appliedFilters),headers:{'X-CSRFToken':csrf},xhrFields:{responseType:'blob'}})
+      .done(function(blob){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='journal_activites.'+format;document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},1000);})
+      .fail(function(){message('{% trans "Export impossible. Réduisez la période ou vérifiez les filtres." %}',false);})
+      .always(function(){button.prop('disabled',false);});
+  }
+  $('#btnExportCsv').on('click',function(){exportLogs('csv');});
+  $('#btnExportXlsx').on('click',function(){exportLogs('xlsx');});
+  {% if can_view_audit %}
+  $('#btnPurgeLogs').on('click',function(){
+    if(!confirm('{% trans "Supprimer définitivement les journaux de plus de" %} {{ retention_days }} {% trans "jours ?" %}'))return;
+    const purgeButton=$(this);purgeButton.prop('disabled',true);
+    $('#purge-status-text').text('{% trans "Démarrage…" %}');$('#purge-summary').addClass('d-none').empty();
+    $('#purge-progress-bar').css('width','0%').attr('aria-valuenow',0).text('0%');$('#purge-close').prop('disabled',true);
+    $('#modal-purge-progress').modal('show');
+    $.post('{% url "activityLogPurge" %}',{csrfmiddlewaretoken:csrf}).done(function(resp){
+      const taskId=resp.task_id;
+      let attempts=0;
+      const poll=setInterval(function(){
+        if(++attempts>120){clearInterval(poll);$('#purge-status-text').text('{% trans "Suivi arrêté. Actualisez la page pour vérifier le résultat." %}');$('#purge-close').prop('disabled',false);purgeButton.prop('disabled',false);return;}
+        $.get('{% url "task_status" "placeholder" %}'.replace('placeholder',taskId)).done(function(data){
+          if(data.task_status==='PROGRESS'){
+            const percent=Math.max(0,Math.min(100,Number(data.task_result && data.task_result.progress)||0));
+            $('#purge-progress-bar').css('width',percent+'%').attr('aria-valuenow',percent).text(percent+'%');
+            $('#purge-status-text').text(data.task_result && data.task_result.status || '{% trans "En cours…" %}');
+          }else if(data.task_status==='SUCCESS' && data.task_result && data.task_result.status==='skipped'){
+            clearInterval(poll);$('#purge-status-text').text('{% trans "Une purge est déjà en cours." %}');
+            $('#purge-close').prop('disabled',false);purgeButton.prop('disabled',false);
+          }else if(data.task_status==='SUCCESS'){
+            clearInterval(poll);$('#purge-status-text').text('{% trans "Purge terminée." %}');
+            $('#purge-progress-bar').css('width','100%').attr('aria-valuenow',100).text('100%');
+            $('#purge-summary').removeClass('d-none').text('{% trans "Événements supprimés :" %} '+(data.task_result && data.task_result.total_deleted || 0));
+            $('#purge-close').prop('disabled',false);purgeButton.prop('disabled',false);reload();
+          }else if(data.task_status==='FAILURE'){
+            clearInterval(poll);$('#purge-status-text').text('{% trans "La purge a échoué." %}');$('#purge-close').prop('disabled',false);purgeButton.prop('disabled',false);
+          }
+        }).fail(function(){clearInterval(poll);$('#purge-status-text').text('{% trans "Suivi de la purge indisponible." %}');$('#purge-close').prop('disabled',false);purgeButton.prop('disabled',false);});
+      },2000);
+    }).fail(function(){$('#modal-purge-progress').modal('hide');purgeButton.prop('disabled',false);message('{% trans "Impossible de démarrer la purge." %}',false);});
+  });
+  {% endif %}
+});
 </script>
-
 {% endblock %}

@@ -46,6 +46,7 @@ urlpatterns = [
 
     path('rapportActiviteFiltrePost/', views.rapportActiviteFiltrePost, name='rapportActiviteFiltrePost'),
     path('checkExportTaskStatus/<str:task_id>', views.checkExportTaskStatus, name='checkExportTaskStatus'),
+    path('rapportActivite/export/download/<str:task_id>/', views.downloadRapportActiviteExport, name='downloadRapportActiviteExport'),
 
     path('rapportRe/<int:pk>', views.rapportRe, name='rapportRe'),
     path('rapportIs/<int:pk>', views.rapportIs, name='rapportIs'),
@@ -54,6 +55,7 @@ urlpatterns = [
 
 
     path('regularisation/', views.regularisation, name='regularisation'),
+    path('regularisation/create-form/', views.regularisation_create_form, name='regularisation_create_form'),
     path('regularisation_response/', views.regularisation_response, name='regularisation_response'),
     path('regularisation/filter-options/', views.regularisation_filter_options, name='regularisation_filter_options'),
     # Unfiltered list of all importateurs (for CORRECTION FOURNISSEUR modal)

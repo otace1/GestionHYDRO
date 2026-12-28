@@ -2,444 +2,510 @@
 
 {% block content %}
 
+
+
+
+
 <style>
-  :root{
-    --c-primary:#0d6efd;
-    --c-success:#198754;
-    --c-danger:#dc3545;
-    --c-warning:#ffc107;
-
-    --ink:#111827;
-    --muted:#6b7280;
-    --line:rgba(0,0,0,.08);
-  }
-
-  .card-gradient{
-    background:linear-gradient(135deg,var(--c-primary),var(--c-success));
-    color:#fff;
-  }
-  .shadow-soft{ box-shadow:0 10px 28px rgba(0,0,0,.07); }
-  .progress-thin{ height:6px; }
-  .kpi-icon{
-    width:42px; height:42px; border-radius:14px;
-    display:flex; align-items:center; justify-content:center;
-  }
-  .kpi-row + .kpi-row{ margin-top:1rem; }
-  .kpi-chip{
-    font-size:.75rem; border-radius:999px;
-    padding:.18rem .55rem; white-space:nowrap;
-    font-weight:800;
-  }
-
-  .bg-subtle-primary{ background:#e7f1ff; color:#0d6efd; }
-  .bg-subtle-danger{ background:#fde7ea; color:#dc3545; }
-  .bg-subtle-success{ background:#e7f8ef; color:#198754; }
-  .bg-subtle-warning{ background:#fff6e5; color:#9a6b00; }
-
-  .table-compact th,.table-compact td{ padding:.55rem .65rem; }
-
-  /* Skeleton loader for last records table (kept) */
-  .skeleton{
-    position:relative; overflow:hidden; background:#eef2f7;
-    border-radius:8px; height:10px;
-  }
-  .skeleton:after{
-    content:""; position:absolute; inset:0;
-    background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);
-    transform:translateX(-100%);
-    animation:shimmer 1.2s infinite;
-  }
-  @keyframes shimmer{ 100%{ transform:translateX(100%);} }
-
-  /* ====== KPI Cards redesign (DETAILS) ====== */
-  .kpi-card{
-    border:1px solid var(--line);
-    border-radius:16px;
-    overflow:hidden;
-    position:relative;
-    transition:transform .15s ease, box-shadow .15s ease;
-  }
-  .kpi-card:hover{
-    transform: translateY(-1px);
-    box-shadow:0 14px 34px rgba(0,0,0,.10);
-  }
-  .kpi-card:before{
-    content:"";
-    position:absolute; inset:-1px;
-    background: radial-gradient(600px 160px at 20% -20%, rgba(255,255,255,.35), transparent 60%);
-    pointer-events:none;
-  }
-
-  .kpi-card .info-box-icon{
-    border-radius:16px 0 0 16px;
-    opacity:.95;
-  }
-  .kpi-card .info-box-content{
-    padding-top:.75rem;
-    padding-bottom:.75rem;
-  }
-  .kpi-title{
-    font-size:.85rem;
-    opacity:.92;
-    line-height:1.25;
-  }
-  .kpi-number{
-    font-size:1.4rem;
-    font-weight:900;
-    letter-spacing:.2px;
-    line-height:1.1;
-    margin-top:.25rem;
-  }
-
-  .kpi-actions{
-    margin-top:.55rem;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:.6rem;
-  }
-  .kpi-details{
-    display:inline-flex;
-    align-items:center;
-    gap:.4rem;
-    font-weight:800;
-    font-size:.78rem;
-    letter-spacing:.35px;
-    text-transform:uppercase;
-    color:rgba(255,255,255,.92);
-    text-decoration:none;
-    padding:.28rem .55rem;
-    border-radius:999px;
-    background:rgba(255,255,255,.16);
-    border:1px solid rgba(255,255,255,.22);
-    transition:background .15s ease, transform .15s ease;
-    max-width: 100%;
-    white-space:nowrap;
-  }
-  .kpi-details:hover{
-    background:rgba(255,255,255,.22);
-    transform: translateY(-1px);
-    text-decoration:none;
-    color:#fff;
-  }
-  .kpi-details:focus{
-    outline:0;
-    box-shadow:0 0 0 3px rgba(255,255,255,.30);
-  }
-
-   @media (min-width: 768px){
-    .kpi-col-5{ flex: 0 0 20%; max-width: 20%; }
-  }
-
-  .kpi-arrow{
-    width:30px; height:30px;
-    border-radius:10px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:rgba(0,0,0,.16);
-    border:1px solid rgba(255,255,255,.18);
-    color:#fff;
-    flex:0 0 auto;
-    transition:transform .15s ease, background .15s ease;
-    text-decoration:none;
-  }
-  .kpi-arrow:hover{ background:rgba(0,0,0,.22); transform: translateX(2px); }
-  .kpi-arrow:focus{ outline:0; box-shadow:0 0 0 3px rgba(255,255,255,.30); }
-
-  /* Better readability on warning cards */
-  .info-box.bg-warning,
-  .kpi-card.bg-warning{
-    color:#1f2937 !important;
-  }
-  .kpi-card.bg-warning .kpi-details,
-  .kpi-card.bg-warning .kpi-arrow{
-    color:#1f2937;
-    background:rgba(255,255,255,.55);
-    border:1px solid rgba(0,0,0,.08);
-  }
-  .kpi-card.bg-warning .kpi-details:hover{ background:rgba(255,255,255,.70); }
-  .kpi-card.bg-warning .kpi-arrow:hover{ background:rgba(255,255,255,.75); }
-
-  @media (max-width: 575.98px){
-    .kpi-details{ flex:1; justify-content:center; }
-  }
+  /* Hydro dashboard: compact operational surface shared with the report pages. */
+  .hydro-dashboard{--hydro-ink:#173746;--hydro-blue:#184c58;--hydro-line:#dbe6e8;--hydro-soft:#f4f8f8;--hydro-green:#126b57;color:var(--hydro-ink);font-family:"Source Sans Pro",sans-serif;}
+  .hydro-dashboard .container-fluid{max-width:none;padding-left:1rem;padding-right:1rem;}
+  .hydro-dashboard .dashboard-hero-card{overflow:hidden;}
+  .hydro-dashboard .hero-icon{display:flex;align-items:center;justify-content:center;}
+  .hydro-dashboard .hero-title{line-height:1.2;}
+  .hydro-dashboard .hero-subtitle{display:flex;align-items:center;flex-wrap:wrap;}
+  .hydro-dashboard .card-modern{overflow:hidden;}
+  .hydro-dashboard .modern-stat-card{display:flex;align-items:center;height:100%;}
+  .hydro-dashboard .stat-label{color:#5a7480;margin-bottom:.15rem;}
+  .hydro-dashboard .stat-value{color:var(--hydro-ink);line-height:1.2;margin-bottom:0;font-weight:800;}
+  .hydro-dashboard .section-header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--hydro-line);}
+  .hydro-dashboard .progress-modern{height:6px;border-radius:4px;background:#e7eeee;}
+  .hydro-dashboard .rounded-4{border-radius:.45rem!important;}
+  .hydro-dashboard .font-weight-semibold{font-weight:600!important;}
+  .hydro-dashboard .text-navy{color:var(--hydro-ink);}
+  .hydro-dashboard .text-warning-dark{color:#8c581b;}
+  .hydro-dashboard .bg-subtle-info{background:#edf6f7;}
+  .hydro-dashboard .bg-subtle-warning{background:#fff7e9;}
+  .hydro-dashboard .bg-subtle-danger{background:#fff0ef;}
+  .hydro-dashboard .badge-subtle-success{background:#e4f3eb;color:#126045;border:1px solid #b8dec9;font-size:.72rem;font-weight:700;}
+  .hydro-dashboard .badge-subtle-warning{background:#fff3da;color:#865817;border:1px solid #efd9a6;font-size:.72rem;font-weight:700;}
+  .hydro-dashboard .badge-subtle-danger{background:#fff0ec;color:#a13f32;border:1px solid #edc6be;font-size:.72rem;font-weight:700;}
+  .hydro-dashboard .border-left-primary{border-left:3px solid #287cb2!important;}
+  .hydro-dashboard .border-left-warning{border-left:3px solid #d4a23f!important;}
+  .hydro-dashboard .border-left-danger{border-left:3px solid #bd6458!important;}
+  .hydro-dashboard .dashboard-hero-card{border:1px solid var(--hydro-line)!important;border-radius:.65rem;background:var(--hydro-blue);box-shadow:0 3px 12px rgba(17,55,66,.1);}
+  .hydro-dashboard .dashboard-hero-card .card-body{padding:.9rem 1.1rem!important;}
+  .hydro-dashboard .hero-icon{width:40px;height:40px;min-width:40px;border-radius:.45rem;background:#d8ebea;color:var(--hydro-blue);font-size:1rem;}
+  .hydro-dashboard .hero-title{color:#fff;font-size:1.18rem;font-weight:750;}
+  .hydro-dashboard .hero-subtitle{color:#d6e8e8;font-size:.8rem;gap:.15rem;}
+  .hydro-dashboard .hero-subtitle strong{color:#fff;}
+  .hydro-dashboard .dashboard-refresh{min-height:36px;border:1px solid #bddbd9;border-radius:.4rem;background:#e7f4f1;color:#124c44;font-size:.83rem;font-weight:700;padding:.36rem .72rem;box-shadow:none!important;}
+  .hydro-dashboard .dashboard-refresh:hover{background:#fff;color:#103d39;}
+  .hydro-dashboard .dashboard-summary{background:#173f4b!important;border-color:#173f4b!important;color:#fff;}
+  .hydro-dashboard .dashboard-summary .card-body{padding:.9rem 1.1rem!important;}
+  .hydro-dashboard .dashboard-summary h2{font-size:1.05rem;font-weight:750;margin:0 0 .15rem;}
+  .hydro-dashboard .dashboard-summary p{margin:0;color:#d5e9e8;font-size:.8rem;}
+  .hydro-dashboard .dashboard-summary-metrics{display:flex;align-items:center;justify-content:flex-end;gap:1.1rem;flex-wrap:wrap;}
+  .hydro-dashboard .dashboard-summary-metrics span{display:block;color:#c9dfe0;font-size:.72rem;}
+  .hydro-dashboard .dashboard-summary-metrics strong{display:block;color:#fff;font-size:1.12rem;font-variant-numeric:tabular-nums;}
+  .hydro-dashboard .dashboard-summary-metrics .risk-count{color:#f4d28e;}
+  .hydro-dashboard .kpi-details-link{font-size:.75rem;font-weight:700;color:#126b57;text-decoration:underline;text-underline-offset:2px;}
+  .hydro-dashboard .dashboard-summary .kpi-details-link{color:#d1eee5;}
+  .hydro-dashboard .dashboard-refresh:focus-visible,.hydro-dashboard button:focus-visible,.hydro-dashboard a:focus-visible{outline:2px solid #efc968;outline-offset:2px;}
+  .hydro-dashboard .dashboard-hero-card,.hydro-dashboard .volume-overview-card,.hydro-dashboard .card-modern,.hydro-dashboard .modern-stat-card,.hydro-dashboard .total-volume-card,.hydro-dashboard .product-breakdown-list{border-radius:.6rem;}
+  .hydro-dashboard .card-modern,.hydro-dashboard .volume-overview-card,.hydro-dashboard .modern-stat-card{border:1px solid var(--hydro-line)!important;background:#fff;box-shadow:0 2px 10px rgba(17,55,66,.04)!important;}
+  .hydro-dashboard .volume-overview-card{background:#fff;}
+  .hydro-dashboard .volume-overview-card .card-body,.hydro-dashboard .card-modern>.card-body{padding:.85rem 1rem!important;}
+  .hydro-dashboard .section-title{font-size:1rem;font-weight:750;color:var(--hydro-ink);}
+  .hydro-dashboard .section-caption{font-size:.78rem;color:#627c85;}
+  .hydro-dashboard .product-overview-grid{display:grid;grid-template-columns:minmax(210px,27%) minmax(0,1fr);gap:.85rem;align-items:stretch;}
+  .hydro-dashboard .total-volume-card{padding:1rem 1.1rem;background:var(--hydro-blue);color:#fff;box-shadow:none;display:flex;flex-direction:column;justify-content:center;}
+  .hydro-dashboard .total-label{font-size:.76rem;font-weight:700;color:#d6e9e8;}
+  .hydro-dashboard .total-value{font-size:clamp(1.45rem,2.2vw,2rem);font-weight:800;line-height:1.12;font-variant-numeric:tabular-nums;margin:.25rem 0;}
+  .hydro-dashboard .total-unit{font-size:.85rem;font-weight:600;}
+  .hydro-dashboard .total-caption{font-size:.76rem;color:#d6e9e8;}
+  .hydro-dashboard .product-breakdown-list{padding:.2rem .8rem;border:1px solid var(--hydro-line);background:var(--hydro-soft);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.4rem;}
+  .hydro-dashboard .product-breakdown-item{min-width:0;padding:.47rem 0;border-bottom:1px solid var(--hydro-line);}
+  .hydro-dashboard .product-breakdown-item:nth-last-child(-n+2){border-bottom:0;}
+  .hydro-dashboard .product-line{display:grid;grid-template-columns:minmax(0,1fr) auto 3rem;align-items:center;gap:.5rem;margin-bottom:.3rem;font-size:.78rem;font-variant-numeric:tabular-nums;}
+  .hydro-dashboard .product-line strong{font-weight:700;white-space:nowrap;}
+  .hydro-dashboard .product-line>span:last-child{text-align:right;color:#52717a;white-space:nowrap;}
+  .hydro-dashboard .product-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hydro-dashboard .product-dot{display:inline-block;width:8px;height:8px;margin-right:.3rem;border-radius:50%;vertical-align:middle;}
+  .hydro-dashboard .progress-elegant{height:6px;border-radius:4px;background:#e1e9e9;overflow:hidden;}
+  .hydro-dashboard .progress-elegant .progress-bar{border-radius:4px;}
+  .hydro-dashboard .card-modern.mb-4{margin-bottom:.85rem!important;}
+  .hydro-dashboard .card-modern .row.mb-4{margin-bottom:.85rem!important;}
+  .hydro-dashboard .lab-kpi{padding:.6rem .5rem!important;border:1px solid var(--hydro-line)!important;border-radius:.45rem!important;box-shadow:none!important;}
+  .hydro-dashboard .lab-kpi .h4{font-size:1.18rem;}
+  .hydro-dashboard .modern-stat-card{padding:.75rem;}
+  .hydro-dashboard .stat-label{font-size:.73rem;text-transform:none;letter-spacing:0;}
+  .hydro-dashboard .stat-value{font-size:1.25rem;}
+  .hydro-dashboard .section-header{padding:.75rem 1rem;}
+  .hydro-dashboard .modern-table{font-size:.79rem;}
+  .hydro-dashboard .modern-table thead th{padding:.45rem .55rem;background:#edf4f5;border-bottom:1px solid #c9dcdf;color:#345462;font-size:.72rem;text-transform:none;letter-spacing:0;white-space:nowrap;}
+  .hydro-dashboard .modern-table tbody td{padding:.42rem .55rem;border-bottom:1px solid #e6eeee;font-size:.79rem;white-space:nowrap;}
+  .hydro-dashboard .warehouse-table-wrap{max-height:480px;overflow:auto;}
+  .hydro-dashboard .warehouse-table-wrap thead th{position:sticky;top:0;z-index:2;}
+  .hydro-dashboard .warehouse-table-wrap th:first-child,.hydro-dashboard .warehouse-table-wrap td:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--hydro-line);}
+  .hydro-dashboard .warehouse-table-wrap thead th:first-child{z-index:3;background:#edf4f5;}
+  .hydro-dashboard .badge{border-radius:.3rem;}
+  #kpiModal .modal-dialog{max-width:980px;}
+  #kpiModal .modal-content{border:1px solid #c9dcdf;border-radius:.65rem;overflow:hidden;box-shadow:0 18px 45px rgba(14,46,56,.2);}
+  #kpiModal .modal-header{padding:.75rem 1rem;background:#184c58;color:#fff;border:0;}
+  #kpiModal .modal-title{font-size:1rem;font-weight:750;}
+  #kpiModal .close{color:#fff;opacity:.9;text-shadow:none;}
+  #kpiModal .modal-body{padding:.85rem 1rem;}
+  #kpiModal .modal-footer{padding:.65rem 1rem;background:#f4f8f8;border-top:1px solid #dbe6e8;gap:.6rem;}
+  #kpiModal .table thead th{background:#edf4f5;color:#345462;font-size:.73rem;white-space:nowrap;border-color:#dbe6e8;}
+  #kpiModal .table td,#kpiModal .table th{padding:.42rem .55rem;font-size:.79rem;vertical-align:middle;}
+  #kpiModal .kpi-export-button{background:#e3f4ec;border:1px solid #99d3bb;color:#135743;font-weight:700;}
+  #kpiModal .kpi-export-button:hover{background:#d1ecdd;color:#103f35;}
+  #kpiModal .kpi-export-button:disabled{opacity:1;background:#e2eaeb;border-color:#b4cbd0;color:#536a70;}
+  @media(max-width:991.98px){.hydro-dashboard .product-overview-grid{grid-template-columns:1fr;}.hydro-dashboard .total-volume-card{min-height:90px;}}
+  @media(max-width:767.98px){.hydro-dashboard .container-fluid{padding-left:.6rem;padding-right:.6rem;}.hydro-dashboard .dashboard-hero-card .card-body{padding:.8rem!important;}.hydro-dashboard .hero-icon{display:none;}.hydro-dashboard .dashboard-refresh{width:100%;}.hydro-dashboard .product-breakdown-list{grid-template-columns:1fr;}.hydro-dashboard .product-breakdown-item:nth-last-child(2){border-bottom:1px solid var(--hydro-line);}#kpiModal .modal-footer{align-items:stretch;}}
+  @media(max-width:767.98px){.hydro-dashboard .dashboard-summary-metrics{justify-content:flex-start;margin-top:.65rem;}}
+  @media(prefers-reduced-motion:reduce){.hydro-dashboard .progress-bar{transition:none!important;}}
 </style>
 
-
-<section class="content pt-3">
+<section class="content pt-3 hydro-dashboard">
   <div class="container-fluid">
 
-    <!-- Header -->
-    <div class="row">
-      <div class="col-12">
-        <div class="mb-3 d-flex align-items-center justify-content-between">
-          <h1 class="page-title h3 mb-0">
-            <i class="fas fa-tachometer-alt mr-2"></i> Tableau de bord Hydro
-          </h1>
-          <span class="text-muted">Année: <b>{{ current_year }}</b></span>
+    <!-- Header / Hero Section -->
+    <div class="card dashboard-hero-card border-0 mb-4">
+      <div class="card-body p-4">
+        <div class="row align-items-center">
+          <div class="col-md-auto mb-3 mb-md-0">
+            <div class="hero-icon mr-md-3">
+              <i class="fas fa-chart-line"></i>
+            </div>
+          </div>
+          <div class="col">
+            <h1 class="hero-title mb-1">Tableau de bord Hydro</h1>
+            <div class="hero-subtitle">
+              <i class="fas fa-calendar-check mr-2"></i>
+              Suivi Annuel : <strong>{{ current_year }}</strong>
+              {% if user.entrepot.ville.affectationville %}
+                <span class="mx-2">•</span>
+                <i class="fas fa-map-marker-alt mr-2"></i>
+                Région : <strong>{{ user.entrepot.ville.affectationville }}</strong>
+              {% endif %}
+              <span class="mx-2 d-none d-md-inline">•</span>
+              <span class="badge badge-subtle-success d-none d-md-inline-flex align-items-center">
+                Indicateurs mis en cache 5 min
+              </span>
+            </div>
+          </div>
+          <div class="col-md-auto mt-3 mt-md-0">
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn dashboard-refresh" onclick="window.location.reload();">
+                <i class="fas fa-sync-alt mr-2"></i> Recharger la page
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- KPI cards -->
-    <!-- KPI cards -->
-<div class="row mb-3">
-
-  <div class="col-12 col-sm-6 kpi-col-5">
-    <div class="info-box bg-info shadow-soft kpi-card">
-      <span class="info-box-icon"><i class="far fa-file"></i></span>
-      <div class="info-box-content">
-        <div class="kpi-title">En attente d'échantillonnage</div>
-        <div class="kpi-number">{{ e }}</div>
-        <div class="kpi-actions">
-          <a href="#" class="kpi-details js-kpi" data-kpi="attente_echantillonnage" data-fullurl="{% url 'enAttenteEchantillonnage' %}" data-title="En attente d'échantillonnage">Détails</a>
-          <a href="#" class="kpi-arrow js-kpi" data-kpi="attente_echantillonnage" data-fullurl="{% url 'enAttenteEchantillonnage' %}" data-title="En attente d'échantillonnage" aria-label="Ouvrir"><i class="fas fa-arrow-right"></i></a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="col-12 col-sm-6 kpi-col-5">
-    <div class="info-box bg-success shadow-soft kpi-card">
-      <span class="info-box-icon"><i class="far fa-thumbs-up"></i></span>
-      <div class="info-box-content">
-        <div class="kpi-title">En attente de réception Labo</div>
-        <div class="kpi-number">{{ p }}</div>
-        <div class="kpi-actions">
-          <a href="#" class="kpi-details js-kpi" data-kpi="attente_reception_labo" data-fullurl="{% url 'enAttenteReceptionLabo' %}" data-title="En attente de réception Labo">Détails</a>
-          <a href="#" class="kpi-arrow js-kpi" data-kpi="attente_reception_labo" data-fullurl="{% url 'enAttenteReceptionLabo' %}" data-title="En attente de réception Labo" aria-label="Ouvrir"><i class="fas fa-arrow-right"></i></a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="col-12 col-sm-6 kpi-col-5">
-    <div class="info-box bg-warning shadow-soft kpi-card">
-      <span class="info-box-icon"><i class="far fa-file-alt"></i></span>
-      <div class="info-box-content">
-        <div class="kpi-title">En attente des résultats</div>
-        <div class="kpi-number">{{ l }}</div>
-        <div class="kpi-actions">
-          <a href="#" class="kpi-details js-kpi" data-kpi="attente_resultats" data-fullurl="{% url 'enAttenteResultatLabo' %}" data-title="En attente des résultats">Détails</a>
-          <a href="#" class="kpi-arrow js-kpi" data-kpi="attente_resultats" data-fullurl="{% url 'enAttenteResultatLabo' %}" data-title="En attente des résultats" aria-label="Ouvrir"><i class="fas fa-arrow-right"></i></a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="col-12 col-sm-6 kpi-col-5">
-    <div class="info-box bg-danger shadow-soft kpi-card">
-      <span class="info-box-icon"><i class="fas fa-file-archive"></i></span>
-      <div class="info-box-content">
-        <div class="kpi-title">En attente d'inspection</div>
-        <div class="kpi-number">{{ i }}</div>
-        <div class="kpi-actions">
-          <a href="#" class="kpi-details js-kpi" data-kpi="attente_inspection" data-fullurl="{% url 'enAttenteInspection' %}" data-title="En attente d'inspection">Détails</a>
-          <a href="#" class="kpi-arrow js-kpi" data-kpi="attente_inspection" data-fullurl="{% url 'enAttenteInspection' %}" data-title="En attente d'inspection" aria-label="Ouvrir"><i class="fas fa-arrow-right"></i></a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="col-12 col-sm-6 kpi-col-5">
-    <div class="info-box bg-danger shadow-soft kpi-card">
-      <span class="info-box-icon"><i class="fas fa-file-archive"></i></span>
-      <div class="info-box-content">
-        <div class="kpi-title">Total des cargaisons</div>
-        <div class="kpi-number">{{ c }}</div>
-        <div class="kpi-actions">
-          <a href="#" class="kpi-details js-kpi" data-kpi="total" data-fullurl="#" data-title="Total des cargaisons">Détails</a>
-          <a href="#" class="kpi-arrow js-kpi" data-kpi="total" data-fullurl="#" data-title="Total des cargaisons" aria-label="Ouvrir"><i class="fas fa-arrow-right"></i></a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-</div>
-
-    <!-- Chart + KPIs -->
-    <div class="card border-0 rounded-3 shadow-soft overflow-hidden mb-3" id="card-chart">
-      <div class="card-header card-gradient d-flex align-items-center justify-content-between py-3">
-        <h5 class="card-title mb-0 d-flex align-items-center">
-          <i class="fas fa-gas-pump mr-2"></i>
-          <b>Produits pétroliers • {{ current_year }}</b>
-        </h5>
-        <div class="card-tools">
-          <button type="button" class="btn btn-sm btn-light text-dark" data-card-widget="collapse" title="Réduire"><i class="fas fa-minus"></i></button>
-          <button type="button" class="btn btn-sm btn-light text-dark" data-card-widget="remove" title="Fermer"><i class="fas fa-times"></i></button>
-        </div>
-      </div>
-
+    <div class="card dashboard-summary mb-3">
       <div class="card-body">
-        <div class="row g-3">
-          <div class="col-lg-8">
-            <div class="ratio ratio-16x9 bg-light rounded-3 p-2">
-              <canvas id="myChart" aria-label="Volumes déclarés par produit (m³)" role="img"></canvas>
-            </div>
+        <div class="row align-items-center">
+          <div class="col-lg-5">
+            <h2>Activité {{ current_year }}</h2>
+            <p>{{ totalVolume|floatformat:0 }} m³ déclarés · {% if volume_trend >= 0 %}+{% endif %}{{ volume_trend }} % par rapport à la même période en {{ last_year }}</p>
           </div>
-
-          <div class="col-lg-4">
-            <p class="text-center mb-3"><strong>Volume déclaré (m³)</strong></p>
-
-            <div class="d-flex align-items-center kpi-row">
-              <div class="kpi-icon" style="background:#e7f1ff;">
-                <i class="fas fa-oil-can text-primary"></i>
-              </div>
-              <div class="flex-grow-1 ml-3">
-                <div class="d-flex justify-content-between small font-weight-semibold">
-                  <span>Gasoil</span>
-                  <span><span class="text-primary">{{ gasoilVolume }}</span> / {{ totalVolume }}</span>
-                </div>
-                <div class="progress progress-thin mt-1">
-                  <div class="progress-bar bg-primary" style="width:0;" data-width="{{ gasoilPercentage|default:0 }}"></div>
-                </div>
-              </div>
-              <span class="kpi-chip bg-subtle-primary ml-2">{{ gasoilPercentage }}%</span>
+          <div class="col-lg-7">
+            <div class="dashboard-summary-metrics">
+              <div><span>Dossiers</span><strong>{{ c }}</strong><a href="#" class="kpi-details-link js-kpi" data-kpi="total" data-title="Tous les dossiers">Voir les dossiers</a></div>
+              <div><span>Certificats imprimés</span><strong>{{ lab_printed }}</strong></div>
+              <div><span>En souffrance</span><strong class="risk-count">{{ field.overdue_count }}</strong></div>
             </div>
-
-            <div class="d-flex align-items-center kpi-row">
-              <div class="kpi-icon" style="background:#fde7ea;">
-                <i class="fas fa-burn text-danger"></i>
-              </div>
-              <div class="flex-grow-1 ml-3">
-                <div class="d-flex justify-content-between small font-weight-semibold">
-                  <span>Mogas</span>
-                  <span><span class="text-danger">{{ mogasVolume }}</span> / {{ totalVolume }}</span>
-                </div>
-                <div class="progress progress-thin mt-1">
-                  <div class="progress-bar bg-danger" style="width:0;" data-width="{{ mogasPercentage|default:0 }}"></div>
-                </div>
-              </div>
-              <span class="kpi-chip bg-subtle-danger ml-2">{{ mogasPercentage }}%</span>
-            </div>
-
-            <div class="d-flex align-items-center kpi-row">
-              <div class="kpi-icon" style="background:#e7f8ef;">
-                <i class="fas fa-plane-departure text-success"></i>
-              </div>
-              <div class="flex-grow-1 ml-3">
-                <div class="d-flex justify-content-between small font-weight-semibold">
-                  <span>Jet A1</span>
-                  <span><span class="text-success">{{ jetVolume }}</span> / {{ totalVolume }}</span>
-                </div>
-                <div class="progress progress-thin mt-1">
-                  <div class="progress-bar bg-success" style="width:0;" data-width="{{ jetPercentage|default:0 }}"></div>
-                </div>
-              </div>
-              <span class="kpi-chip bg-subtle-success ml-2">{{ jetPercentage }}%</span>
-            </div>
-
-            <div class="d-flex align-items-center kpi-row">
-              <div class="kpi-icon" style="background:#fff6e5;">
-                <i class="fas fa-lightbulb text-warning"></i>
-              </div>
-              <div class="flex-grow-1 ml-3">
-                <div class="d-flex justify-content-between small font-weight-semibold">
-                  <span>Pétrole lampant</span>
-                  <span><span class="text-warning">{{ petroleVolume }}</span> / {{ totalVolume }}</span>
-                </div>
-                <div class="progress progress-thin mt-1">
-                  <div class="progress-bar bg-warning" style="width:0;" data-width="{{ petrolePercentage|default:0 }}"></div>
-                </div>
-              </div>
-              <span class="kpi-chip bg-subtle-warning ml-2">{{ petrolePercentage }}%</span>
-            </div>
-
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Latest records -->
-    <div class="card border-0 rounded-3 shadow-soft mb-3">
-      <div class="card-header border-transparent d-flex align-items-center justify-content-between">
-        <h3 class="card-title mb-0"><b>Derniers enregistrements (5)</b></h3>
-        <div class="card-tools">
-          <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fas fa-minus"></i></button>
-          <button type="button" class="btn btn-tool" data-card-widget="remove"><i class="fas fa-times"></i></button>
+
+    <div class="card volume-overview-card mb-3" id="card-products">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title mb-1">Volumes déclarés par produit</h2>
+          <p class="section-caption mb-0">Répartition des volumes enregistrés en {{ current_year }}</p>
         </div>
       </div>
-      <div class="card-body p-0">
-        <div class="p-2" style="display:none" id="tbl-spinner"><i class="fas fa-spinner fa-spin mr-2"></i> Chargement…</div>
-        <div class="table-responsive">
-          <table class="table table-striped table-hover table-bordered table-compact mb-0">
-            <thead class="table-light">
-              <tr class="text-nowrap">
-                <th>DATE/HEURE</th>
-                <th>FRONTIÈRE</th>
-                <th>IMPORTATEUR</th>
-                <th>ENTREPÔT</th>
-                <th>PRODUIT</th>
-                <th class="text-end">VOLUME</th>
-              </tr>
-            </thead>
-            <tbody id="last-records-body">
-              {% for _ in "xxxxx" %}
-              <tr>
-                <td><div class="skeleton"></div></td>
-                <td><div class="skeleton"></div></td>
-                <td><div class="skeleton"></div></td>
-                <td><div class="skeleton"></div></td>
-                <td><div class="skeleton"></div></td>
-                <td><div class="skeleton"></div></td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+      <div class="card-body">
+        <div class="product-overview-grid">
+          <div class="total-volume-card">
+            <div class="total-label">Volume total déclaré</div>
+            <div class="total-value">{{ totalVolume|floatformat:0 }} <span class="total-unit">m³</span></div>
+            <div class="total-caption">{{ c }} dossiers enregistrés</div>
+          </div>
+          <div class="product-breakdown-list">
+            <div class="product-breakdown-item">
+              <div class="product-line"><span class="product-name"><span class="product-dot bg-primary"></span> Gasoil</span><strong>{{ gasoilVolume|floatformat:0 }} m³</strong><span>{{ gasoilPercentage }} %</span></div>
+              <div class="progress progress-elegant"><div class="progress-bar bg-primary" role="progressbar" aria-label="Gasoil" aria-valuenow="{{ gasoilPercentage }}" aria-valuemin="0" aria-valuemax="100" style="width:{{ gasoilPercentage }}%"></div></div>
+            </div>
+            <div class="product-breakdown-item">
+              <div class="product-line"><span class="product-name"><span class="product-dot bg-danger"></span> Mogas</span><strong>{{ mogasVolume|floatformat:0 }} m³</strong><span>{{ mogasPercentage }} %</span></div>
+              <div class="progress progress-elegant"><div class="progress-bar bg-danger" role="progressbar" aria-label="Mogas" aria-valuenow="{{ mogasPercentage }}" aria-valuemin="0" aria-valuemax="100" style="width:{{ mogasPercentage }}%"></div></div>
+            </div>
+            <div class="product-breakdown-item">
+              <div class="product-line"><span class="product-name"><span class="product-dot bg-success"></span> Jet A1</span><strong>{{ jetVolume|floatformat:0 }} m³</strong><span>{{ jetPercentage }} %</span></div>
+              <div class="progress progress-elegant"><div class="progress-bar bg-success" role="progressbar" aria-label="Jet A1" aria-valuenow="{{ jetPercentage }}" aria-valuemin="0" aria-valuemax="100" style="width:{{ jetPercentage }}%"></div></div>
+            </div>
+            <div class="product-breakdown-item">
+              <div class="product-line"><span class="product-name"><span class="product-dot bg-warning"></span> Pétrole lampant</span><strong>{{ petroleVolume|floatformat:0 }} m³</strong><span>{{ petrolePercentage }} %</span></div>
+              <div class="progress progress-elegant"><div class="progress-bar bg-warning" role="progressbar" aria-label="Pétrole lampant" aria-valuenow="{{ petrolePercentage }}" aria-valuemin="0" aria-valuemax="100" style="width:{{ petrolePercentage }}%"></div></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Top importers -->
-    <div class="card border-0 rounded-3 shadow-soft mb-3">
-      <div class="card-header border-transparent">
-        <h3 class="card-title mb-0"><b>Top 10 des importateurs (volume déclaré)</b></h3>
-      </div>
-      <div class="card-body p-3">
-        <div id="importers-progress"></div>
-      </div>
+    <!-- Laboratory Performance Section -->
+    <div class="card card-modern overflow-hidden mb-4">
+        <div class="section-header">
+            <h5 class="section-title">
+                <i class="fas fa-flask mr-2 text-indigo"></i>
+                Performance Laboratoire par Région
+            </h5>
+            <div class="card-tools">
+                <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fas fa-minus"></i></button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="lab-kpi p-3 border-0 bg-light rounded-4 text-center h-100 shadow-sm border-left-4-primary">
+                        <div class="stat-label mb-1">Échantillons Reçus</div>
+                        <div class="h4 font-weight-bold mb-0 text-dark">{{ lab_received }}</div>
+                        <div class="mt-1 small">
+                            <span class="{% if lab_received_trend >= 0 %}text-success{% else %}text-danger{% endif %} font-weight-bold">
+                                <i class="fas fa-arrow-{% if lab_received_trend >= 0 %}up{% else %}down{% endif %}"></i> {{ lab_received_trend_abs }}%
+                            </span>
+                            <span class="text-muted ml-1">vs {{ last_year }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="lab-kpi p-3 border-0 bg-light rounded-4 text-center h-100 shadow-sm border-left-4-success">
+                        <div class="stat-label mb-1">Certificats Imprimés</div>
+                        <div class="h4 font-weight-bold mb-0 text-dark">{{ lab_printed }}</div>
+                        <div class="mt-1 small">
+                            <span class="{% if lab_printed_trend >= 0 %}text-success{% else %}text-danger{% endif %} font-weight-bold">
+                                <i class="fas fa-arrow-{% if lab_printed_trend >= 0 %}up{% else %}down{% endif %}"></i> {{ lab_printed_trend_abs }}%
+                            </span>
+                            <span class="text-muted ml-1">vs {{ last_year }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="lab-kpi p-3 border-0 bg-subtle-info rounded-4 text-center h-100 shadow-sm">
+                        <div class="stat-label mb-1">Attente Réception</div>
+                        <div class="h4 font-weight-bold mb-0 text-info">{{ p }}</div>
+                        <div class="mt-1 small text-muted">Dossiers à recevoir</div>
+                        <a href="#" class="kpi-details-link js-kpi" data-kpi="attente_reception_labo" data-title="Attente de réception laboratoire">Voir les dossiers</a>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="lab-kpi p-3 border-0 bg-subtle-warning rounded-4 text-center h-100 shadow-sm">
+                        <div class="stat-label mb-1">Attente Résultats</div>
+                        <div class="h4 font-weight-bold mb-0 text-warning">{{ l }}</div>
+                        <div class="mt-1 small text-muted">Analyse en cours</div>
+                        <a href="#" class="kpi-details-link js-kpi" data-kpi="attente_resultats" data-title="Analyses en cours">Voir les dossiers</a>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="lab-kpi p-3 border-0 bg-light rounded-4 text-center h-100 shadow-sm border-left-4-indigo">
+                        <div class="stat-label mb-1">Taux d’achèvement</div>
+                        <div class="h4 font-weight-bold mb-0 text-success">{% if lab_rate > 0 %}{{ lab_rate }}{% else %}0{% endif %}%</div>
+                        <div class="mt-1 small">
+                            <span class="{% if lab_rate_trend >= 0 %}text-success{% else %}text-danger{% endif %} font-weight-bold">
+                                <i class="fas fa-caret-{% if lab_rate_trend >= 0 %}up{% else %}down{% endif %}"></i> {{ lab_rate_trend_abs }}%
+                            </span>
+                            <span class="text-muted ml-1">vs {{ last_year }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="lab-kpi p-3 border-0 bg-subtle-danger rounded-4 text-center h-100 shadow-sm">
+                        <div class="stat-label mb-1">Goulot d'Étranglement</div>
+                        <div class="small font-weight-bold mb-0 text-danger">{{ lab_bottleneck }}</div>
+                        <div class="mt-1 small text-muted">Étape la plus lente</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-responsive rounded-3">
+                <table class="table modern-table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Indicateur de Délai Moyen (Jours)</th>
+                            <th class="text-center">Valeur Actuelle</th>
+                            <th class="text-center">Période Précédente ({{ last_year }})</th>
+                            <th class="text-center">Tendance</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="font-weight-medium">Réception → Résultat (Analyse)</td>
+                            <td class="text-center font-weight-bold">{{ lab_rr }} j</td>
+                            <td class="text-center text-muted">{{ ly_lab_rr }} j</td>
+                            <td class="text-center">
+                                <span class="{% if lab_rr_trend <= 0 %}text-success{% else %}text-danger{% endif %}">
+                                    <i class="fas fa-{% if lab_rr_trend <= 0 %}arrow-down{% else %}arrow-up{% endif %}"></i>
+                                    {{ lab_rr_trend_abs }}%
+                                </span>
+                            </td>
+                            <td>{% if lab_rr > 3 %}<span class="badge badge-danger">Lent</span>{% else %}<span class="badge badge-success">Optimal</span>{% endif %}</td>
+                        </tr>
+                        <tr>
+                            <td class="font-weight-medium">Résultat → Impression</td>
+                            <td class="text-center font-weight-bold">{{ lab_rp }} j</td>
+                            <td class="text-center text-muted">{{ ly_lab_rp }} j</td>
+                            <td class="text-center">
+                                <span class="{% if lab_rp_trend <= 0 %}text-success{% else %}text-danger{% endif %}">
+                                    <i class="fas fa-{% if lab_rp_trend <= 0 %}arrow-down{% else %}arrow-up{% endif %}"></i>
+                                    {{ lab_rp_trend_abs }}%
+                                </span>
+                            </td>
+                            <td>{% if lab_rp > 1 %}<span class="badge badge-warning">À surveiller</span>{% else %}<span class="badge badge-success">Optimal</span>{% endif %}</td>
+                        </tr>
+                        <tr class="bg-light">
+                            <td class="font-weight-bold text-primary">Réception → Impression (Cycle complet)</td>
+                            <td class="text-center font-weight-bold text-primary">{{ lab_fc }} j</td>
+                            <td class="text-center text-muted">{{ ly_lab_fc }} j</td>
+                            <td class="text-center">
+                                <span class="{% if lab_fc_trend <= 0 %}text-success{% else %}text-danger{% endif %} font-weight-bold">
+                                    <i class="fas fa-{% if lab_fc_trend <= 0 %}arrow-down{% else %}arrow-up{% endif %}"></i>
+                                    {{ lab_fc_trend_abs }}%
+                                </span>
+                            </td>
+                            <td>—</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
-    <!-- Product counts -->
-    <div class="row g-3">
-      <div class="col-md-6 col-xl-3">
-        <div class="info-box mb-0 bg-warning shadow-soft">
-          <span class="info-box-icon"><i class="fas fa-level-up"></i></span>
-          <div class="info-box-content">
-            <span class="info-box-text"><b>Gasoil</b></span>
-            <span class="info-box-number" id="gasoilCount">—</span>
-          </div>
+    <!-- Operational Field Performance Section -->
+    <div class="card card-modern overflow-hidden mb-4">
+        <div class="section-header">
+            <h5 class="section-title">
+                <i class="fas fa-truck-loading mr-2 text-navy"></i>
+                Performance Opérationnelle Terrain par Entrepot
+            </h5>
+            <div class="card-tools">
+                <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fas fa-minus"></i></button>
+            </div>
         </div>
-      </div>
-      <div class="col-md-6 col-xl-3">
-        <div class="info-box mb-0 bg-success shadow-soft">
-          <span class="info-box-icon"><i class="far fa-level-up"></i></span>
-          <div class="info-box-content">
-            <span class="info-box-text"><b>Mogas</b></span>
-            <span class="info-box-number" id="mogasCount">—</span>
-          </div>
+        <div class="card-body">
+            <div class="row g-3 mb-4">
+                <div class="col-md-4 col-12">
+                    <div class="modern-stat-card py-3 border-left-primary h-100">
+                        <div class="stat-content">
+                            <div class="stat-label text-uppercase small font-weight-bold">Flux Total</div>
+                            <div class="stat-value">{{ field.total }} <span class="small text-muted font-weight-normal">dossiers</span></div>
+                            <div class="mt-2 small text-muted">Volume de dossiers traités cette année</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4 col-12">
+                    <div class="modern-stat-card py-3 border-left-warning h-100">
+                        <div class="stat-content">
+                            <div class="stat-label text-uppercase small font-weight-bold text-warning-dark">Suivi des contrôles</div>
+                            <div class="stat-value">{{ e }} <span class="small text-muted font-weight-normal">en attente d’échantillonnage</span></div>
+                            <div class="mt-2 d-flex justify-content-between small">
+                                <span><a href="#" class="kpi-details-link js-kpi" data-kpi="attente_echantillonnage" data-title="Attente d’échantillonnage">Échantillonnage : {{ e }}</a></span>
+                                <span><a href="#" class="kpi-details-link js-kpi" data-kpi="attente_inspection" data-title="Dossiers inspectés">Inspectés : {{ i }}</a></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4 col-12">
+                    <div class="modern-stat-card py-3 border-left-danger h-100">
+                        <div class="stat-content">
+                            <div class="stat-label text-uppercase small font-weight-bold text-danger">Alertes de Retard</div>
+                            <div class="stat-value text-danger">{{ field.overdue_count }} <span class="small text-muted font-weight-normal">en souffrance</span></div>
+                            <div class="mt-2 small text-muted">Plus de 14 jours sans réquisition ({{ field.overdue_pct }}%)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-12">
+                    <div class="p-3 bg-light rounded-3 border">
+                        <p class="font-weight-bold text-dark mb-4">Suivi de la Chaîne Logistique (Moyennes Globales)</p>
+                        <div class="row text-center">
+                            <!-- Etape 1 -->
+                            <div class="col-6 col-md-3 border-right">
+                                <div class="px-2">
+                                    <div class="h3 font-weight-bold text-navy mb-0">{{ field.avg_er }} j</div>
+                                    <div class="small font-weight-bold text-muted text-uppercase mt-1">Enreg. → Réq.</div>
+                                    <div class="progress progress-modern mt-3" style="height: 6px;">
+                                        <div class="progress-bar bg-primary" style="width:{{ field.p_req }}%"></div>
+                                    </div>
+                                    <div class="small text-muted mt-2">Taux d’achèvement: {{ field.p_req }}%</div>
+                                </div>
+                            </div>
+                            <!-- Etape 2 -->
+                            <div class="col-6 col-md-3 border-right">
+                                <div class="px-2">
+                                    <div class="h3 font-weight-bold text-navy mb-0">{{ field.avg_rs }} j</div>
+                                    <div class="small font-weight-bold text-muted text-uppercase mt-1">Réq. → Échant.</div>
+                                    <div class="progress progress-modern mt-3" style="height: 6px;">
+                                        <div class="progress-bar bg-info" style="width:{{ field.p_samp }}%"></div>
+                                    </div>
+                                    <div class="small text-muted mt-2">Taux d’achèvement: {{ field.p_samp }}%</div>
+                                </div>
+                            </div>
+                            <!-- Etape 3 -->
+                            <div class="col-6 col-md-3 border-right">
+                                <div class="px-2">
+                                    <div class="h3 font-weight-bold text-navy mb-0">{{ field.avg_si }} j</div>
+                                    <div class="small font-weight-bold text-muted text-uppercase mt-1">Échant. → Insp.</div>
+                                    <div class="progress progress-modern mt-3" style="height: 6px;">
+                                        <div class="progress-bar bg-success" style="width:{{ field.p_insp }}%"></div>
+                                    </div>
+                                    <div class="small text-muted mt-2">Taux d’achèvement: {{ field.p_insp }}%</div>
+                                </div>
+                            </div>
+                            <!-- Etape 4 -->
+                            <div class="col-6 col-md-3">
+                                <div class="px-2">
+                                    <div class="h3 font-weight-bold text-navy mb-0">{{ field.avg_id }} j</div>
+                                    <div class="small font-weight-bold text-muted text-uppercase mt-1">Insp. → Déch.</div>
+                                    <div class="progress progress-modern mt-3" style="height: 6px;">
+                                        <div class="progress-bar bg-primary" style="background-color: #3d9970 !important; width:{{ field.p_dech }}%"></div>
+                                    </div>
+                                    <div class="small text-muted mt-2">Taux d’achèvement: {{ field.p_dech }}%</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Warehouse Breakdown Sub-section -->
+            <div class="border-top pt-4 mt-2">
+                <p class="font-weight-bold text-dark mb-3">
+                    <i class="fas fa-warehouse mr-2 text-muted"></i>
+                    Performance par Entrepot
+                </p>
+                <div class="table-responsive rounded-3 border warehouse-table-wrap">
+                    <table class="table modern-table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th class="pl-3">Entrepot</th>
+                                <th class="text-center">Total Dossiers</th>
+                                <th class="text-center">Enreg. & Req. (j)</th>
+                                <th class="text-center">Req. & Echant. (j)</th>
+                                <th class="text-center">Echant. & Insp. (j)</th>
+                                <th class="text-center">Echant. & Rec. Labo (j)</th>
+                                <th class="text-center">Rec. Labo & Cert. (j)</th>
+                                <th class="text-center">Insp. & Decharg. (j)</th>
+                                <th class="text-center">En attente Décharg.</th>
+                                <th class="text-center">Taux d’achèvement (%)</th>
+                                <th class="text-center">Cycle (j)</th>
+                                <th class="text-center text-danger"><i class="fas fa-exclamation-circle mr-1"></i> Goulot</th>
+                                <th class="text-center">En Souffrance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ent in entrepot_data %}
+                            <tr>
+                                <td class="pl-3 font-weight-semibold text-navy">{{ ent.name }}</td>
+                                <td class="text-center font-weight-medium">{{ ent.total }}</td>
+                                <td class="text-center text-muted small">{{ ent.avg_er }} j</td>
+                                <td class="text-center text-muted small">{{ ent.avg_rs }} j</td>
+                                <td class="text-center text-muted small">{{ ent.avg_si }} j</td>
+                                <td class="text-center text-muted small">{{ ent.avg_sl }} j</td>
+                                <td class="text-center text-muted small">{{ ent.avg_lc }} j</td>
+                                <td class="text-center text-muted small">{{ ent.avg_id }} j</td>
+                                <td class="text-center">
+                                    {% if ent.wait_dech > 0 %}
+                                        <span class="badge badge-subtle-warning px-2">{{ ent.wait_dech }} dossiers</span>
+                                    {% else %}
+                                        <span class="badge badge-subtle-success px-2">Aucun</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <div class="d-flex align-items-center justify-content-center">
+                                        <div class="progress progress-modern mr-2" style="width: 60px; height: 6px;">
+                                            <div class="progress-bar {% if ent.p_dech > 80 %}bg-success{% elif ent.p_dech > 50 %}bg-warning{% else %}bg-danger{% endif %}" style="width: {{ ent.p_dech }}%"></div>
+                                        </div>
+                                        <span class="small font-weight-bold">{{ ent.p_dech }}%</span>
+                                    </div>
+                                </td>
+                                <td class="text-center font-weight-bold text-muted">{{ ent.avg_fc }} j</td>
+                                <td class="text-center">
+                                    <span class="badge badge-pill bg-light text-danger border border-danger small">{{ ent.bottleneck }}</span>
+                                </td>
+                                <td class="text-center">
+                                    {% if ent.overdue > 0 %}
+                                        <span class="badge badge-subtle-danger px-2">{{ ent.overdue }} dossiers</span>
+                                    {% else %}
+                                        <span class="badge badge-subtle-success px-2">Aucun</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="13" class="text-center py-3 text-muted">Aucune donnée par entrepot disponible.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
-      </div>
-      <div class="col-md-6 col-xl-3">
-        <div class="info-box mb-0 bg-danger shadow-soft">
-          <span class="info-box-icon"><i class="fas fa-level-up"></i></span>
-          <div class="info-box-content">
-            <span class="info-box-text"><b>Jet A1</b></span>
-            <span class="info-box-number" id="jetCount">—</span>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-6 col-xl-3">
-        <div class="info-box mb-0 bg-info shadow-soft">
-          <span class="info-box-icon"><i class="far fa-level-up"></i></span>
-          <div class="info-box-content">
-            <span class="info-box-text"><b>Pétrole lampant</b></span>
-            <span class="info-box-number" id="petroleCount">—</span>
-          </div>
-        </div>
-      </div>
     </div>
+
+
+
 
   </div>
 </section>
@@ -452,10 +518,11 @@
   const csrfToken = '{{ csrf_token }}';
   const dtFmt = new Intl.DateTimeFormat(undefined,{ year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
   const fmtDate = v => { if(!v) return ''; const d=new Date(v); return isNaN(d.getTime())?'':dtFmt.format(d); };
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
   // Modal markup
   const modalHtml = `
-  <div class="modal fade" id="kpiModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal fade" id="kpiModal" tabindex="-1" role="dialog" aria-labelledby="kpiModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
       <div class="modal-content">
         <div class="modal-header">
@@ -470,12 +537,12 @@
             <table class="table table-striped table-hover table-bordered table-compact mb-0">
               <thead class="table-light">
                 <tr class="text-nowrap">
-                  <th>DATE/HEURE</th>
-                  <th>FRONTIÈRE</th>
-                  <th>IMPORTATEUR</th>
-                  <th>ENTREPÔT</th>
-                  <th>PRODUIT</th>
-                  <th class="text-end">VOLUME</th>
+                  <th>Date et heure</th>
+                  <th>Frontière</th>
+                  <th>Importateur</th>
+                  <th>Entrepôt</th>
+                  <th>Produit</th>
+                  <th class="text-end">Volume</th>
                 </tr>
               </thead>
               <tbody id="kpiTbody"></tbody>
@@ -489,7 +556,7 @@
             <small class="text-muted ml-2" id="kpiPageInfo"></small>
           </div>
           <div class="d-flex align-items-center" style="gap:.5rem;">
-            <button type="button" class="btn btn-success btn-sm" id="kpiExportBtn">
+            <button type="button" class="btn btn-sm kpi-export-button" id="kpiExportBtn">
               <i class="fas fa-file-excel"></i> Exporter Excel
             </button>
             <span id="kpiExportStatus" class="small text-muted" style="display:none"></span>
@@ -521,6 +588,7 @@
   const $exportDownload = $('#kpiExportDownload');
 
   let state = { kpi:'', page:1, has_next:false, has_prev:false };
+  let activeRequest = null;
 
   function renderRows(rows){
     if(!rows || rows.length===0){
@@ -533,10 +601,10 @@
       html += `
         <tr>
           <td>${fmtDate(r.dateheurecargaison)}</td>
-          <td>${r.frontiere||''}</td>
-          <td>${r.importateur||''}</td>
-          <td>${r.entrepot||''}</td>
-          <td>${r.produit||''}</td>
+          <td>${escapeHtml(r.frontiere)}</td>
+          <td>${escapeHtml(r.importateur)}</td>
+          <td>${escapeHtml(r.entrepot)}</td>
+          <td>${escapeHtml(r.produit)}</td>
           <td class="text-end">${vol}</td>
         </tr>`;
     });
@@ -546,8 +614,9 @@
   function setLoading(loading){ $spinner.toggle(!!loading); }
 
   function load(page){
+    if(activeRequest) activeRequest.abort();
     setLoading(true);
-    $.ajax({
+    activeRequest = $.ajax({
       url: '{% url "kpiDetailsHydro" %}',
       type: 'POST',
       headers: { 'X-CSRFToken': csrfToken },
@@ -562,11 +631,12 @@
       $prev.prop('disabled', !state.has_prev);
       $next.prop('disabled', !state.has_next);
     })
-    .fail(()=>{
+    .fail(xhr=>{
+      if(xhr.statusText === 'abort') return;
       $tbody.html('<tr><td colspan="6" class="text-center text-danger">Erreur de chargement</td></tr>');
       $prev.prop('disabled', true); $next.prop('disabled', true);
     })
-    .always(()=> setLoading(false));
+    .always(()=>{ activeRequest = null; setLoading(false); });
   }
 
   // Pagination
@@ -603,6 +673,7 @@
             $exportStatus.show().text(pct!=null? `Génération en cours… ${pct}%` : 'Génération en cours…');
           }else if(st === 'SUCCESS'){
             clearExportTimer();
+            $exportBtn.prop('disabled', false);
             const result = resp && resp.result;
             if(result && result.file_url){
               $exportStatus.text('Prêt.');
@@ -614,10 +685,11 @@
             }
           }else{
             clearExportTimer();
+            $exportBtn.prop('disabled', false);
             $exportStatus.text('Erreur lors de la génération.');
           }
         })
-        .fail(function(){ clearExportTimer(); $exportStatus.text('Erreur réseau.'); });
+        .fail(function(){ clearExportTimer(); $exportBtn.prop('disabled', false); $exportStatus.text('Erreur réseau.'); });
     }, 2000);
   }
 
@@ -648,184 +720,9 @@
     });
   });
 
-  $modal.on('hidden.bs.modal', function(){ clearExportTimer(); $exportBtn.prop('disabled', false); $exportStatus.hide().text(''); $exportDownload.hide().attr('href','#'); });
-})();
-</script>
-<script>
-/* Lazy-load Chart.js only when card is visible */
-(function(){
-  const card = document.getElementById('card-chart');
-  const canvas = document.getElementById('myChart');
-  if(!card || !canvas) return;
-
-  const loadChartJs = (cb)=>{
-    if(window.Chart) return cb();
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js';
-    s.async = true;
-    s.onload = cb;
-    document.head.appendChild(s);
-  };
-
-  const renderChart = ()=>{
-    if(!window.Chart) return;
-    const ctx = canvas.getContext('2d');
-    const labels = ['Gasoil','Mogas','Jet A1','Pétrole lampant'];
-    const data = [
-      Number({{ gasoilVolume|default:0 }}),
-      Number({{ mogasVolume|default:0 }}),
-      Number({{ jetVolume|default:0 }}),
-      Number({{ petroleVolume|default:0 }})
-    ];
-
-    new Chart(ctx, {
-      type:'bar',
-      data:{
-        labels,
-        datasets:[{
-          label:'Volume (m³)',
-          data,
-          backgroundColor:['rgba(13,110,253,.22)','rgba(220,53,69,.22)','rgba(25,135,84,.22)','rgba(255,193,7,.22)'],
-          borderColor:['rgba(13,110,253,1)','rgba(220,53,69,1)','rgba(25,135,84,1)','rgba(255,193,7,1)'],
-          borderWidth:2,
-          borderRadius:6,
-          maxBarThickness:44
-        }]
-      },
-      options:{
-        animation:false,
-        responsive:true,
-        maintainAspectRatio:false,
-        plugins:{
-          legend:{ display:false },
-          tooltip:{ intersect:false, mode:'index' }
-        },
-        scales:{
-          x:{ grid:{ display:false }, ticks:{ maxRotation:0, font:{ weight:'600' } } },
-          y:{ beginAtZero:true, grid:{ color:'rgba(0,0,0,.06)' } }
-        }
-      }
-    });
-  };
-
-  const start = ()=> loadChartJs(renderChart);
-
-  if('IntersectionObserver' in window){
-    const io = new IntersectionObserver((entries)=>{
-      if(entries.some(e=>e.isIntersecting)){ io.disconnect(); start(); }
-    },{ threshold:.2 });
-    io.observe(card);
-  }else{
-    if('requestIdleCallback' in window) requestIdleCallback(start,{ timeout:1500 });
-    else setTimeout(start,0);
-  }
+  $modal.on('hidden.bs.modal', function(){ if(activeRequest) activeRequest.abort(); clearExportTimer(); $exportBtn.prop('disabled', false); $exportStatus.hide().text(''); $exportDownload.hide().attr('href','#'); });
 })();
 </script>
 
-<script>
-(function(){
-  const $body = $('#last-records-body');
-  const $spn  = $('#tbl-spinner');
-  const dtFmt = new Intl.DateTimeFormat(undefined,{ year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
-  const fmtDate = v => { if(!v) return ''; const d=new Date(v); return isNaN(d.getTime())?'':dtFmt.format(d); };
 
-  $(function(){
-    $spn.show();
-    $.ajax({
-      url:'{% url "lastrecordShydro" %}',
-      type:'POST',
-      headers:{ 'X-CSRFToken': '{{ csrf_token }}' },
-      cache:false,
-      success:function(resp){
-        const rows = resp.data || [];
-        if(rows.length === 0){
-          $body.html('<tr><td colspan="6" class="text-center text-muted">Aucune donnée</td></tr>');
-          return;
-        }
-        let html = '';
-        rows.forEach(r=>{
-          html += `
-            <tr>
-              <td>${fmtDate(r.dateheurecargaison)}</td>
-              <td>${r.frontiere__nomville||''}</td>
-              <td>${r.importateur__nomimportateur||''}</td>
-              <td>${r.entrepot__nomentrepot||''}</td>
-              <td>${r.produit__nomproduit||''}</td>
-              <td class="text-end">${r.volume!=null?Number(r.volume).toLocaleString():''}</td>
-            </tr>`;
-        });
-        $body.html(html);
-      },
-      error:function(){
-        $body.html('<tr><td colspan="6" class="text-center text-danger">Erreur de chargement</td></tr>');
-      },
-      complete:function(){ $spn.hide(); }
-    });
-  });
-})();
-</script>
-
-<script>
-(function(){
-  function renderImporters(list){
-    const total = list.reduce((a,r)=>a+(Number(r.total_volume)||0),0) || 1;
-    let html = '';
-
-    for(const r of list){
-      const name = r.importateur__nomimportateur || '—';
-      const vol  = Number(r.total_volume) || 0;
-      const pct  = Math.round((vol/total)*100);
-
-      html += `
-        <div class="mb-2">
-          <div class="d-flex justify-content-between small">
-            <span class="font-weight-semibold">${name}</span>
-            <span>${vol.toLocaleString()} m³</span>
-          </div>
-          <div class="progress progress-thin">
-            <div class="progress-bar bg-primary" style="width:${pct}%"></div>
-          </div>
-        </div>`;
-    }
-
-    document.getElementById('importers-progress').innerHTML =
-      html || '<div class="text-muted">Aucune donnée</div>';
-  }
-
-  $(function(){
-    $.ajax({
-      url:'{% url "topImportersShydro" %}',
-      type:'POST',
-      headers:{ 'X-CSRFToken': '{{ csrf_token }}' },
-      cache:true,
-      success:(resp)=>renderImporters(resp.data||[]),
-      error:()=>$('#importers-progress').html('<div class="text-danger">Erreur de chargement</div>')
-    });
-  });
-})();
-</script>
-
-<script>
-(function(){
-  const csrfToken='{{ csrf_token }}';
-  $(function(){
-    $.ajax({
-      url:'{% url "productCountShydro" %}',
-      type:'POST',
-      headers:{ 'X-CSRFToken': csrfToken },
-      cache:false,
-      success:function(resp){
-        const d=resp.data||{};
-        $('#gasoilCount').text((d.gasoilCount||0).toLocaleString());
-        $('#mogasCount').text((d.mogasCount||0).toLocaleString());
-        $('#jetCount').text((d.jetCount||0).toLocaleString());
-        $('#petroleCount').text((d.petroleCount||0).toLocaleString());
-      },
-      error:function(){
-        $('#gasoilCount,#mogasCount,#jetCount,#petroleCount').text('—');
-      }
-    });
-  });
-})();
-</script>
 {% endblock %}

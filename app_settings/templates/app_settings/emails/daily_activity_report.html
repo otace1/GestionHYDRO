@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body { font-family: Arial, sans-serif; line-height: 1.5; color: #333; }
+        .header { background-color: #007bff; color: white; padding: 20px; text-align: center; }
+        .content { padding: 20px; }
+        .footer { font-size:13px; color: #777; padding: 20px; border-top: 1px solid #eee; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #f8f9fa; font-weight: bold; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size:13px; font-weight: bold; background-color: #eee; }
+        .user-section { margin-top: 30px; border: 1px solid #eee; border-radius: 8px; overflow: hidden; }
+        .user-header { background-color: #f1f3f5; padding: 10px 15px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Rapport d'Activité Quotidien</h1>
+        <p>{{ start_date|date:"d/m/Y H:i" }} au {{ end_date|date:"d/m/Y H:i" }}</p>
+    </div>
+
+    <div class="content">
+        <p>Bonjour,</p>
+        <p>Voici le résumé quotidien des activités pour la configuration : <strong>{{ config.name }}</strong>.</p>
+
+        {% if user_summary %}
+            <h3>Performance Opérationnelle par Utilisateur</h3>
+            <p style="font-size: 0.9em; color: #666;">Nombre de cargaisons traitées par module.</p>
+            {% for username, data in user_summary.items %}
+                <div class="user-section">
+                    <div class="user-header">{{ data.name }} ({{ username }})</div>
+                    <div style="padding: 15px;">
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-around; text-align: center;">
+                            <div style="flex: 1; min-width: 100px; margin: 5px; padding: 10px; background: #e7f3ff; border-radius: 5px;">
+                                <div style="font-size: 1.2em; font-weight: bold; color: #007bff;">{{ data.cargo_stats.total_worked }}</div>
+                                <div style="font-size: 0.8em; text-transform: uppercase;">Total Cargaisons</div>
+                            </div>
+                            {% for module, count in data.cargo_stats.modules.items %}
+                            <div style="flex: 1; min-width: 100px; margin: 5px; padding: 10px; background: #f8f9fa; border-radius: 5px; border: 1px solid #eee;">
+                                <div style="font-size: 1.1em; font-weight: bold;">{{ count }}</div>
+                                <div style="font-size: 0.7em; text-transform: uppercase; color: #666;">{{ module }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    
+                    <h4 style="margin: 15px 15px 5px 15px;">Résumé des actions</h4>
+                    <table style="margin: 0 0 15px 0; border: none;">
+                        <thead>
+                            <tr>
+                                <th>Action</th>
+                                <th>Nombre d'occurrences</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for action in data.actions %}
+                            <tr>
+                                <td><span class="badge">{{ action.action }}</span></td>
+                                <td>{{ action.count }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>Aucune activité enregistrée pour les critères sélectionnés durant cette période.</p>
+        {% endif %}
+
+        {% if activities %}
+            <h3 style="margin-top: 40px;">Logs Détaillés</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Heure</th>
+                        <th>Utilisateur</th>
+                        <th>Action</th>
+                        <th>Module</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for act in activities %}
+                    <tr>
+                        <td>{{ act.timestamp|date:"H:i:s" }}</td>
+                        <td>{{ act.user.username|default:act.username_snapshot|default:"System" }}</td>
+                        <td>{{ act.action }}</td>
+                        <td>{{ act.module }}</td>
+                        <td>{{ act.description|truncatechars:100 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+
+    <div class="footer">
+        <p>Ceci est un email automatique généré par le système GestionHYDRO. Veuillez ne pas y répondre.</p>
+        <p>&copy; {{ now|date:"Y" }} GestionHYDRO</p>
+    </div>
+</body>
+</html>

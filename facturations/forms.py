@@ -3,24 +3,25 @@ from crispy_forms.bootstrap import Field, FormActions
 from crispy_forms.helper import FormHelper, Layout
 from crispy_forms.layout import Layout, Row, Column, Submit, Reset
 from django import forms
+from decimal import Decimal
 
 from enreg.models import BureauDGDA, LiquidationModel, Banques
 
 paiement_choices = [
-    ('total', 'TOTAL'),
-    ('partiel', 'PARTIEL')
+    ('total', 'Total'),
+    ('partiel', 'Partiel')
 ]
 
 
 class SaisieBL(forms.Form):
-    datebl = forms.DateField(widget=DatePickerInput(format='%Y-%m-%d'), label="DATE BL")
-    datepay = forms.DateField(widget=DatePickerInput(format='%Y-%m-%d'), label="DATE PAIEMENT")
-    codebureau = forms.ModelChoiceField(queryset=BureauDGDA.objects.all(), label='CODE BUREAU')
-    numerobl = forms.IntegerField(label="N° BL")
-    bankName = forms.ModelChoiceField(queryset=Banques.objects.all(), label='BANQUE')
-    modele = forms.ModelChoiceField(queryset=LiquidationModel.objects.all(), label='MODÈLE')
-    vol_liq = forms.DecimalField(max_digits=32, label='VOL. PAYÉ')
-    paiement = forms.ChoiceField(choices=paiement_choices, label="TYPE APPUREMENT", required=False)
+    datebl = forms.DateField(widget=DatePickerInput(format='%Y-%m-%d'), label="Date du BL")
+    datepay = forms.DateField(widget=DatePickerInput(format='%Y-%m-%d'), label="Date de paiement")
+    codebureau = forms.ModelChoiceField(queryset=BureauDGDA.objects.all(), label='Bureau')
+    numerobl = forms.IntegerField(min_value=1, label="N° BL")
+    bankName = forms.ModelChoiceField(queryset=Banques.objects.all(), label='Banque')
+    modele = forms.ModelChoiceField(queryset=LiquidationModel.objects.all(), label='Modèle')
+    vol_liq = forms.DecimalField(max_digits=32, decimal_places=4, min_value=Decimal('0.0001'), label='Volume payé (m³)')
+    paiement = forms.ChoiceField(choices=paiement_choices, label="Type d’appurement", required=True)
 
     def __init__(self, *args, **kwargs):
         super(SaisieBL, self).__init__(*args, **kwargs)
@@ -49,8 +50,8 @@ class SaisieBL(forms.Form):
                 css_class='form-row'
             ),
             FormActions(
-                Submit('ENREGISTRER', 'ENREGISTRER', css_class='btn btn-success px-5 font-weight-bold'),
-                Reset('ANNULER', 'ANNULER', css_class='btn btn-outline-secondary px-5'),
+                Submit('ENREGISTRER', 'Enregistrer l’appurement', css_class='btn payment-submit'),
+                Reset('EFFACER', 'Effacer', css_class='btn payment-reset'),
             ),
         )
 

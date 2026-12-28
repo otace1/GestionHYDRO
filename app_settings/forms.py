@@ -1,11 +1,46 @@
 from django import forms
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Row, Column, Submit, Reset
 from crispy_forms.bootstrap import FormActions
 from enreg.models import BureauDGDA, Banques, LiquidationModel, Importateur, Entrepot, Ville, Produit, Voie
+from .models import ReportConfiguration
 
 User = get_user_model()
+
+class ReportConfigurationForm(forms.ModelForm):
+    class Meta:
+        model = ReportConfiguration
+        fields = [
+            'name', 'recipient_emails', 'monitor_users', 'monitor_roles',
+            'activity_types', 'report_format', 'include_attachment', 'is_active'
+        ]
+        widgets = {
+            'recipient_emails': forms.Textarea(attrs={'rows': 2, 'placeholder': 'email1@example.com, email2@example.com'}),
+            'activity_types': forms.TextInput(attrs={'placeholder': 'CREATE, UPDATE, DELETE'}),
+            'monitor_users': forms.SelectMultiple(attrs={'class': 'select2'}),
+            'monitor_roles': forms.SelectMultiple(attrs={'class': 'select2'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        lazy_user_choices = kwargs.pop('lazy_user_choices', False)
+        super().__init__(*args, **kwargs)
+        if lazy_user_choices:
+            self.fields['monitor_users'].queryset = User.objects.none()
+        for field in self.fields.values():
+            if not isinstance(field.widget, (forms.CheckboxInput, forms.SelectMultiple)):
+                field.widget.attrs.update({'class': 'form-control'})
+
+    def clean_recipient_emails(self):
+        raw = self.cleaned_data['recipient_emails']
+        emails = [item.strip() for item in raw.split(',') if item.strip()]
+        if not emails or len(emails) > 25:
+            raise ValidationError('Indiquez entre 1 et 25 adresses e-mail.')
+        for email in emails:
+            validate_email(email)
+        return ', '.join(dict.fromkeys(emails))
 
 class UserProfileForm(forms.ModelForm):
     class Meta:
@@ -22,6 +57,7 @@ class UserProfileForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.helper = FormHelper()
+        self.helper.form_tag = False
         self.helper.form_method = 'POST'
         self.helper.layout = Layout(
             Row(
@@ -141,7 +177,10 @@ class EntrepotForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
+        lazy_city_choices = kwargs.pop('lazy_city_choices', False)
         super().__init__(*args, **kwargs)
+        if lazy_city_choices:
+            self.fields['ville'].queryset = Ville.objects.none()
         self.helper = FormHelper()
         self.helper.form_tag = False
         self.helper.layout = Layout(

@@ -33,6 +33,7 @@ urlpatterns = [
     path('addUser/', views.addUser, name='addUser'),
     path('ajoutSignature/', views.ajoutSignature, name='ajoutSignature'),
     path('getSignature/<int:pk>/', views.getSignature, name='getSignature'),
+    path('getSignatureImage/<int:pk>/', views.getSignatureImage, name='getSignatureImage'),
 
 
     # Signature
@@ -46,6 +47,8 @@ urlpatterns = [
 
     path('activityLog/', views.activityLog, name='activityLog'),
     path('activityLogResponse/', views.activityLogResponse, name='activityLogResponse'),
+    path('activityLogExport/', views.activityLogExport, name='activityLogExport'),
+    path('activityLog/<str:source>/<int:pk>/', views.activityLogDetail, name='activityLogDetail'),
     path('activityLogPurge/', views.activityLogPurge, name='activityLogPurge'),
     path('task-status/<str:task_id>/', views.get_task_status, name='task_status'),
     path('session-keep-alive/', views.session_keep_alive, name='session_keep_alive'),

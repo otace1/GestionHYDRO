@@ -1,297 +1,72 @@
 {# templates/shydro/rapportActivite.html #}
 {% extends 'base_template/base_template.html' %}
+{% load static %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'shydro/rapport-activite.css' %}">
+{% endblock %}
 
 {% block content %}
-  <div class="content-header">
+  <section class="content activity-report">
     <div class="container-fluid">
-      <div class="row mb-2">
-        <div class="col-sm-6">
-          <h1 class="m-0 text-dark page-title font-weight-bold">RAPPORT D'ACTIVITÉS</h1>
-          <div class="text-muted small">Contrôle des Hydrocarbures</div>
-        </div>
-        <div class="col-sm-6">
-          <ol class="breadcrumb float-sm-right mb-0">
-            <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-            <li class="breadcrumb-item active">Contrôle des Hydrocarbures</li>
-            <li class="breadcrumb-item active">Rapport d'activités</li>
-          </ol>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <section class="content">
-    <div class="container-fluid">
-
-      {# ===== DataTables (Bootstrap 4) + Buttons CSS ===== #}
-      <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/dataTables.bootstrap4.min.css">
-      <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap4.min.css">
-
-      {# ===== DataTables JS ===== #}
-      <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
-      <script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap4.min.js"></script>
-
-      {# Buttons deps (optional toolbar; export is async via Celery) #}
-      <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
-      <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.bootstrap4.min.js"></script>
-
-      <style>
-        .page-card{
-          border: 1px solid rgba(0,0,0,.08);
-          border-radius: .75rem;
-          box-shadow: 0 6px 20px rgba(0,0,0,.06);
-          overflow: hidden;
-          background:#fff;
-        }
-        .page-card .card-header{ background:#0b5e2a; color:#fff; }
-        .page-card .card-header h5{ margin:0; font-weight:900; letter-spacing:.2px; }
-
-        .filters-bar{
-          display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;
-          padding:.6rem .75rem;border:1px solid rgba(0,0,0,.08);
-          border-radius:.6rem;background:#fff;
-          margin-top:10px;
-        }
-        .chip{
-          display:inline-flex;align-items:center;gap:.35rem;
-          padding:.25rem .55rem;border-radius:999px;
-          background:rgba(40,167,69,.10);color:#1b5e20;
-          font-size:.82rem;border:1px solid rgba(40,167,69,.22);
-          white-space:nowrap;
-        }
-        .chip button{border:0;background:transparent;cursor:pointer;color:#1b5e20;font-weight:900;line-height:1}
-
-        .empty-card{
-          border:1px dashed rgba(0,0,0,.2);
-          border-radius:.75rem;
-          padding:1rem;
-          background:#fff;
-          margin-top:12px;
-        }
-
-
-        .table-responsive{ overflow-x:auto; }
-
-        /* DataTables buttons spacing */
-        .dt-buttons .btn{ margin-right:.35rem; }
-
-        /* ===== Export corner alert (bottom-right) ===== */
-        .export-toast {
-          position: fixed;
-          right: 18px;
-          bottom: 18px;
-          z-index: 1060; /* above AdminLTE */
-          min-width: 320px;
-          max-width: 420px;
-          box-shadow: 0 10px 30px rgba(0,0,0,.18);
-          border-radius: .75rem;
-          overflow: hidden;
-          display: none;
-        }
-        .export-toast .alert { margin: 0; border: 0; border-radius: 0; }
-        .export-toast .export-row {
-          display:flex;
-          align-items:center;
-          justify-content:space-between;
-          gap:.75rem;
-        }
-        .export-toast .export-left {
-          display:flex;
-          align-items:center;
-          gap:.6rem;
-          min-width: 0;
-        }
-        .export-toast .export-title { font-weight: 800; line-height: 1.1; }
-        .export-toast .export-sub {
-          font-size: .85rem;
-          opacity: .9;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .export-toast .export-actions { display:flex; align-items:center; gap:.35rem; }
-        .export-toast .spinner-border { width: 1.15rem; height: 1.15rem; }
-
-        /* ===== Modern Result Modal (same as gestionRequisitions.html) ===== */
-        .result-modal{
-          border:0;
-          border-radius:16px;
-          overflow:hidden;
-          box-shadow: 0 18px 60px rgba(0,0,0,.22);
-        }
-        .result-modal__header{
-          border:0;
-          padding:18px 18px 12px 18px;
-          display:flex;
-          align-items:flex-start;
-          gap:14px;
-          background:#fff;
-        }
-        .result-modal__icon{
-          width:44px;height:44px;
-          border-radius:14px;
-          display:flex;align-items:center;justify-content:center;
-          background: rgba(0,123,255,.10);
-          color:#0b5ed7;
-          flex:0 0 auto;
-        }
-        .result-modal__icon i{ font-size:20px; }
-        .result-modal__titles{ flex:1; min-width:0; }
-        .result-modal__titles .modal-title{
-          font-weight:900;
-          letter-spacing:.2px;
-          color:#111827;
-          line-height:1.1;
-        }
-        .result-modal__subtitle{
-          margin-top:4px;
-          color:#6b7280;
-          font-size:.9rem;
-        }
-        .result-modal__close{ margin:-2px -2px 0 auto; opacity:.7; }
-        .result-modal__close:hover{ opacity:1; }
-        .result-modal__footer{ border:0; padding:12px 18px 18px 18px; background:#fff; }
-
-        .success-card{
-          border:1px solid rgba(25,135,84,.18);
-          background: rgba(25,135,84,.06);
-          border-radius:14px;
-          padding:14px;
-        }
-        .success-card__title{ font-weight:800; color:#0f5132; margin-bottom:6px; }
-        .success-card__text{ color:#1f2937; margin:0; }
-
-        .dossier-box{
-          margin-top:12px;
-          border-radius:14px;
-          border:1px solid rgba(25,135,84,.22);
-          background:#fff;
-          padding:12px;
-          display:flex;
-          align-items:center;
-          justify-content:space-between;
-          gap:10px;
-          flex-wrap:wrap;
-        }
-        .dossier-label{ font-size:.78rem; color:#6b7280; margin-bottom:4px; }
-        .dossier-badge{
-          display:inline-block;
-          padding:.45rem .7rem;
-          border-radius:999px;
-          background: rgba(25,135,84,.10);
-          border: 1px solid rgba(25,135,84,.22);
-          color:#0f5132;
-          font-weight:900;
-          letter-spacing:.3px;
-          font-size:.95rem;
-        }
-
-        .rm-success .result-modal__icon{ background: rgba(25,135,84,.12); color:#198754; }
-        .rm-danger  .result-modal__icon{ background: rgba(220,53,69,.12); color:#dc3545; }
-        .rm-warning .result-modal__icon{ background: rgba(255,193,7,.18); color:#b45309; }
-      </style>
-
-      <!-- GLOBAL SPINNER (for table reload only) -->
-
-
-      <!-- ✅ Export Corner Alert -->
-      <div id="export-toast" class="export-toast">
-        <div id="export-toast-body" class="alert alert-info">
-          <div class="export-row">
-            <div class="export-left">
-              <span id="export-toast-icon" class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-              <div style="min-width:0">
-                <div id="export-toast-title" class="export-title">Export en cours…</div>
-                <div id="export-toast-sub" class="export-sub">Préparation : <span id="export-toast-pct">0</span>%</div>
-              </div>
-            </div>
-
-            <div class="export-actions">
-              <a id="export-toast-download" class="btn btn-sm btn-success" href="#" target="_blank" rel="noopener" style="display:none;">
-                <i class="fa fa-download"></i>
-              </a>
-              <button type="button" class="btn btn-sm btn-light" id="export-toast-close" title="Fermer">
-                <i class="fa fa-times"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
+      <header class="report-page-header">
+        <h1>Rapport d’activités</h1>
+        <p>Suivez les cargaisons de l’entrée au déchargement.</p>
+      </header>
       <div class="page-card">
-        <div class="card-header d-flex align-items-center justify-content-between">
-          <h5><i class="fas fa-clipboard-list mr-2"></i> RAPPORT D'ACTIVITÉS</h5>
-
-          <div class="d-flex" style="gap:.5rem; flex-wrap:wrap;">
-            <button type="button" class="btn btn-light btn-sm" data-toggle="modal" data-target="#modal-default">
-              <i class="fas fa-filter"></i> Filtres
-            </button>
-
-            <button type="button" class="btn btn-outline-light btn-sm" id="btn-clear-all">
-              <i class="fas fa-undo"></i> Effacer
-            </button>
-
-            <button type="button" class="btn btn-success btn-sm" id="btn-export-excel" disabled>
-              <i class="fas fa-file-excel"></i> Export Excel
-            </button>
+        <div class="card-header">
+          <div>
+            <h2>Registre des cargaisons</h2>
+            <p>Consultez les dossiers, leurs volumes et leur état d’avancement.</p>
           </div>
         </div>
-
+        <div class="report-toolbar" role="toolbar" aria-label="Actions du registre">
+          <div class="report-filter-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-default"><i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtres</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-reset-filters"><i class="fas fa-undo mr-1" aria-hidden="true"></i> Effacer</button>
+          </div>
+          <div class="report-export-actions">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="resume-export" style="display:none;"><i class="fas fa-tasks mr-1" aria-hidden="true"></i> Suivre l’export</button>
+            <button type="button" class="btn btn-success btn-sm" id="btn-export-excel" aria-busy="false" disabled><i class="fas fa-file-excel mr-1" aria-hidden="true"></i> <span id="btn-export-label">Exporter Excel</span><span id="btn-export-count" class="report-export-count ml-1" aria-live="polite" hidden></span></button>
+          </div>
+        </div>
         <div class="card-body">
-
-          <!-- ACTIVE FILTERS -->
-          <div class="filters-bar" id="active-filters-bar" style="display:none;">
-            <strong style="margin-right:.25rem;">Filtres actifs :</strong>
-            <div id="chips-container" class="d-flex" style="gap:.4rem; flex-wrap:wrap;"></div>
-            <span class="text-muted small">Cliquez sur ✕ pour retirer un filtre.</span>
+          <div class="summary-bar" id="summary-bar" style="display:none;" aria-live="polite">
+            <div class="summary-tile"><span class="summary-label">Cargaisons</span><span class="summary-value" id="sum-count">—</span></div>
+            <div class="summary-tile"><span class="summary-label">Volume déclaré</span><span class="summary-value"><span id="sum-volume">—</span> m³</span></div>
+            <div class="summary-tile"><span class="summary-label">GSV inspecté</span><span class="summary-value"><span id="sum-gsv">—</span> m³</span></div>
+            <div class="summary-tile"><span class="summary-label">Déchargées</span><span class="summary-value" id="sum-decharges">—</span></div>
           </div>
 
           <!-- EMPTY -->
-          <div id="empty-state" class="empty-card" style="display:block;">
+          <div id="empty-state" class="empty-card" style="display:none;">
             <div class="d-flex align-items-start" style="gap:.75rem;">
-              <div style="font-size:1.5rem;line-height:1;">📊</div>
+              <div style="font-size:1.5rem;line-height:1;" aria-hidden="true">📊</div>
               <div>
-                <div style="font-weight:800;">Aucune donnée chargée</div>
-                <div class="text-muted small">
-                  Cliquez sur <b>Filtres</b>, sélectionnez au moins un filtre, puis cliquez sur <b>Appliquer</b>.
-                </div>
-                <div class="mt-2">
-                  <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-default">
-                    Ouvrir les filtres
-                  </button>
-                </div>
+                <div class="font-weight-bold">Aucune donnée chargée</div>
+                <div class="text-muted small">Cliquez sur <b>Filtres</b> et sélectionnez une période ou une référence.</div>
+                <button type="button" class="btn btn-primary btn-sm mt-2" data-toggle="modal" data-target="#modal-default">Ouvrir les filtres</button>
               </div>
             </div>
           </div>
 
           <!-- TABLE -->
-          <div class="table-responsive mt-3">
-            <table id="rapport-table" class="table table-bordered table-striped" style="width:100%; display:none;">
+          <div class="report-table-region mt-2">
+            <p class="report-scroll-hint"><i class="fas fa-arrows-alt-h mr-1" aria-hidden="true"></i> Faites défiler le tableau pour voir toutes les colonnes.</p>
+            <table id="rapport-table" class="table table-sm report-table" style="width:100%; display:none;">
               <thead>
                 <tr>
-                  <th>DATE ENTREE</th>
-                  <th>FRONTIERE</th>
-                  <th>FOURNISSEUR</th>
-                  <th>ENTREPOT</th>
-                  <th>PRODUIT</th>
-                  <th>VOL.DECL.</th>
-                  <th>IMMATR.</th>
-                  <th>#.DECLARATION</th>
-                  <th>#.DOSSIER</th>
-                  <th>DATE REQUISITION</th>
-                  <th>DATE ECHANTILLONNAGE</th>
-                  <th>DATE RECEPTION LABO</th>
-                  <th>DATE D'ANALYSE</th>
-                  <th>DATE D'INSPECTION</th>
-                  <th>DATE DE DECHARGEMENT</th>
-                  <th>VOL JAUGE (GOV)</th>
-                  <th>DENSITE @15</th>
-                  <th>TEMPERATURE</th>
-                  <th>VCF</th>
-                  <th>MTA</th>
-                  <th>MTV</th>
-                  <th>GSV</th>
-                  <th>ACTIONS</th>
+                  <th scope="col"><span class="sr-only">Détails</span></th>
+                  <th scope="col">Date entrée</th>
+                  <th scope="col">Dossier</th>
+                  <th scope="col">Camion</th>
+                  <th scope="col">Fournisseur</th>
+                  <th scope="col">Entrepôt</th>
+                  <th scope="col">Produit</th>
+                  <th scope="col">Statut</th>
+                  <th scope="col" class="num">Volume (m³)</th>
+                  <th scope="col" class="num">GSV (m³)</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
             </table>
@@ -300,8 +75,114 @@
         </div>
       </div>
 
+      <div class="modal fade report-filter-modal" id="modal-default" tabindex="-1" role="dialog" aria-labelledby="report-filter-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h3 class="modal-title h5 mb-0" id="report-filter-title">Filtres avancés</h3>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+              <!-- FILTER BAR: dates and dropdowns apply as soon as they change -->
+              <div class="filter-panel" role="search" aria-label="Filtres du rapport">
+                <div class="filter-row filter-row--main">
+                  <div class="filter-field filter-period">
+                    <span class="filter-label" id="lbl-periode">Période</span>
+                    <div class="btn-group btn-group-sm period-presets" role="group" aria-labelledby="lbl-periode">
+                      <button type="button" class="btn btn-outline-secondary" data-preset="today">Aujourd'hui</button>
+                      <button type="button" class="btn btn-outline-secondary" data-preset="7d">7 jours</button>
+                      <button type="button" class="btn btn-outline-secondary" data-preset="month">Ce mois</button>
+                      <button type="button" class="btn btn-outline-secondary" data-preset="lastmonth">Mois dernier</button>
+                    </div>
+                  </div>
+                  <div class="filter-field">
+                    <label class="filter-label" for="flt-date-from">Du</label>
+                    <input type="date" id="flt-date-from" class="form-control form-control-sm" data-autoapply>
+                  </div>
+                  <div class="filter-field">
+                    <label class="filter-label" for="flt-date-to">Au</label>
+                    <input type="date" id="flt-date-to" class="form-control form-control-sm" data-autoapply>
+                  </div>
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-entrepot">Entrepôt</label>
+                    <select id="flt-entrepot" class="form-control form-control-sm" data-autoapply>
+                      <option value="">Tous</option>
+                    </select>
+                  </div>
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-produit">Produit</label>
+                    <select id="flt-produit" class="form-control form-control-sm" data-autoapply>
+                      <option value="">Tous</option>
+                    </select>
+                  </div>
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-importateur">Fournisseur</label>
+                    <select id="flt-importateur" class="form-control form-control-sm" data-autoapply>
+                      <option value="">Tous</option>
+                    </select>
+                  </div>
+                  <div class="filter-field filter-actions">
+                    <button type="button" class="btn btn-link btn-sm px-1" id="btn-more-filters" aria-expanded="false" aria-controls="more-filters">
+                      <i class="fas fa-sliders-h mr-1" aria-hidden="true"></i> Plus de filtres <span id="more-filters-count" class="badge badge-success" style="display:none;"></span><i class="fas fa-chevron-down filter-chevron" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Text filters apply on Enter or when the field loses focus -->
+                <div class="filter-row filter-row--advanced" id="more-filters" style="display:none;">
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-frontiere">Frontière</label>
+                    <select id="flt-frontiere" class="form-control form-control-sm" data-autoapply>
+                      <option value="">Toutes</option>
+                    </select>
+                  </div>
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-immat">Immatriculation</label>
+                    <input type="text" id="flt-immat" class="form-control form-control-sm" placeholder="Ex : T520ENX" data-textfilter>
+                  </div>
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-declaration">Déclaration</label>
+                    <input type="text" id="flt-declaration" class="form-control form-control-sm" placeholder="N° déclaration" data-textfilter>
+                  </div>
+                  <div class="filter-field filter-grow">
+                    <label class="filter-label" for="flt-numdos">Dossier</label>
+                    <input type="text" id="flt-numdos" class="form-control form-control-sm" placeholder="N° dossier" data-textfilter>
+                  </div>
+                </div>
+
+                <div id="flt-error" class="text-danger small mt-2" role="alert" style="display:none;"></div>
+                <button type="button" class="btn btn-sm report-range-export-btn mt-2" id="btn-export-range" style="display:none;"><i class="fas fa-file-excel mr-1" aria-hidden="true"></i> Exporter cette période</button>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Fermer</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal fade" id="export-progress-modal" tabindex="-1" role="dialog" aria-labelledby="export-progress-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+          <div class="modal-content export-progress-dialog">
+            <div class="modal-header">
+              <div><h2 class="modal-title h5 mb-1" id="export-progress-title">Export du rapport</h2><p class="mb-0 text-muted small">Le fichier Excel est préparé en arrière-plan.</p></div>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+              <div id="export-progress-status" class="font-weight-bold mb-2" role="status" aria-live="polite">En attente</div>
+              <div class="progress mb-2"><div id="export-progress-bar" class="progress-bar" role="progressbar" style="width:0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div></div>
+              <p id="export-progress-detail" class="small text-muted mb-0">Vous pouvez fermer cette fenêtre pendant la génération.</p>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Fermer</button>
+              <a id="export-progress-download" class="btn btn-primary btn-sm" href="#" style="display:none;"><i class="fas fa-download mr-1" aria-hidden="true"></i> Télécharger Excel</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- RESULT MODAL (Modern - Bootstrap 4, centered) -->
-      <div class="modal fade" id="result-modal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal fade" id="result-modal" tabindex="-1" role="dialog" aria-labelledby="result-modal-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered" role="document">
           <div class="modal-content result-modal">
 
@@ -331,7 +212,7 @@
       </div>
 
       <!-- CONFIRM MODAL (Modern - Bootstrap 4, centered) -->
-      <div class="modal fade" id="confirm-modal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal fade" id="confirm-modal" tabindex="-1" role="dialog" aria-labelledby="confirm-modal-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered" role="document">
           <div class="modal-content result-modal">
             <div class="modal-header result-modal__header">
@@ -355,221 +236,91 @@
         </div>
       </div>
 
-      <!-- FILTER MODAL (Bootstrap 4) -->
-      <div class="modal fade" id="modal-default" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog modal-lg" role="document">
-          <div class="modal-content">
-
-            <div class="modal-header">
-              <h5 class="modal-title"><b>Filtres avancés</b></h5>
-              <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
-                <span aria-hidden="true">&times;</span>
-              </button>
-            </div>
-
-            <div class="modal-body">
-              <div class="container-fluid">
-                <div class="row">
-
-                  <div class="col-md-3">
-                    <label>Date début</label>
-                    <input type="date" id="flt-date-from" class="form-control">
-                  </div>
-
-                  <div class="col-md-3">
-                    <label>Date fin</label>
-                    <input type="date" id="flt-date-to" class="form-control">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label>Frontière</label>
-                    <select id="flt-frontiere" class="form-control">
-                      <option value="">Toutes</option>
-                      {% if frontieres %}
-                        {% for f in frontieres %}
-                          <option value="{{ f.pk }}">{{ f.nomville }}</option>
-                        {% endfor %}
-                      {% endif %}
-                    </select>
-                  </div>
-
-                  <div class="col-md-6 mt-2">
-                    <label>Fournisseur</label>
-                    <select id="flt-importateur" class="form-control">
-                      <option value="">Tous</option>
-                      {% if fournisseurs %}
-                        {% for imp in fournisseurs %}
-                          <option value="{{ imp.pk }}">{{ imp.nomimportateur }}</option>
-                        {% endfor %}
-                      {% endif %}
-                    </select>
-                  </div>
-
-                  <div class="col-md-6 mt-2">
-                    <label>Entrepôt</label>
-                    <select id="flt-entrepot" class="form-control">
-                      <option value="">Tous</option>
-                      {% if entrepots %}
-                        {% for e in entrepots %}
-                          <option value="{{ e.pk }}">{{ e.nomentrepot }}</option>
-                        {% endfor %}
-                      {% endif %}
-                    </select>
-                  </div>
-
-                  <div class="col-md-6 mt-2">
-                    <label>Produit</label>
-                    <select id="flt-produit" class="form-control">
-                      <option value="">Tous</option>
-                      {% if produits %}
-                        {% for p in produits %}
-                          <option value="{{ p.pk }}">{{ p.nomproduit }}</option>
-                        {% endfor %}
-                      {% endif %}
-                    </select>
-                  </div>
-
-                  <div class="col-md-6 mt-2">
-                    <label>Immatriculation</label>
-                    <input type="text" id="flt-immat" class="form-control" placeholder="Ex: ABC-123">
-                  </div>
-
-                  <div class="col-md-6 mt-2">
-                    <label>Déclaration</label>
-                    <input type="text" id="flt-declaration" class="form-control" placeholder="# Déclaration">
-                  </div>
-
-                  <div class="col-md-6 mt-2">
-                    <label>Dossier</label>
-                    <input type="text" id="flt-numdos" class="form-control" placeholder="# Dossier">
-                  </div>
-
-                  <div class="col-12 mt-3">
-                    <small class="text-muted">⚠️ Appliquez au moins un filtre pour charger les données.</small>
-                  </div>
-
-                </div>
-              </div>
-            </div>
-
-            <div class="modal-footer">
-              <button type="button" class="btn btn-secondary" id="btn-reset-filters">Réinitialiser</button>
-              <button type="button" class="btn btn-primary" id="btn-apply-filters">Appliquer</button>
-            </div>
-
-          </div>
-        </div>
-      </div>
-
       <script>
         const csrfToken = '{{ csrf_token }}';
+        const CAN_REINSPECT = {{ can_reinspect|yesno:"true,false" }};
         const STORAGE_KEY = 'responseRapportActivite';
+        const MAX_RANGE_DAYS = 366;
+        const MIN_SEARCH_CHARS = 3;
+        const EMPTY_FILTERS = { date_from:'', date_to:'', frontiere_id:'', importateur_id:'', entrepot_id:'', produit_id:'', immatriculation:'', declaration:'', numdos:'' };
 
-        {#function showSpinner(){ $('#global-spinner').show(); }#}
-        {#function hideSpinner(){ $('#global-spinner').hide(); }#}
+        // The table and standard export use only the last valid filters.
+        let appliedFilters = Object.assign({}, EMPTY_FILTERS);
+        let exportAvailable = false;
 
-        function showSpinner(){ /* spinner removed */ }
-        function hideSpinner(){ /* spinner removed */ }
-
-        // ===== Provide global handlers used by action buttons (avoid ReferenceError) =====
-        function __getRowIdFromEvent(ev){
-          try{
-            const e = ev || window.event;
-            const row = (e.target || e.srcElement).closest('tr');
-            return row ? row.getAttribute('id') : null;
-          }catch(err){ return null; }
+        // ===== Row actions =====
+        function reloadTable(resetPaging){
+          if ($.fn.DataTable.isDataTable('#rapport-table')) {
+            $('#rapport-table').DataTable().ajax.reload(null, !!resetPaging);
+          }
         }
 
-        async function confirmAction(event){
-          if(event) event.preventDefault();
-          const rowId = __getRowIdFromEvent(event);
-          if(!rowId) return false;
-
+        async function reinspecter(rowId){
           const ok = await showConfirmModal("Confirmation", "Êtes-vous sûr de vouloir réinspecter cette cargaison?", "Oui, réinspecter", "Annuler");
-          if(!ok) return false;
+          if(!ok) return;
 
           fetch('{% url "reInspecter" %}', {
             method: 'POST',
             headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
             body: JSON.stringify({ rowId })
           })
-          .then(resp => {
+          .then(async resp => {
             if(resp.ok){
               showResultModal('Succès', '<p class="mb-0">Cargaison renvoyée en inspection.</p>');
-              setTimeout(()=>window.location.reload(), 800);
+              reloadTable(false);
             } else {
-              showResultModal('Erreur', "Une erreur s'est produite lors de la réinspection.");
+              const data = await resp.json().catch(() => ({}));
+              showResultModal('Erreur', '<p class="mb-0">' + escapeHtml(data.error || 'La réinspection a échoué.') + '</p>');
             }
           })
           .catch(() => showResultModal('Erreur', "Une erreur s'est produite lors de la réinspection."));
-
-          return false;
         }
 
-        async function printRappEchantillonnage(event){
-          if(event) event.preventDefault();
-          const rowId = __getRowIdFromEvent(event);
-          if(!rowId) return false;
+        async function openPdfReport(rowId, url, label){
+          const ok = await showConfirmModal('Confirmation', `Afficher le rapport ${label}?`, 'Oui, afficher', 'Annuler');
+          if(!ok) return;
 
-          const ok = await showConfirmModal('Confirmation', "Afficher le rapport d'Echantillonnage?", 'Oui, afficher', 'Annuler');
-          if(!ok) return false;
+          // Open the tab during the click so pop-up blockers allow it; fill it once the PDF is ready.
+          const win = window.open('', '_blank');
 
-          fetch('{% url "impressionRappEch" %}', {
+          fetch(url, {
             method: 'POST',
-            headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
+            headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json', 'Accept': 'application/pdf' },
             body: JSON.stringify({ rowId })
           })
-          .then(r => r.json())
-          .then(data => {
-            if(data && data.status === 'success' && data.pdf_base64){
-              const byteChars = atob(data.pdf_base64);
-              const byteNumbers = new Array(byteChars.length);
-              for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
-              const byteArray = new Uint8Array(byteNumbers);
-              const blob = new Blob([byteArray], { type: 'application/pdf' });
-              const url = URL.createObjectURL(blob);
-              window.open(url);
-            } else {
-              showResultModal('Erreur', "Un ou plusieurs éléments du rapport d'echantillannage sont manquants.");
+          .then(async response => {
+            if (!response.ok || !response.headers.get('Content-Type')?.includes('application/pdf')) {
+              const error = await response.json().catch(() => ({}));
+              throw new Error(error.message || `Le rapport ${label} est indisponible.`);
             }
+            return response.blob();
           })
-          .catch(() => showResultModal('Erreur', 'Erreur lors de la génération du rapport.'));
-
-          return false;
+          .then(blob => {
+            const blobUrl = URL.createObjectURL(blob);
+            if (win) win.location.href = blobUrl; else window.open(blobUrl);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+          })
+          .catch(error => {
+            if (win) win.close();
+            showResultModal('Erreur', '<p class="mb-0">' + escapeHtml(error.message || 'Erreur lors de la génération du rapport.') + '</p>');
+          });
         }
 
-        async function printRappInspection(event){
-          if(event) event.preventDefault();
-          const rowId = __getRowIdFromEvent(event);
-          if(!rowId) return false;
+        $(document).on('click', '#rapport-table [data-action][data-row-id], .report-action-menu [data-action][data-row-id]', function(ev){
+          ev.preventDefault();
+          const action = ROW_ACTIONS[this.getAttribute('data-action')];
+          const rowId = this.getAttribute('data-row-id');
+          $('.dropdown.show [data-toggle="dropdown"]').dropdown('hide');
+          if (rowId && action) action(rowId);
+        });
 
-          const ok = await showConfirmModal('Confirmation', "Afficher le rapport d'Inspection?", 'Oui, afficher', 'Annuler');
-          if(!ok) return false;
+        const ROW_ACTIONS = {
+          reinspecter: rowId => reinspecter(rowId),
+          echantillonnage: rowId => openPdfReport(rowId, '{% url "impressionRappEch" %}', "d'Echantillonnage"),
+          inspection: rowId => openPdfReport(rowId, '{% url "impressionRappInsp" %}', "d'Inspection"),
+        };
 
-          fetch('{% url "impressionRappInsp" %}', {
-            method: 'POST',
-            headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rowId })
-          })
-          .then(r => r.json())
-          .then(data => {
-            if(data && data.status === 'success' && data.pdf_base64){
-              const byteChars = atob(data.pdf_base64);
-              const byteNumbers = new Array(byteChars.length);
-              for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
-              const byteArray = new Uint8Array(byteNumbers);
-              const blob = new Blob([byteArray], { type: 'application/pdf' });
-              const url = URL.createObjectURL(blob);
-              window.open(url);
-            } else {
-              showResultModal('Erreur', "Un ou plusieurs éléments du rapport d'inspection sont manquants.");
-            }
-          })
-          .catch(() => showResultModal('Erreur', 'Erreur lors de la génération du rapport.'));
-
-          return false;
-        }
-
+        // ===== Filters =====
         function getFilters(){
           return {
             date_from: ($('#flt-date-from').val() || '').trim(),
@@ -600,90 +351,127 @@
           return Object.values(f).some(v => String(v||'').trim() !== '');
         }
 
-        function saveFilters(f){ localStorage.setItem(STORAGE_KEY, JSON.stringify(f)); }
+        // Returns an error message, or '' when the date range is acceptable
+        function validateDates(f){
+          if (!!f.date_from !== !!f.date_to) return 'Indiquez les deux dates de la période.';
+          if (!f.date_from || !f.date_to) return '';
+          const from = new Date(f.date_from), to = new Date(f.date_to);
+          if (to < from) return 'La date de fin doit être postérieure à la date de début.';
+          if ((to - from) / 86400000 > MAX_RANGE_DAYS) return `Période limitée à ${MAX_RANGE_DAYS} jours à l'écran. Utilisez l'export Excel pour une période plus longue.`;
+          return '';
+        }
+
+        function saveFilters(f){
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(f)); } catch(e) { /* storage unavailable */ }
+        }
         function loadFilters(){
           try{
             const raw = localStorage.getItem(STORAGE_KEY);
             if(!raw) return null;
             const obj = JSON.parse(raw);
-            return obj && typeof obj === 'object' ? obj : null;
+            return obj && typeof obj === 'object' ? Object.assign({}, EMPTY_FILTERS, obj) : null;
           }catch(e){ return null; }
         }
-        function clearSavedFilters(){ localStorage.removeItem(STORAGE_KEY); }
-
-        function humanLabel(k){
-          const map = {
-            date_from:'Date début',
-            date_to:'Date fin',
-            frontiere_id:'Frontière',
-            importateur_id:'Fournisseur',
-            entrepot_id:'Entrepôt',
-            produit_id:'Produit',
-            immatriculation:'Immatriculation',
-            declaration:'Déclaration',
-            numdos:'Dossier'
-          };
-          return map[k] || k;
+        function clearSavedFilters(){
+          try { localStorage.removeItem(STORAGE_KEY); } catch(e) { /* storage unavailable */ }
         }
 
-        function renderChips(f){
-          const bar = document.getElementById('active-filters-bar');
-          const box = document.getElementById('chips-container');
-          box.innerHTML = '';
+        function applyFilters(f){
+          appliedFilters = Object.assign({}, EMPTY_FILTERS, f);
+          setFilters(appliedFilters);
+          updateFilterUI(appliedFilters);
+          $('#flt-error').hide().text('');
+          $('#btn-export-range').hide();
+          if (hasFilters(appliedFilters)) {
+            saveFilters(appliedFilters);
+            // A new table loads its first page itself; an existing one reloads from page 1
+            if ($.fn.DataTable.isDataTable('#rapport-table')) reloadTable(true);
+            else initTable();
+          } else {
+            clearSavedFilters();
+            destroyTableAndShowEmpty();
+          }
+        }
 
-          const entries = Object.entries(f).filter(([k,v]) => String(v||'').trim() !== '');
-          if(entries.length === 0){
-            bar.style.display = 'none';
+        // Applies what is currently in the filter bar, after validating the dates
+        function applyFromBar(){
+          const f = getFilters();
+          const dateError = validateDates(f);
+          if (dateError) {
+            $('#flt-error').text(dateError).show();
+            $('#btn-export-range').toggle(dateError.includes('Période limitée'));
             return;
           }
+          applyFilters(f);
+        }
 
-          entries.forEach(([k,v])=>{
-            let displayValue = String(v);
-            if(['frontiere_id', 'importateur_id', 'entrepot_id', 'produit_id'].includes(k)){
-                const selector = '#flt-' + k.replace('_id','');
-                const text = $(selector + ' option[value="'+v+'"]').text();
-                if(text) displayValue = text;
-            }
+        // ===== Quick periods =====
+        function isoDate(d){
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function presetRange(name){
+          const today = new Date();
+          const y = today.getFullYear(), m = today.getMonth();
+          switch (name) {
+            case 'today': return { from: isoDate(today), to: isoDate(today) };
+            case '7d': return { from: isoDate(new Date(y, m, today.getDate() - 6)), to: isoDate(today) };
+            case 'month': return { from: isoDate(new Date(y, m, 1)), to: isoDate(today) };
+            case 'lastmonth': return { from: isoDate(new Date(y, m - 1, 1)), to: isoDate(new Date(y, m, 0)) };
+          }
+          return null;
+        }
 
-            const chip = document.createElement('span');
-            chip.className = 'chip';
-            chip.innerHTML = `${humanLabel(k)} : <strong>${displayValue}</strong>`;
+        const ADVANCED_KEYS = ['frontiere_id', 'immatriculation', 'declaration', 'numdos'];
+        function setMoreFilters(open){
+          $('#more-filters').css('display', open ? 'grid' : 'none');
+          $('#btn-more-filters').attr('aria-expanded', open ? 'true' : 'false');
+        }
 
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.innerHTML = '&times;';
-            btn.addEventListener('click', ()=>{
-              const current = getFilters();
-              current[k] = '';
-              setFilters(current);
-              saveFilters(current);
-              renderChips(current);
-
-              if(!hasFilters(current)){
-                destroyTableAndShowEmpty();
-              }else{
-                if ($.fn.DataTable.isDataTable('#rapport-table')) {
-                  $('#rapport-table').DataTable().ajax.reload(null, true);
-                }
-              }
-            });
-
-            chip.appendChild(btn);
-            box.appendChild(chip);
+        function updateFilterUI(f){
+          // Highlight the quick period matching the dates, if any
+          $('.period-presets [data-preset]').each(function(){
+            const r = presetRange(this.getAttribute('data-preset'));
+            const on = !!r && r.from === f.date_from && r.to === f.date_to;
+            $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
           });
+          // Count the filters hidden under "Plus de filtres", and open it when one is set
+          const n = ADVANCED_KEYS.filter(k => String(f[k] || '').trim() !== '').length;
+          $('#more-filters-count').text(n).toggle(n > 0);
+          if (n > 0) setMoreFilters(true);
+        }
 
-          bar.style.display = 'flex';
+        const numFmt0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+        function updateSummary(summary, recordsFiltered){
+          if (!summary) { $('#summary-bar').hide(); return; }
+          $('#sum-count').text(numFmt0.format(summary.count));
+          $('#sum-volume').text(numFmt0.format(summary.volume));
+          $('#sum-gsv').text(numFmt0.format(summary.gsv));
+          $('#sum-decharges').text(numFmt0.format(summary.decharges));
+          $('#summary-bar').css('display', 'grid');
+          const n = Number(recordsFiltered) || 0;
+          exportAvailable = n > 0;
+          $('#btn-export-count').text(n ? `${numFmt0.format(n)} lignes` : '').prop('hidden', n === 0);
+          $('#btn-export-excel').prop('disabled', !exportAvailable || !!$('#btn-export-excel').data('busy'));
         }
 
         function showTable(){
           $('#empty-state').hide();
           $('#rapport-table').show();
-          $('#btn-export-excel').prop('disabled', false);
+          $('.report-table-region').addClass('has-results');
+        }
+
+        function updateScrollHint(){
+          const scroll = document.querySelector('.report-table-region .table-scroll');
+          $('.report-table-region').toggleClass('has-overflow', !!scroll && scroll.scrollWidth > scroll.clientWidth + 1);
         }
 
         function hideTableShowEmpty(){
           $('#rapport-table').hide();
+          $('.report-table-region').removeClass('has-results has-overflow');
+          $('#summary-bar').hide();
           $('#empty-state').show();
+          $('#btn-export-count').text('').prop('hidden', true);
+          exportAvailable = false;
           $('#btn-export-excel').prop('disabled', true);
         }
 
@@ -694,6 +482,171 @@
           hideTableShowEmpty();
         }
 
+        // ===== Cell renderers =====
+        const EMPTY_CELL = '—';
+        function numRenderer(decimals){
+          const fmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+          return function(value, type){
+            if (value === null || value === undefined || value === '') return type === 'display' ? '<span class="report-missing">—</span>' : '';
+            const n = Number(value);
+            if (Number.isNaN(n)) return type === 'display' ? escapeHtml(value) : value;
+            return type === 'display' ? fmt.format(n) : n;
+          };
+        }
+        function textRenderer(value, type){
+          if (type !== 'display') return value;
+          if (value === null || value === undefined || value === '') return EMPTY_CELL;
+          const label = escapeHtml(value);
+          return `<span class="report-cell-text" title="${label}">${label}</span>`;
+        }
+        function dossierRenderer(value, type){
+          if (type !== 'display') return value;
+          if (value === null || value === undefined || value === '') {
+            return '<span class="report-missing" title="Dossier non attribué">—</span>';
+          }
+          const label = escapeHtml(value);
+          return `<span class="report-reference" title="Dossier ${label}">${label}</span>`;
+        }
+        function statusRenderer(value, type){
+          if (type !== 'display') return value;
+          if (!value) return EMPTY_CELL;
+          const status = String(value);
+          const normalized = status.toLocaleLowerCase('fr-FR');
+          const tone = normalized.includes('non conforme') ? 'danger'
+            : normalized.includes('conforme') ? 'success'
+            : normalized.includes('attente') ? 'waiting'
+            : normalized.includes('cours') || normalized.includes('echantillonner') || normalized.includes('échantillonner') ? 'active' : 'neutral';
+          return `<span class="report-status report-status--${tone}" title="${escapeHtml(status)}">${escapeHtml(status)}</span>`;
+        }
+        function productRenderer(value, type){
+          if (type !== 'display') return value;
+          if (!value) return EMPTY_CELL;
+          const name = String(value);
+          const normalized = name.toLocaleLowerCase('fr-FR');
+          const tone = normalized.includes('gasoil') ? 'gasoil'
+            : normalized.includes('mogas') ? 'mogas'
+            : normalized.includes('jet') ? 'jet'
+            : normalized.includes('pétrole') || normalized.includes('petrole') ? 'petrole' : 'default';
+          return `<span class="report-product report-product--${tone}">${escapeHtml(name)}</span>`;
+        }
+        function textCol(data){ return { data, defaultContent: EMPTY_CELL, render: textRenderer }; }
+        function numCol(data, decimals){ return { data, defaultContent: EMPTY_CELL, className: 'num', render: numRenderer(decimals) }; }
+
+        // ===== Compact row rendering =====
+        const fmt3 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+        const fmt1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        const fmt4 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+        const dateTimeFmt = new Intl.DateTimeFormat('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+
+        const STEP_DETAILS = [
+          { key:'entree', label:'Entrée' },
+          { key:'requisition', label:'Réquisition' },
+          { key:'echantillon', label:'Échantillonnage' },
+          { key:'reception_labo', label:'Réception labo' },
+          { key:'analyse', label:'Analyse labo' },
+          { key:'inspection', label:'Inspection' },
+          { key:'dechargement', label:'Déchargement' },
+        ];
+
+        function fmtNum(v, f){ return (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) ? EMPTY_CELL : f.format(Number(v)); }
+        function fmtDateTime(iso){ return iso ? dateTimeFmt.format(new Date(iso)) : EMPTY_CELL; }
+
+        // "3 j", "5 h", "20 min"
+        function fmtDuration(ms){
+          if (ms === null || ms === undefined || Number.isNaN(ms) || ms < 0) return '';
+          const min = Math.round(ms / 60000);
+          if (min < 60) return `${min} min`;
+          const h = Math.round(min / 60);
+          if (h < 48) return `${h} h`;
+          return `${Math.round(h / 24)} j`;
+        }
+
+        function renderActions(_d, type, row){
+          if (type !== 'display') return '';
+          const id = escapeHtml(row.idcargaison);
+          const cargoLabel = escapeHtml(row.numdos || row.immatriculation || 'cette cargaison');
+          const reports = [];
+          if (row.has_sampling_report) reports.push({ key:'echantillonnage', short:'Échantillon', label:'Rapport d’échantillonnage', icon:'fa-file-lines' });
+          if (row.has_inspection_report) reports.push({ key:'inspection', short:'Inspection', label:'Rapport d’inspection', icon:'fa-file-signature' });
+          const canReinspect = CAN_REINSPECT && row.has_inspection;
+          const count = reports.length + (canReinspect ? 1 : 0);
+          if (!count) return '<span class="report-no-action" title="Aucun rapport disponible">Aucune</span>';
+          if (count === 1) {
+            const action = reports[0] || { key:'reinspecter', short:'Réinspecter', label:'Réinspecter la cargaison', icon:'fa-rotate-left' };
+            const tone = canReinspect && !reports.length ? ' report-row-action--warning' : '';
+            return `<button type="button" class="report-row-action report-row-action--direct${tone}" data-action="${action.key}" data-row-id="${id}" aria-label="${action.label} pour ${cargoLabel}" title="${action.label}"><i class="fas ${action.icon}" aria-hidden="true"></i><span>${action.short}</span></button>`;
+          }
+          const reportItems = reports.map(action => `<button type="button" class="dropdown-item" data-action="${action.key}" data-row-id="${id}"><i class="fas ${action.icon}" aria-hidden="true"></i>${action.label}</button>`).join('');
+          const reinspectItem = canReinspect
+            ? `<div class="dropdown-divider"></div><button type="button" class="dropdown-item report-action-menu__warning" data-action="reinspecter" data-row-id="${id}"><i class="fas fa-rotate-left" aria-hidden="true"></i>Réinspecter</button>`
+            : '';
+          return `
+            <div class="dropdown">
+              <button type="button" class="report-row-action" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="${count} actions disponibles pour ${cargoLabel}">
+                <span>Actions</span><span class="report-row-action__count">${count}</span><i class="fas fa-chevron-down report-row-action__chevron" aria-hidden="true"></i>
+              </button>
+              <div class="dropdown-menu dropdown-menu-right report-action-menu">
+                ${reportItems}${reinspectItem}
+              </div>
+            </div>`;
+        }
+
+        function formatDetail(row){
+          const steps = row.steps || {};
+          let prev = null;
+          const stepItems = STEP_DETAILS.map(s => {
+            const iso = steps[s.key];
+            let delta = '';
+            if (iso && prev) delta = fmtDuration(new Date(iso) - new Date(prev));
+            if (iso) prev = iso;
+            return `<div><span class="lbl">${s.label}</span><span class="val">${fmtDateTime(iso)}</span>${delta ? `<span class="delta">+${delta}</span>` : ''}</div>`;
+          }).join('');
+
+          const dec = row.conformite || '';
+          const decClass = /non/i.test(dec) ? 'decision-ko' : (dec ? 'decision-ok' : '');
+          const measure = (label, value) => `<div><span class="lbl">${label}</span><span class="val">${value}</span></div>`;
+
+          return `
+            <div class="detail-section">Suivi</div>
+            <div class="detail-grid">${stepItems}</div>
+            <div class="detail-section">Mesures</div>
+            <div class="detail-grid">
+              ${measure('Volume déclaré (m³)', fmtNum(row.volume, fmt3))}
+              ${measure('GOV jaugé (m³)', fmtNum(row.vol_jauge, fmt3))}
+              ${measure('GSV (m³)', fmtNum(row.gsv, fmt3))}
+              ${measure('VCF', fmtNum(row.vcf, fmt4))}
+              ${measure('Densité obs. (kg/m³)', fmtNum(row.densite15, fmt1))}
+              ${measure('Température (°C)', fmtNum(row.inspection__temp, fmt1))}
+              ${measure('MTA (t)', fmtNum(row.mta, fmt3))}
+              ${measure('MTV (t)', fmtNum(row.mtv, fmt3))}
+              ${measure('Décision labo', dec ? `<span class="${decClass}">${escapeHtml(dec)}</span>` : EMPTY_CELL)}
+              ${measure('Déclaration', textRenderer(row.declaration, 'display'))}
+              ${measure('Frontière', textRenderer(row.frontiere__nomville, 'display'))}
+            </div>`;
+        }
+
+        function toggleDetail(dt, tr){
+          const row = dt.row(tr);
+          const btn = tr.querySelector('td.details-control button');
+          if (row.child.isShown()) {
+            row.child.hide();
+            tr.classList.remove('shown');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+          } else {
+            row.child(formatDetail(row.data()), 'detail-row').show();
+            tr.classList.add('shown');
+            if (btn) btn.setAttribute('aria-expanded', 'true');
+          }
+        }
+
+        const PAGE_LENGTH_KEY = 'rapportActivite:pageLength';
+        function loadPageLength(){
+          try {
+            const n = parseInt(localStorage.getItem(PAGE_LENGTH_KEY), 10);
+            return [20, 50, 100].includes(n) ? n : 20;
+          } catch(e) { return 20; }
+        }
+
         function initTable(){
           if($.fn.DataTable.isDataTable('#rapport-table')){
             return $('#rapport-table').DataTable();
@@ -701,15 +654,18 @@
 
           showTable();
 
+          // Show server/validation errors in our modal instead of DataTables' alert()
+          $.fn.dataTable.ext.errMode = 'none';
+
           const dt = $('#rapport-table').DataTable({
             processing: true,
             serverSide: true,
             deferRender: true,
-            searchDelay: 350,
-            pageLength: 20,
+            searchDelay: 400,
+            pageLength: loadPageLength(),
             lengthMenu: [20, 50, 100],
-            ordering: true,
-            order: [[0,'desc']],
+            // The server always sorts by entry date (newest first), using its index
+            ordering: false,
             rowId: 'idcargaison',
 
             ajax: {
@@ -717,66 +673,96 @@
               type: "POST",
               headers: { "X-CSRFToken": csrfToken },
               data: function(d){
-                const f = getFilters();
-                return Object.assign({}, d, f);
+                return Object.assign({}, d, appliedFilters);
               },
               dataSrc: function(json){
                 if(!json || typeof json !== 'object') return [];
+                updateSummary(json.summary, json.recordsFiltered);
                 if(!Array.isArray(json.data)) return [];
                 return json.data;
-              },
-              error: function(xhr){
-                const msg = (xhr && xhr.responseText) ? xhr.responseText : '';
-                showResultModal('Erreur', `<p class="mb-0">Erreur lors du chargement des données.</p>${msg ? `<small class="text-muted">${escapeHtml(msg).slice(0,800)}</small>` : ''}`);
               }
             },
 
             columns: [
-              { data: 'date_entree_display', defaultContent: '' },
-              { data: 'frontiere__nomville', defaultContent: '' },
-              { data: 'importateur__nomimportateur', defaultContent: '' },
-              { data: 'entrepot__nomentrepot', defaultContent: '' },
-              { data: 'produit__nomproduit', defaultContent: '' },
-              { data: 'volume', defaultContent: '' },
-              { data: 'immatriculation', defaultContent: '' },
-              { data: 'declaration', defaultContent: '' },
-              { data: 'numdos', defaultContent: '' },
-              { data: 'date_requisition_display', defaultContent: '' },
-              { data: 'date_echant_display', defaultContent: '' },
-              { data: 'date_recep_labo_display', defaultContent: '' },
-              { data: 'date_analyse_display', defaultContent: '' },
-              { data: 'date_inspection_display', defaultContent: '' },
-              { data: 'date_dechargement_display', defaultContent: '' },
-              { data: 'vol_jauge', defaultContent: '' },
-              { data: 'densite15', defaultContent: '' },
-              { data: 'inspection__temp', defaultContent: '' },
-              { data: 'vcf', defaultContent: '' },
-              { data: 'mta', defaultContent: '' },
-              { data: 'mtv', defaultContent: '' },
-              { data: 'gsv', defaultContent: '' },
               {
-                data: null,
-                orderable: false,
-                searchable: false,
-                render: function(_d,_t,row){
-                  return `
-                    <div class="btn-group btn-group-sm" role="group">
-                      <button type="button" class="btn btn-warning" onclick="return confirmAction(event)"><i class="fa fa-rotate-left"></i></button>
-                      <button type="button" class="btn btn-info" onclick="return printRappEchantillonnage(event)"><i class="fa fa-file-lines"></i></button>
-                      <button type="button" class="btn btn-primary" onclick="return printRappInspection(event)"><i class="fa fa-file-signature"></i></button>
-                    </div>
-                  `;
-                }
-              }
+                data: null, searchable: false, className: 'details-control',
+                render: () => '<button type="button" aria-expanded="false" aria-label="Afficher le détail"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>'
+              },
+              textCol('date_entree_display'),
+              { data: 'numdos', defaultContent: EMPTY_CELL, render: dossierRenderer },
+              textCol('immatriculation'),
+              textCol('importateur__nomimportateur'),
+              textCol('entrepot__nomentrepot'),
+              { data: 'produit__nomproduit', defaultContent: EMPTY_CELL, render: productRenderer },
+              { data: 'etat', defaultContent: EMPTY_CELL, render: statusRenderer },
+              numCol('volume', 1),
+              numCol('gsv', 1),
+              { data: null, searchable: false, render: renderActions }
             ],
 
-            language: { url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json' },
+            language: {
+              lengthMenu: 'Afficher _MENU_ lignes',
+              search: 'Rechercher :',
+              searchPlaceholder: 'Camion, déclaration, dossier',
+              info: '_START_–_END_ sur _TOTAL_ cargaisons',
+              infoFiltered: '(sur _MAX_ au total)',
+              infoEmpty: 'Aucune cargaison',
+              emptyTable: 'Aucune cargaison pour cette sélection',
+              zeroRecords: 'Aucun résultat pour cette recherche',
+              processing: 'Chargement des cargaisons…',
+              paginate: { first: 'Première', last: 'Dernière', previous: 'Précédent', next: 'Suivant' }
+            },
 
-            dom: "<'row'<'col-sm-12 col-md-6'B><'col-sm-12 col-md-6'f>>" +
-                 "<'row'<'col-sm-12'tr>>" +
+            dom: "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
+                 "<'table-scroll'tr>" +
                  "<'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
-            buttons: []
+
+            initComplete: function(){
+              // Only search with 3+ characters (or empty to clear): shorter searches return nothing server-side
+              const api = this.api();
+              const $input = $('#rapport-table_filter input');
+              let timer = null;
+              $input.off('.DT').on('input.rapport', function(){
+                const v = this.value.trim();
+                clearTimeout(timer);
+                if (v.length > 0 && v.length < MIN_SEARCH_CHARS) return;
+                timer = setTimeout(() => { if (api.search() !== v) api.search(v).draw(); }, 400);
+              });
+              requestAnimationFrame(updateScrollHint);
+            }
           });
+
+          dt.on('draw.dt', function(){ requestAnimationFrame(updateScrollHint); });
+          $(window).off('resize.rapportScroll').on('resize.rapportScroll', updateScrollHint);
+
+          dt.on('length.dt', function(e, settings, len){
+            try { localStorage.setItem(PAGE_LENGTH_KEY, String(len)); } catch(err) { /* storage unavailable */ }
+          });
+
+          dt.on('error.dt', function(e, settings, techNote, message){
+            const json = settings.jqXHR && settings.jqXHR.responseJSON;
+            const msg = (json && json.error) ? json.error : 'Erreur lors du chargement des données. Veuillez réessayer.';
+            if (!(json && json.error)) console.error('Rapport activité:', message);
+            showResultModal('Erreur', `<p class="mb-0">${escapeHtml(msg)}</p>`);
+          });
+
+          $('#rapport-table tbody').off('click.rapport').on('click.rapport', 'td.details-control', function(){
+            toggleDetail(dt, this.closest('tr'));
+          });
+
+          // Dropdown menus are moved to <body> while open so the scrolling table doesn't clip them
+          $('#rapport-table').off('show.bs.dropdown.rapport').on('show.bs.dropdown.rapport', '.dropdown', function(){
+            const $menu = $(this).find('.dropdown-menu');
+            $(this).data('menu', $menu);
+            const rect = this.getBoundingClientRect();
+            $('body').append($menu.css({ position:'absolute', top: rect.bottom + window.scrollY, left: Math.max(8, rect.right - $menu.outerWidth() + window.scrollX), display:'block' }).addClass('show'));
+          }).off('hide.bs.dropdown.rapport').on('hide.bs.dropdown.rapport', '.dropdown', function(){
+            const $menu = $(this).data('menu');
+            if ($menu) $(this).append($menu.css({ position:'', top:'', left:'', display:'' }).removeClass('show'));
+          });
+
+          // Close an open menu when the table redraws (paging, search, reload)
+          dt.on('preDraw', function(){ $('body > .dropdown-menu.show').remove(); });
 
           return dt;
         }
@@ -879,215 +865,192 @@
         }
 
         $(document).ready(function(){
-          // Restore saved filters but DO NOT auto-load table
+          // Restore the last filters; on a first visit show the last 7 days
           const saved = loadFilters();
-          if(saved){
-            setFilters(saved);
-            renderChips(saved);
-          }else{
-            renderChips({});
+          if (saved && hasFilters(saved) && !validateDates(saved)) {
+            applyFilters(saved);
+          } else {
+            const r = presetRange('7d');
+            applyFilters(Object.assign({}, EMPTY_FILTERS, { date_from: r.from, date_to: r.to }));
           }
 
-          // ✅ Apply filters: load table + close modal
-          $('#btn-apply-filters').on('click', function () {
-            const f = getFilters();
+          $('.period-presets').on('click', '[data-preset]', function(){
+            const r = presetRange(this.getAttribute('data-preset'));
+            $('#flt-date-from').val(r.from);
+            $('#flt-date-to').val(r.to);
+            applyFromBar();
+          });
 
-            if (!hasFilters(f)) {
-              showResultModal('Validation', 'Veuillez appliquer au moins un filtre.');
-              return;
-            }
+          // Dates and dropdowns apply as soon as they change
+          $('[data-autoapply]').on('change', applyFromBar);
 
-            saveFilters(f);
-            renderChips(f);
+          // Text filters apply on Enter, or when the field is left after an edit
+          $('[data-textfilter]').on('keydown', function(ev){
+            if (ev.key === 'Enter') { ev.preventDefault(); applyFromBar(); }
+          }).on('change', applyFromBar);
 
-            const dt = initTable();
-            dt.ajax.reload(null, true);
-
-            // ✅ Close modal (Bootstrap 4)
-            $('#modal-default').modal('hide');
-
-            // ✅ Safety cleanup (sometimes backdrop sticks)
-            $('#modal-default').one('hidden.bs.modal', function () {
-              $('.modal-backdrop').remove();
-              $('body').removeClass('modal-open').css('padding-right', '');
-            });
+          $('#btn-more-filters').on('click', function(){
+            setMoreFilters(!$('#more-filters').is(':visible'));
           });
 
           $('#btn-reset-filters').on('click', function(){
-            setFilters({ date_from:'', date_to:'', frontiere_id:'', importateur_id:'', entrepot_id:'', produit_id:'', immatriculation:'', declaration:'', numdos:'' });
-            clearSavedFilters();
-            renderChips({});
-            destroyTableAndShowEmpty();
+            applyFilters(EMPTY_FILTERS);
+            setMoreFilters(false);
           });
 
-          $('#btn-clear-all').on('click', function(){
-            setFilters({ date_from:'', date_to:'', frontiere_id:'', importateur_id:'', entrepot_id:'', produit_id:'', immatriculation:'', declaration:'', numdos:'' });
-            clearSavedFilters();
-            renderChips({});
-            destroyTableAndShowEmpty();
-          });
-
-          // Safety: if the modal backdrop ever sticks, clean it after hide
-          $('#modal-default').on('hidden.bs.modal', function(){
-            $('.modal-backdrop').remove();
-            $('body').removeClass('modal-open').css('padding-right','');
-          });
-
-          // ========= Export toast close =========
-          $('#export-toast-close').on('click', function(){ $('#export-toast').fadeOut(120); });
-
-          // ========= Export toast helpers (unchanged) =========
-          const $toast = $('#export-toast');
-          const $toastBody = $('#export-toast-body');
-          const $toastIcon = $('#export-toast-icon');
-          const $toastTitle = $('#export-toast-title');
-          const $toastSub = $('#export-toast-sub');
-          const $toastDownload = $('#export-toast-download');
-
-          function showToast(){ $toast.fadeIn(120); }
-          function setToastType(type){
-            $toastBody.removeClass('alert-info alert-secondary alert-success alert-danger alert-warning')
-                      .addClass('alert-' + type);
-          }
-          function setProgress(pct){
-            const v = (pct == null || isNaN(pct)) ? null : Math.max(0, Math.min(100, parseInt(pct, 10)));
-            if (v == null) $toastSub.text('Export en cours…');
-            else $toastSub.html('Préparation : <span id="export-toast-pct">' + v + '</span>%');
-          }
-          function setRunningUI(){
-            setToastType('info');
-            $toastIcon.removeClass().addClass('spinner-border spinner-border-sm');
-            $toastTitle.text('Export en cours…');
-            setProgress(0);
-            $toastDownload.hide().attr('href','#');
-            showToast();
-          }
-          function setQueuedUI(){
-            setToastType('secondary');
-            $toastIcon.removeClass().addClass('spinner-border spinner-border-sm');
-            $toastTitle.text('Export en file d’attente…');
-            $toastSub.text('Votre export va démarrer.');
-            $toastDownload.hide().attr('href','#');
-            showToast();
-          }
-          function setSuccessUI(fileUrl, fileName){
-            setToastType('success');
-            $toastIcon.removeClass().addClass('fa fa-check-circle');
-            $toastTitle.text('Export prêt');
-            $toastSub.text(fileName ? fileName : 'Cliquez sur télécharger.');
-            if (fileUrl) $toastDownload.attr('href', fileUrl).show();
-            else $toastDownload.hide();
-            showToast();
-          }
-          function setFailUI(msg){
-            setToastType('danger');
-            $toastIcon.removeClass().addClass('fa fa-triangle-exclamation');
-            $toastTitle.text('Échec de l’export');
-            $toastSub.text(msg || 'Erreur inconnue');
-            $toastDownload.hide().attr('href','#');
-            showToast();
-          }
-
-          // ✅ Export asynchrone (unchanged)
-          $('#btn-export-excel').on('click', function () {
-            if (!$.fn.DataTable.isDataTable('#rapport-table')) return;
-
-            const dt = $('#rapport-table').DataTable();
-            const f = getFilters();
-
-            const searchValue = (dt.search() || '').trim();
-            const order = dt.order() || [];
-            const orderPayload = order.map(it => ({ column: it[0], dir: it[1] }));
-
-            const payload = Object.assign({}, f, { search: { value: searchValue }, order: orderPayload });
-
-            const $btn = $(this);
-            if ($btn.data('busy')) return;
-            $btn.data('busy', true).prop('disabled', true).addClass('disabled');
-
-            setRunningUI();
-
-            // Always start export at ads endpoint rapportBrutExport (do NOT call shydro start/by-ville)
-            fetch("{% url 'rapportBrutExport' %}", {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-              body: JSON.stringify(payload)
+          // Populate options only after the page is usable; keep the active values.
+          $.getJSON("{% url 'filterOptionsRapportActivite' %}")
+            .done(function(options){
+              const sets = [
+                ['#flt-frontiere', options.frontieres, 'frontiere_id'],
+                ['#flt-importateur', options.fournisseurs, 'importateur_id'],
+                ['#flt-entrepot', options.entrepots, 'entrepot_id'],
+                ['#flt-produit', options.produits, 'produit_id']
+              ];
+              let changed = false;
+              sets.forEach(function(item){
+                const $select = $(item[0]);
+                (Array.isArray(item[1]) ? item[1] : []).forEach(function(option){
+                  if (option.id != null) $select.append($('<option>').val(String(option.id)).text(String(option.label || '')));
+                });
+                $select.val(appliedFilters[item[2]] || '');
+                if ($select.val() === null){
+                  appliedFilters[item[2]] = '';
+                  $select.val('');
+                  changed = true;
+                }
+              });
+              if (changed) applyFilters(appliedFilters);
             })
-            .then(r => r.json())
-            .then(json => {
-              if (!json || !json.task_id) throw new Error((json && (json.error || json.detail)) || 'Échec du démarrage de la tâche');
+            .fail(function(){ $('#flt-error').text('Filtres indisponibles. Rechargez la page pour réessayer.').show(); });
 
-              const taskId = json.task_id;
-              let stopped = false;
-              const pollEvery = 1500;
-              const maxWaitMs = 10 * 60 * 1000;
-              const startedAt = Date.now();
+          const EXPORT_TASK_KEY = 'rapportActivite:exportTask';
+          let exportTaskId = null;
+          let exportPollTimer = null;
+          let exportPollErrors = 0;
+          const $exportModal = $('#export-progress-modal');
+          const $exportButton = $('#btn-export-excel');
 
-              function poll() {
-                if (stopped) return;
-
-                if (Date.now() - startedAt > maxWaitMs) {
-                  stopped = true;
-                  setFailUI('Délai dépassé. Réessayez plus tard.');
-                  $btn.data('busy', false).prop('disabled', false).removeClass('disabled');
+          function setExportButtonBusy(busy){
+            $exportButton.data('busy', busy)
+              .prop('disabled', busy || !exportAvailable)
+              .toggleClass('is-busy', busy)
+              .attr('aria-busy', busy ? 'true' : 'false');
+            $('#btn-export-label').text(busy ? 'Export en cours…' : 'Exporter Excel');
+          }
+          function saveExportTask(id){
+            try { if (id) sessionStorage.setItem(EXPORT_TASK_KEY, id); else sessionStorage.removeItem(EXPORT_TASK_KEY); } catch(e) {}
+          }
+          function setExportProgress(percent, status, detail){
+            const value = Math.max(0, Math.min(100, Number(percent) || 0));
+            $('#export-progress-bar').css('width', value + '%').attr('aria-valuenow', value);
+            $('#export-progress-status').text(status);
+            $('#export-progress-detail').text(detail);
+          }
+          function exportFinished(){
+            exportTaskId = null;
+            saveExportTask(null);
+            setExportButtonBusy(false);
+            $('#btn-export-range').prop('disabled', false);
+            $('#resume-export').hide();
+          }
+          function exportError(message){
+            clearTimeout(exportPollTimer);
+            setExportProgress(0, 'Export indisponible', message || 'Réessayez avec une période plus courte.');
+            $('#export-progress-bar').addClass('bg-danger');
+            $('#export-progress-download').hide().attr('href', '#');
+            exportFinished();
+          }
+          function scheduleExportPoll(){ exportPollTimer = setTimeout(pollExport, 1800); }
+          function pollExport(){
+            if (!exportTaskId) return;
+            fetch("{% url 'checkExportTaskStatus' task_id='__TASK__' %}".replace('__TASK__', encodeURIComponent(exportTaskId)), { credentials:'same-origin' })
+              .then(function(response){
+                if (!response.ok) throw new Error(response.status === 404 ? 'Cet export est introuvable ou a expiré.' : 'Suivi indisponible.');
+                return response.json();
+              })
+              .then(function(st){
+                exportPollErrors = 0;
+                if (st.state === 'SUCCESS' && st.result && st.result.file_url){
+                  setExportProgress(100, 'Fichier prêt', `${numFmt0.format(st.result.rows || 0)} lignes exportées. Téléchargez le fichier Excel.`);
+                  $('#export-progress-download').attr('href', st.result.file_url).show();
+                  exportFinished();
                   return;
                 }
+                if (st.state === 'FAILURE' || st.state === 'REVOKED'){
+                  exportError(st.error || 'La génération a échoué. Réessayez avec une période plus courte.');
+                  return;
+                }
+                if (st.state === 'PROGRESS'){
+                  const labels = { preparing:'Préparation des données', rendering:'Génération du fichier Excel', saving:'Enregistrement du fichier' };
+                  const meta = st.meta || {};
+                  const detail = meta.total ? `${numFmt0.format(meta.done || 0)} / ${numFmt0.format(meta.total)} lignes traitées.` : 'Le rapport est en cours de génération.';
+                  setExportProgress(st.progress, labels[meta.phase] || 'Génération en cours', detail);
+                } else {
+                  setExportProgress(0, 'En attente', 'La tâche démarrera dès qu’un worker sera disponible.');
+                }
+                scheduleExportPoll();
+              })
+              .catch(function(error){
+                exportPollErrors += 1;
+                if (error.message && error.message.includes('introuvable')){
+                  exportError(error.message);
+                  return;
+                }
+                if (exportPollErrors < 3){ scheduleExportPoll(); return; }
+                setExportProgress(0, 'Suivi interrompu', 'Le fichier peut encore être en cours de génération. Nouvelle vérification dans quelques secondes.');
+                exportPollTimer = setTimeout(pollExport, 10000);
+              });
+          }
+          function trackExport(id, open){
+            exportTaskId = id;
+            exportPollErrors = 0;
+            saveExportTask(id);
+            setExportButtonBusy(true);
+            $('#btn-export-range').prop('disabled', true);
+            $('#resume-export').show();
+            $('#export-progress-bar').removeClass('bg-danger');
+            $('#export-progress-download').hide().attr('href', '#');
+            setExportProgress(0, 'En attente', 'Le rapport va être préparé.');
+            if (open) $exportModal.modal('show');
+            clearTimeout(exportPollTimer);
+            pollExport();
+          }
+          $('#resume-export').on('click', function(){ $exportModal.modal('show'); });
+          try {
+            const savedTask = sessionStorage.getItem(EXPORT_TASK_KEY);
+            if (savedTask && /^[a-zA-Z0-9-]{1,100}$/.test(savedTask)) trackExport(savedTask, false);
+          } catch(e) {}
 
-                fetch("{% url 'checkExportTaskStatus' task_id='__TASK__' %}".replace('__TASK__', taskId))
-                  .then(r => r.json())
-                  .then(st => {
-                    const state = (st && st.state) || 'PENDING';
-
-                    if (state === 'PENDING') { setQueuedUI(); setTimeout(poll, pollEvery); return; }
-
-                    if (state === 'PROGRESS') {
-                      const pct =
-                        (st.progress != null ? st.progress : null) ??
-                        (st.meta && st.meta.percent != null ? st.meta.percent : null);
-
-                      setToastType('info');
-                      $toastTitle.text('Export en cours…');
-                      setProgress(pct);
-                      setTimeout(poll, pollEvery);
-                      return;
-                    }
-
-                    if (state === 'SUCCESS') {
-                      stopped = true;
-                      const res = st.result || {};
-                      const fileUrl = res.file_url || '';
-                      const fileName = res.file_name || 'export.xlsx';
-
-                      setSuccessUI(fileUrl, fileName);
-                      if (fileUrl) window.open(fileUrl, '_blank');
-
-                      $btn.data('busy', false).prop('disabled', false).removeClass('disabled');
-                      return;
-                    }
-
-                    if (state === 'FAILURE') {
-                      stopped = true;
-                      const err = (st && (st.error || st.message)) ? (st.error || st.message) : 'Erreur inconnue';
-                      setFailUI(err);
-                      $btn.data('busy', false).prop('disabled', false).removeClass('disabled');
-                      return;
-                    }
-
-                    setTimeout(poll, pollEvery);
-                  })
-                  .catch(e => {
-                    stopped = true;
-                    setFailUI('Erreur de suivi : ' + e.message);
-                    $btn.data('busy', false).prop('disabled', false).removeClass('disabled');
-                  });
-              }
-
-              poll();
+          function launchExport(filters, search){
+            if ($exportButton.data('busy')) return;
+            const payload = Object.assign({}, filters, { search: { value: search || '' } });
+            setExportButtonBusy(true);
+            $('#btn-export-range').prop('disabled', true);
+            $('#export-progress-bar').removeClass('bg-danger');
+            $('#export-progress-download').hide().attr('href', '#');
+            setExportProgress(0, 'Démarrage de l’export', 'Votre demande est en cours d’envoi.');
+            $exportModal.modal('show');
+            fetch("{% url 'startRapportActiviteExport' %}", {
+              method:'POST', credentials:'same-origin',
+              headers:{ 'Content-Type':'application/json', 'X-CSRFToken':csrfToken },
+              body:JSON.stringify(payload)
             })
-            .catch(err => {
-              setFailUI(err.message);
-              $btn.data('busy', false).prop('disabled', false).removeClass('disabled');
-            });
+              .then(async function(response){
+                const body = await response.json();
+                if (!response.ok || !body.task_id) throw new Error(body.error || 'Impossible de démarrer l’export.');
+                return body.task_id;
+              })
+              .then(function(id){ trackExport(id, false); })
+              .catch(function(error){ exportError(error.message); });
+          }
+          $exportButton.on('click', function(){
+            if (!$.fn.DataTable.isDataTable('#rapport-table')) return;
+            launchExport(appliedFilters, $('#rapport-table').DataTable().search().trim());
+          });
+          $('#btn-export-range').on('click', function(){
+            const filters = getFilters();
+            if (validateDates(filters).includes('Période limitée')) launchExport(filters, '');
           });
 
         });

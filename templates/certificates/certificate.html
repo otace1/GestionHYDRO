@@ -1,0 +1,361 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Rapport d'Essai</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 8mm;
+        }
+
+        body {
+            margin: 0;
+            font-size: {{ body_font_size }};
+            line-height: 1.5;
+            font-family: "Times New Roman", Times, serif;
+        }
+
+        table, tr, td, span, div, p {
+            line-height: 1.5;
+            font-family: "Times New Roman", Times, serif;
+
+        }
+
+        /* OCC LOGO */
+        .logo-occ {
+            width: 80px;
+            height: auto;
+        }
+
+        /* SIGNATURE */
+        img.signature {
+            width: 80px !important;
+            height: auto !important;
+        }
+
+        hr {
+            display: block;
+            margin-top: 0.08em;
+            margin-bottom: 0.08em;
+            margin-left: auto;
+            margin-right: auto;
+            border-style: inset;
+            border-width: 1px;
+
+        }
+
+        .text-right {
+            text-align: right;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .text-left {
+            text-align: left;
+        }
+
+        .w-100 {
+            width: 100%;
+        }
+
+        .w-90 {
+            width: 90%;
+        }
+
+        .w-80 {
+            width: 80%;
+        }
+
+        .w-50 {
+            width: 50%;
+        }
+
+        .w-45 {
+            width: 45%;
+        }
+
+        .w-40 {
+            width: 40%;
+        }
+
+        .w-37 {
+            width: 37%;
+        }
+
+        .w-20 {
+            width: 20%;
+        }
+
+        .w-18 {
+            width: 18%;
+        }
+
+        .w-10 {
+            width: 10%;
+        }
+
+        .font-13 {
+            font-size: 11.5px;
+            letter-spacing: 0.5px;
+        }
+
+        .font-10 {
+            font-size: 8.5px;
+        }
+
+        .font-10-5 {
+            font-size: 9px;
+        }
+
+        .font-9 {
+            font-size: 7.5px;
+        }
+
+        .font-8 {
+            font-size: 6.5px;
+        }
+
+        .font-7-2 {
+            font-size: 6px;
+        }
+
+        .v-top {
+            vertical-align: top;
+        }
+
+        .border-all {
+            border: 0.10px solid black;
+        }
+
+        .border-collapse {
+            border-collapse: collapse;
+        }
+
+        .header-compact {
+
+            line-height: 1.1;
+
+        }
+
+        .u {
+            text-decoration: underline;
+        }
+
+        .b {
+            font-weight: bold;
+        }
+
+        .lh-1-5 {
+            line-height: 1.5 !important;
+        }
+
+        #footerContent {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            left: 0;
+            right: 0;
+        }
+
+    </style>
+</head>
+<body>
+<div class="text-right">
+    EQF 300.000.26 Rév.02 Du 26.08.2019
+</div>
+
+<table class="w-100">
+    <tbody>
+    <tr>
+        <!-- LOGO -->
+        <td class="text-left w-10">
+            <img src="{% static 'Logo_occ_new.png' %}" class="logo-occ"/>
+        </td>
+        <!-- HEADER -->
+        <td class="text-center font-13 w-80 header-compact">
+            <b class="b">REPUBLIQUE DEMOCRATIQUE DU CONGO</b><br/>
+            <b class="b">OFFICE CONGOLAIS DE CONTROLE</b><br/>
+            <b class="b">DIRECTION PROVINCIALE DU {{ province }}</b><br/>
+            {{ laboratoireData }}
+        </td>
+        <!-- PAGE / QR -->
+        <td class="w-10 text-right v-top">
+            {% if certificate_qr_data_uri %}
+                <img src="{{ certificate_qr_data_uri }}" alt="QR Verification"
+                     style="width:90px !important; height:90px !important; display:block; margin-left:auto;"/>
+            {% endif %}
+            <div style="margin-top: 4px;">Page 1/1</div>
+        </td>
+    </tr>
+    </tbody>
+</table>
+
+<hr style="margin-top: 2px; margin-bottom: 2px;">
+
+<table style="width:100%; margin-top:-8px;">
+    <tbody>
+    <tr>
+        <td style="width:20%;"></td>
+        <td class="text-center font-10" style="width:62%; padding-top: 8px;">
+            <span><b class="b">LABORATOIRE D'ANALYSE DES PRODUITS PETROLIERS</b></span><br>
+            <span><b class="b">RAPPORT D'ESSAI N° PP {{ laboratoire.numcertificatqualite }}/{{ annee }}</b></span>
+        </td>
+        <td class="text-right font-7-2 v-top" style="width:18%;"><br></td>
+    </tr>
+    </tbody>
+</table>
+
+<table class="border-collapse w-100 lh-1-5" style="color: black; border-bottom: 0.10px solid black;">
+    <tr>
+        <td colspan="2" class="w-45 font-10 v-top">
+            <span><b
+                    class="b">Lieu d’émission du rapport : {{ province }}</b></span><br>
+            <span><b
+                    class="b">Date d'émission du rapport : {{ date_impression_document|date:"d/m/Y" }}</b></span><br>
+            <span><b class="b">Date d'essais : {{ date_resultat|date:"d/m/Y H:i" }}</b></span>
+        </td>
+        <td class="w-37 font-10 v-top">
+            <span><b class="b"><span class="u">Client : </span>{{ cargaison.importateur }}</b></span><br/>
+            <span><b class="b"><span class="u">Adresse du client : </span>{{ cargaison.importateur.adresseimportateur }}</b></span><br/>
+            <span><b class="b"><span class="u">Déclarant : </span>{{ declarant }}</b></span>
+        </td>
+        <td class="text-center w-18 font-7-2 v-top"></td>
+    </tr>
+<br>
+    <tr>
+        <td colspan="4" class="font-10-5">
+            <span><b class="b"><span
+                    class="u">I. DESIGNATION DU PRODUIT: </span>{{ cargaison.produit }}</b></span><br/>
+            <span><b class="b"><span class="u">II. IDENTIFICATION DE L'ECHANTILLON: </span></b></span>
+        </td>
+    </tr>
+    <tr>
+        <td colspan="4" class="font-10-5">
+            <span><b class="b">Document de réference: Rapport d'échantillonnage n°: {{ echantillon.numrappechauto }}</b> <b
+                    class="b">du {{ echantillon.dateechantillonage }}</b></span>
+        </td>
+    </tr>
+</table>
+
+<table class="border-collapse w-100 lh-1-5" style="color: black; border-left: 0.10px solid black; border-right: 0.10px solid black; border-bottom: 0.10px solid black;">
+    <tr>
+        <td colspan="2" class="font-10-5 border-all" style="width:50%;">
+            <span><b class="b">II.1. Provenance: </b>{{ cargaison.provenance.name }}</span><br/>
+            <span><b class="b">II.2. Marque d'identification:</b></span><br/>
+            <span><b class="b">II.3. Nombre d'échantillon de Labo: </b>{{ echantillon.qte }} L</span><br/>
+            <span><b class="b">II.4. Date de réception au Labo: </b>{{ laboratoire.datereceptionlabo }}</span><br/>
+            <span><b class="b">II.5. Quantité marchandise:</b> {{ cargaison.volume }}</span>
+        </td>
+        <td colspan="2" class="font-10-5 border-all" style="width:50%;">
+            <span><b
+                    class="b">II.6. Lieu/Date prélèvement: </b>{{ cargaison.entrepot }} / Le {{ echantillon.dateechantillonage }}</span><br/>
+            <span><b class="b">II.7. Prélevé et soumis par:</b> OCC</span><br/>
+            <span><b class="b">II.8. Code Labo: </b>{{ laboratoire.codelabo }}/PP/2/{{ mois }}/{{ annee }}</span><br/>
+            <span><b class="b">II.9. Type d'emballage: </b>Boite Métallique</span><br/>
+            <span><b class="b">II.10. N° de dossier: </b>{{ cargaison.numdos }}</span><br/>
+            <span><b class="b">II.10. Camion:</b> {{ cargaison.immatriculation }}</span>
+        </td>
+    </tr>
+</table>
+
+<table class="border-collapse w-100 lh-1-5" style="color: black; border: 0.10px solid black; margin-top: 5px;">
+    <tr>
+        <td class="border-all" style="width:{{ analysis_label_width }}; font-size:{{ analysis_header_font_size }};">
+            <span><b class="b">III. PARAMETRES</b></span>
+        </td>
+        <td class="text-center border-all"
+            style="width:{{ analysis_requirement_width }}; font-size:{{ analysis_header_font_size }};">
+            <span><b class="b">EXIGENCES</b></span>
+        </td>
+        <td class="text-center border-all"
+            style="width:{{ analysis_result_width }}; font-size:{{ analysis_header_font_size }};">
+            <span><b class="b">RESULTATS</b></span>
+        </td>
+        <td class="text-center border-all"
+            style="width:{{ analysis_method_width }}; font-size:{{ analysis_header_font_size }};">
+            <span><b class="b">METHODE D'ESSAIS</b></span>
+        </td>
+    </tr>
+    {% for row in analysis_rows %}
+        <tr>
+            <td class="border-all" style="width:{{ analysis_label_width }}; font-size:{{ row.font_size }}; {% if row.no_border_top %}border-top: hidden;{% endif %} {% if row.no_border_bottom %}border-bottom: hidden;{% endif %}">
+                {% if row.type == "section" %}
+                    <span><span class="u">{{ row.label|safe }}</span></span>
+                {% else %}
+                    <span>{{ row.label|safe }}</span>
+                {% endif %}
+            </td>
+            <td class="text-center border-all"
+                style="width:{{ analysis_requirement_width }}; font-size:{{ analysis_font_size }};">
+                {% if row.type != "section" %}<span>{{ row.requirement|safe }}</span>{% endif %}
+            </td>
+            <td class="text-center border-all"
+                style="width:{{ analysis_result_width }}; font-size:{{ analysis_font_size }};">
+                {% if row.type != "section" %}<span>{{ row.result }}</span>{% endif %}
+            </td>
+            <td class="text-center border-all"
+                style="width:{{ analysis_method_width }}; font-size:{{ analysis_font_size }};">
+                {% if row.type != "section" %}<span>{{ row.method|safe }}</span>{% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+</table>
+
+<table class="border-collapse w-100 lh-1-5" style="color: black; border: hidden; margin-top: 5px;">
+    <tr>
+        <td colspan="4" class="font-10 lh-1-5" style="padding: 5px;">
+            <span>La règle de décision de conformité est celle dite de "simple acceptation (W=O)"</span><br/>
+            <span>Conclusion : Produit conforme aux exigences des paramètres effectués</span><br>
+            <span>Les résultats obtenus concernent l'objet soumis aux essais.</span>
+        </td>
+    </tr>
+    <tr>
+        <td colspan="4">&nbsp;</td>
+    </tr>
+    <tr>
+        <td colspan="4">
+            <center>
+                <table style="width: 100%; margin-top: 5px;">
+                    <tr>
+                        <td class="text-center w-50 font-10-5">
+                            <span>{{ signGauche.poste }}</span><br/>
+                            {% if signGaucheSignatureUri %}
+                                <img src="{{ signGaucheSignatureUri }}" class="signature"/><br/>
+                            {% endif %}
+                            <span><b class="b">{{ signGauche.first_name }} {{ signGauche.last_name }}</b></span><br/>
+                            <span><b class="b">{{ signGauche.fonction }}</b></span><br/>
+                        </td>
+                        <td class="text-center w-50 font-10-5">
+                            <span>{{ signDroite.poste }}</span><br/>
+                            {% if signDroiteSignatureUri %}
+                                <img src="{{ signDroiteSignatureUri }}" class="signature"/><br/>
+                            {% endif %}
+                            <span><b class="b">{{ signDroite.first_name }} {{ signDroite.last_name }}</b></span><br/>
+                            <span><b class="b">{{ signDroite.fonction }}</b></span><br/>
+                        </td>
+                    </tr>
+                </table>
+            </center>
+        </td>
+    </tr>
+</table>
+
+<div id="footerContent" class="text-center">
+    <table class="w-100">
+        <tr>
+            <td class="text-center">
+                <span class="font-9">Fin Rapport.</span><br/>
+                <hr>
+                <span class="font-8"><i>R.C.KIN.84.534 N°Ident.Nat.A-04900-B-225, Bd M'SIRI B.P:1236 L'SHI | Email: occ_ic-lubum.cd</i></span>
+            <span style="font-size:7px; text-align:center;"><i>OCC: Membre de l'Organisation Internationale de Normalisation (ISO), Membre des pays affiliés à la Commission</i></span>
+            <span style="font-size:7px; text-align:center;"><i>Electrotechnique Internationale (CEI) et Membre de l'Organisation Régionale de Normalisation (ORAN)</i></span>
+            </td>
+        </tr>
+    </table>
+</div>
+</body>
+</html>

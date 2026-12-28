@@ -2,9 +2,11 @@ from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+from django.db import transaction
 from django.db.models import Sum, F, Q, Max, OuterRef, Subquery
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
+from django.views.decorators.http import require_GET, require_POST
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
 
@@ -13,10 +15,48 @@ from .forms import SaisieBL
 from .tables import Facturations, Appuration, Detailsappuration, Facturations1, AffichageDetailLiquidation
 
 
+PAYMENT_ROLES = (1, 7, 13)
+DEEP_PAGE_START = 2000
+
+
+def _payment_warehouse_ids(user):
+    return list(
+        Entrepot.objects.filter(ville__affectationville__username_id=user.id)
+        .order_by().values_list('identrepot', flat=True).distinct()
+    )
+
+
+def _pending_payments_queryset(warehouse_ids):
+    return Cargaison.objects.filter(
+        entrepot_id__in=warehouse_ids,
+        controlLiquidation=False,
+        partialLiquidattion=False,
+    )
+
+
+def _payment_page_rows(qs, start, length):
+    row_fields = (
+        'idcargaison', 'dateheurecargaison', 'declaration',
+        'frontiere__nomville', 'importateur__nomimportateur',
+        'entrepot__nomentrepot', 'produit__nomproduit',
+        'volume', 'dateDechargement', 'gsvTotal',
+    )
+    ordered = qs.order_by('-dateheurecargaison', '-idcargaison')
+    if start >= DEEP_PAGE_START:
+        # Skip IDs with a narrow query, then load only the requested rows.
+        page_ids = list(ordered.values_list('idcargaison', flat=True)[start:start + length])
+        page_rows = qs.filter(pk__in=page_ids).annotate(gsvTotal=F('gsv_total')).values(*row_fields)
+        rows_by_id = {row['idcargaison']: row for row in page_rows}
+        return [rows_by_id[pk] for pk in page_ids if pk in rows_by_id]
+    return list(ordered.annotate(gsvTotal=F('gsv_total')).values(*row_fields)[start:start + length])
+
+
 # Create your views here.
 @login_required(login_url='login')
+@require_GET
 def facturations(request):
-    # request.session['url'] = request.get_full_path()
+    if request.user.role_id not in PAYMENT_ROLES:
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
     template = 'facturations.html'
     form = SaisieBL()
     context = {
@@ -68,63 +108,43 @@ def partial(request):
 
 
 @login_required(login_url='login')
+@require_GET
 def facturationsResponse(request):
-    user = request.user
-    qs = Cargaison.objects.filter(entrepot__ville__affectationville__username_id=user,
-                                  controlLiquidation=False,
-                                  partialLiquidattion=False
-                                  ).order_by('-dateheurecargaison') \
-        .annotate(gsvTotal=Sum('inspection__compartiment__gsv')) \
-        .values('idcargaison', 'dateheurecargaison', 'transitaire',
-                'immatriculation', 'declaration', 'produit__nomproduit',
-                'entrepot__nomentrepot', 'importateur__nomimportateur',
-                'volume', 'dateDechargement', 'gsvTotal', 'frontiere__nomville')
+    if request.user.role_id not in PAYMENT_ROLES:
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
+    try:
+        draw = int(request.GET.get('draw', '1'))
+        start = int(request.GET.get('start', '0'))
+        length = int(request.GET.get('length', '20'))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Pagination invalide.'}, status=400)
+    if not (0 <= draw <= 2147483647 and 0 <= start <= 1000000 and 1 <= length <= 100):
+        return JsonResponse({'error': 'Pagination invalide.'}, status=400)
+    search_value = request.GET.get('search[value]', '').strip()
+    if len(search_value) > 100:
+        return JsonResponse({'error': 'Recherche trop longue.'}, status=400)
 
-    # Get the search value from the request's GET parameters
-    search_value = request.GET.get('search[value]', '')
-
-    # Apply search filter to the QuerySet
+    warehouse_ids = _payment_warehouse_ids(request.user)
+    if not warehouse_ids:
+        return JsonResponse({'draw': draw, 'recordsTotal': 0, 'recordsFiltered': 0, 'data': []})
+    base_qs = _pending_payments_queryset(warehouse_ids)
+    total = base_qs.count()
+    qs = base_qs
     if search_value:
         qs = qs.filter(
-            Q(declaration__icontains=search_value) |
-            Q(transitaire__icontains=search_value) |
-            Q(entrepot__nomentrepot__icontains=search_value) |
-            Q(importateur__nomimportateur__icontains=search_value)
+            Q(declaration__istartswith=search_value) |
+            Q(immatriculation__istartswith=search_value) |
+            Q(nom_importateur__istartswith=search_value) |
+            Q(nom_entrepot__istartswith=search_value) |
+            Q(transitaire__istartswith=search_value)
         )
-
-    # Number of items to show per page
-    items_per_page = 15
-
-    # Initialize the Paginator with the QuerySet and the number of items per page
-    paginator = Paginator(qs, items_per_page)
-
-    # Get the current page number from the request's GET parameters
-    draw = int(request.GET.get('draw', 1))  # Get the draw value for proper AJAX handling
-    start = int(request.GET.get('start', 0))  # Get the starting index for pagination
-    length = int(request.GET.get('length', items_per_page))  # Get the number of items per page
-
-    # Calculate the current page number based on start and length
-    current_page = (start // length) + 1
-
-    try:
-        # Get the current page from the Paginator
-        page = paginator.page(current_page)
-    except PageNotAnInteger:
-        # If page is not an integer, deliver the first page.
-        page = paginator.page(1)
-    except EmptyPage:
-        # If page is out of range (e.g. 9999), return an empty JSON response.
-        return JsonResponse({'data': [], 'draw': draw, 'recordsTotal': 0, 'recordsFiltered': 0})
-
-    # Convert the page object to a list of dictionaries
-    data = list(page)
-
-    # Return JSON response with the data
+    filtered = qs.count() if search_value else total
+    data = _payment_page_rows(qs, start, length)
     return JsonResponse({
         'data': data,
         'draw': draw,
-        'recordsTotal': paginator.count,
-        'recordsFiltered': paginator.count,
+        'recordsTotal': total,
+        'recordsFiltered': filtered,
     })
 
 
@@ -285,68 +305,46 @@ def rapportsResponse(request):
 
 
 @login_required(login_url='login')
+@require_POST
 def saisiebl(request):
-    user = request.user
-    if request.method == 'POST':
-        pk = request.POST['pk']
-        c = Cargaison.objects.get(idcargaison=pk)
-
-        datebl = request.POST['datebl']
-        datepay = request.POST['datepay']
-        numerobl = request.POST['numerobl']
-        modele = request.POST['modele']
-        bankName = request.POST['bankName']
-        codebureau = request.POST['codebureau']
-        vol_liq = request.POST['vol_liq']
-        paiement = request.POST['paiement']
-
-        codebureau = BureauDGDA.objects.get(idbureau=codebureau)
-        modele = LiquidationModel.objects.get(idLiquidationMod=modele)
-        bankName = Banques.objects.get(idbanque=bankName)
-
-        if paiement == 'total':
-            try:
-                Liquidation(
-                    datebl=datebl,
-                    datepay=datepay,
-                    numerobl=numerobl,
-                    modele=modele,
-                    bankName=bankName,
-                    codebureau=codebureau,
-                    vol_liq=vol_liq,
-                    type_appurement=paiement,
-                    user=user,
-                    idcargaison=c
-                ).save()
-                Cargaison.objects.filter(pk=pk).update(controlLiquidation=True,partialLiquidattion=False)
-                context = {}
-                return JsonResponse(context, status=200)
-            except:
-                context = {}
-                return JsonResponse(context, status=400)
+    if request.user.role_id not in PAYMENT_ROLES:
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
+    pk = request.POST.get('pk', '')
+    if not pk.isascii() or not pk.isdecimal() or int(pk) > 2147483647:
+        return JsonResponse({'error': 'Cargaison invalide.'}, status=400)
+    form = SaisieBL(request.POST)
+    if not form.is_valid():
+        return JsonResponse({'error': 'Vérifiez les champs du formulaire.', 'fields': form.errors}, status=400)
+    warehouse_ids = _payment_warehouse_ids(request.user)
+    with transaction.atomic():
+        cargo = Cargaison.objects.select_for_update().filter(
+            pk=int(pk), entrepot_id__in=warehouse_ids,
+        ).first()
+        if cargo is None:
+            return JsonResponse({'error': 'Cargaison introuvable.'}, status=404)
+        if cargo.controlLiquidation:
+            return JsonResponse({'error': 'Cette cargaison est déjà appurée.'}, status=409)
+        if cargo.partialLiquidattion:
+            return JsonResponse({'error': 'Cette cargaison relève des appurements partiels.'}, status=409)
+        cleaned = form.cleaned_data
+        if Liquidation.objects.filter(
+            idcargaison=cargo, numerobl=str(cleaned['numerobl']),
+            codebureau=cleaned['codebureau'], datebl=cleaned['datebl'],
+        ).exists():
+            return JsonResponse({'error': 'Ce BL est déjà enregistré pour cette cargaison.'}, status=409)
+        Liquidation.objects.create(
+            idcargaison=cargo,
+            datebl=cleaned['datebl'], datepay=cleaned['datepay'],
+            numerobl=str(cleaned['numerobl']), modele=cleaned['modele'],
+            bankName=cleaned['bankName'].nombanque[:128],
+            codebureau=cleaned['codebureau'], vol_liq=cleaned['vol_liq'],
+            type_appurement=cleaned['paiement'], user=request.user.username,
+        )
+        if cleaned['paiement'] == 'total':
+            Cargaison.objects.filter(pk=cargo.pk).update(controlLiquidation=True, partialLiquidattion=False)
         else:
-            try:
-                Liquidation(
-                    datebl=datebl,
-                    datepay=datepay,
-                    numerobl=numerobl,
-                    modele=modele,
-                    bankName=bankName,
-                    codebureau=codebureau,
-                    vol_liq=vol_liq,
-                    type_appurement=paiement,
-                    user=user,
-                    idcargaison=c
-                ).save()
-                Cargaison.objects.filter(pk=pk).update(partialLiquidattion=True)
-                context = {}
-                return JsonResponse(context, status=200)
-            except:
-                context = {}
-                return JsonResponse(context, status=400)
-    else:
-        context = {}
-        return JsonResponse(context,status=400)
+            Cargaison.objects.filter(pk=cargo.pk).update(partialLiquidattion=True)
+    return JsonResponse({'status': 'success'})
 
 
 

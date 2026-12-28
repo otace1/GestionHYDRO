@@ -1,7 +1,8 @@
-from datetime import datetime as dt
 from accounts.models import *
 from enreg.models import *
 from django.db.models import Max, F
+from django.utils import timezone
+import datetime as dt
 
 # def numCq(v):
 #     current_date = dt.now()
@@ -27,12 +28,14 @@ from django.db.models import Max, F
 #     return last_code
 
 def numCq(v):
-    current_date = dt.now()
-    current_year = current_date.year
+    current_year = timezone.localdate().year
+    tz = timezone.get_current_timezone()
+    start = timezone.make_aware(dt.datetime.combine(dt.date(current_year, 1, 1), dt.time.min), tz)
+    end = timezone.make_aware(dt.datetime.combine(dt.date(current_year + 1, 1, 1), dt.time.min), tz)
 
     # Perform the ORM query
     result = (
-        LaboReception.objects.filter(datereceptionlabo__year=current_year,
+        LaboReception.objects.filter(datereceptionlabo__gte=start, datereceptionlabo__lt=end,
                                      idcargaison__idcargaison__entrepot__ville=v)
         .aggregate(max_code=Max('numcertificatqualite'))
     )

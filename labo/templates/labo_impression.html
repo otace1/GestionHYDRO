@@ -2,585 +2,136 @@
 {% load render_table from django_tables2 %}
 {% load querystring from django_tables2 %}
 
-{% block extra_css %}
-<style>
-  :root{
-    --tf-primary:#2563eb;
-    --tf-success:#16a34a;
-    --tf-info:#06b6d4;
-    --tf-warning:#f59e0b;
-    --tf-danger:#ef4444;
-
-    --tf-ink:#0f172a;
-    --tf-muted:#64748b;
-
-    --tf-bg:#f6f7fb;
-    --tf-surface:#ffffff;
-
-    --tf-bd:rgba(2,6,23,.10);
-    --tf-bd2:rgba(2,6,23,.06);
-
-    --tf-shadow:0 10px 25px rgba(2,6,23,.08);
-    --tf-shadow2:0 18px 60px rgba(2,6,23,.18);
-
-    --tf-radius:18px;
-  }
-
-  .content-wrapper, .content, body{ background: var(--tf-bg) !important; }
-
-  .tf-hero{
-    border:1px solid var(--tf-bd2);
-    border-radius: var(--tf-radius);
-    background:
-      radial-gradient(900px 300px at 15% 10%, rgba(37,99,235,.18), transparent 60%),
-      radial-gradient(700px 260px at 85% 0%, rgba(22,163,74,.16), transparent 55%),
-      linear-gradient(135deg, rgba(255,255,255,.95), rgba(255,255,255,.80));
-    box-shadow: var(--tf-shadow);
-    padding:16px 18px;
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:14px;
-    flex-wrap:wrap;
-    margin-bottom:14px;
-  }
-  .tf-title{ margin:0; font-weight:900; color:var(--tf-ink); font-size:1.45rem; line-height:1.1; letter-spacing:-.2px; }
-  .tf-sub{ color:var(--tf-muted); margin-top:6px; font-size:.92rem; max-width:820px; }
-
-  .tf-kpi-row{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 16px;
-    margin-bottom: 24px;
-  }
-  .tf-kpi-card{
-    background: var(--tf-surface);
-    border: 1px solid var(--tf-bd2);
-    border-radius: var(--tf-radius);
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    box-shadow: var(--tf-shadow);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
-  .tf-kpi-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 12px 30px rgba(2,6,23,.12);
-  }
-  .tf-kpi-icon{
-    width: 54px; height: 54px; border-radius: 16px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 1.4rem;
-    flex-shrink: 0;
-  }
-  .tf-kpi-data h4{ margin: 0 0 4px 0; font-size: 0.85rem; color: var(--tf-muted); font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; }
-  .tf-kpi-data .tf-value{ margin: 0; font-size: 1.75rem; font-weight: 900; color: var(--tf-ink); line-height: 1; }
-
-  .bg-primary-soft{ background: linear-gradient(135deg, rgba(37,99,235,0.15), rgba(37,99,235,0.05)); color: var(--tf-primary); }
-  .bg-success-soft{ background: linear-gradient(135deg, rgba(22,163,74,0.15), rgba(22,163,74,0.05)); color: var(--tf-success); }
-  .bg-warning-soft{ background: linear-gradient(135deg, rgba(245,158,11,0.15), rgba(245,158,11,0.05)); color: var(--tf-warning); }
-
-  .tf-breadcrumb{ background:transparent; padding:0; margin:0; font-size:.9rem; }
-  .tf-breadcrumb .breadcrumb-item a{ color:var(--tf-primary); font-weight:800; }
-
-  .tf-card{
-    border:1px solid var(--tf-bd2);
-    border-radius: var(--tf-radius);
-    background:var(--tf-surface);
-    box-shadow: var(--tf-shadow);
-    overflow:hidden;
-  }
-
-  .tf-card-header{
-    padding:14px 16px;
-    border-bottom:1px solid var(--tf-bd2);
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:12px;
-    flex-wrap:wrap;
-    background: linear-gradient(135deg, rgba(37,99,235,.08), rgba(22,163,74,.06)), var(--tf-surface);
-  }
-
-  .tf-card-left{ display:flex; align-items:center; gap:12px; min-width:0; }
-  .tf-icon{
-    width:44px; height:44px; border-radius:14px;
-    display:flex; align-items:center; justify-content:center;
-    background: rgba(37,99,235,.12);
-    color: var(--tf-primary);
-    box-shadow: 0 10px 25px rgba(37,99,235,.18);
-    flex:0 0 auto;
-  }
-  .tf-card-titles h3{ margin:0; font-weight:900; color:var(--tf-ink); font-size:1.08rem; letter-spacing:-.15px; }
-  .tf-hint{ margin-top:4px; color:var(--tf-muted); font-size:.86rem; }
-
-  .btn-pill{ border-radius:999px !important; font-weight:900; padding:.48rem .95rem; }
-  .btn-action{ border-radius:999px !important; font-weight:900; padding:.34rem .72rem; white-space:nowrap; }
-
-  .tf-kpi{
-    display:inline-flex; align-items:center; gap:.5rem;
-    border-radius:999px;
-    padding:.34rem .72rem;
-    border:1px solid rgba(37,99,235,.22);
-    background: rgba(37,99,235,.10);
-    color: var(--tf-primary);
-    font-weight:900;
-    font-size:.86rem;
-  }
-
-  .tf-toolbar{
-    padding:12px 16px;
-    border-bottom:1px solid var(--tf-bd2);
-    display:flex;
-    gap:10px;
-    flex-wrap:wrap;
-    align-items:end;
-    background: var(--tf-surface);
-  }
-  .tf-field{ min-width:190px; }
-  .tf-field label{ font-size:.78rem; font-weight:900; color:var(--tf-muted); margin-bottom:5px; }
-  .tf-field .form-control{
-    border-radius:14px;
-    border:1px solid var(--tf-bd2);
-    background: rgba(255,255,255,.95);
-    transition: box-shadow .15s ease, border-color .15s ease, transform .15s ease;
-  }
-  .tf-field .form-control:focus{
-    border-color: rgba(37,99,235,.35);
-    box-shadow: 0 0 0 .20rem rgba(37,99,235,.18);
-  }
-  .tf-actions-right{
-    margin-left:auto;
-    display:flex;
-    gap:8px;
-    flex-wrap:wrap;
-    align-items:center;
-  }
-
-  #data-table-wrapper{ position:relative; }
-  .loadbar{
-    display:none;
-    position:absolute;
-    left:0; right:0; top:0;
-    height:3px;
-    background: rgba(37,99,235,.16);
-    overflow:hidden;
-    z-index:10;
-  }
-  .loadbar:before{
-    content:"";
-    position:absolute;
-    left:-35%;
-    width:35%;
-    top:0; bottom:0;
-    background: linear-gradient(90deg, transparent, rgba(37,99,235,.70), transparent);
-    animation: loadbar 1.0s ease-in-out infinite;
-  }
-  @keyframes loadbar{ 0%{ transform:translateX(0);} 100%{ transform:translateX(420%);} }
-
-  .table-responsive{ border-radius: 0 0 var(--tf-radius) var(--tf-radius); }
-  table.dataTable{ margin:0 !important; }
-  table.dataTable thead th{
-    white-space:nowrap;
-    font-weight:900;
-    letter-spacing:.28px;
-    font-size:.78rem;
-    color: var(--tf-ink);
-    background: rgba(2,6,23,.02);
-    border-bottom:1px solid var(--tf-bd2) !important;
-  }
-  table.dataTable tbody td{
-    vertical-align:middle;
-    border-color: var(--tf-bd2) !important;
-    color: rgba(15,23,42,.92);
-    font-size: .92rem;
-  }
-  .table td, .table th{ padding:.62rem .72rem; }
-
-  #data-table tbody tr:hover{ background: rgba(37,99,235,.05) !important; }
-  #data-table tbody tr:nth-child(even){ background: rgba(2,6,23,.015); }
-
-  #tick-all, .tick-box{ width:16px; height:16px; accent-color: var(--tf-primary); cursor:pointer; }
-
-  /* Simplified Pagination Footer */
-  .dataTables_wrapper .row:last-child {
-    background: #fdfdfd;
-    border-top: 1px solid var(--tf-bd2);
-    margin: 0;
-    padding: 0.85rem 1.25rem;
-    align-items: center;
-  }
-  .dataTables_info {
-    padding: 0 !important;
-    font-size: 0.84rem;
-    color: var(--tf-muted) !important;
-    font-weight: 600;
-  }
-  .dataTables_paginate {
-    padding: 0 !important;
-  }
-  .pagination {
-    margin: 0 !important;
-    gap: 4px;
-    justify-content: flex-end;
-  }
-  .page-link {
-    border-radius: 6px !important;
-    border: 1px solid #dee2e6 !important;
-    color: #475569 !important;
-    font-weight: 600;
-    font-size: 0.84rem;
-    padding: 0.38rem 0.75rem !important;
-    transition: all 0.15s;
-  }
-  .page-item.active .page-link {
-    background-color: var(--tf-primary) !important;
-    border-color: var(--tf-primary) !important;
-    color: #fff !important;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.18);
-  }
-  .page-item.disabled .page-link {
-    background-color: transparent !important;
-    color: #94a3b8 !important;
-    border-color: #e2e8f0 !important;
-  }
-  .page-item:not(.active):not(.disabled) .page-link:hover {
-    background-color: #f1f5f9;
-    color: var(--tf-primary);
-    border-color: #cbd5e1 !important;
-  }
-
-  .modal-content{
-    border:0;
-    border-radius: var(--tf-radius);
-    overflow:hidden;
-    box-shadow: var(--tf-shadow2);
-  }
-  .modal-header{
-    border-bottom:1px solid rgba(2,6,23,.08);
-    background:
-      radial-gradient(650px 220px at 10% 0%, rgba(37,99,235,.18), transparent 60%),
-      radial-gradient(550px 180px at 90% 10%, rgba(22,163,74,.16), transparent 55%),
-      linear-gradient(135deg, rgba(255,255,255,.94), rgba(255,255,255,.78));
-  }
-  .modal-title{ font-weight:900; color:var(--tf-ink); letter-spacing:-.2px; }
-
-  .tf-chip{
-    display:inline-flex; align-items:center; gap:.35rem;
-    padding:.20rem .55rem;
-    border-radius:999px;
-    border:1px solid var(--tf-bd2);
-    background: rgba(255,255,255,.85);
-    color: var(--tf-muted);
-    font-weight: 900;
-    font-size: .80rem;
-  }
-</style>
-{% endblock %}
+{% block extra_css %}{% include 'labo_impression_styles.html' %}{% endblock %}
 
 {% block content %}
-<div class="content-header">
-  <div class="container-fluid">
-    <div class="tf-hero">
-      <div>
-        <h1 class="tf-title">Gestion & Impression des Certificats</h1>
-        <div class="tf-sub">
-          Recherchez, sélectionnez, prévisualisez et imprimez les certificats validés.
-          <span class="tf-chip ml-1"><i class="fas fa-bolt"></i> Rapide</span>
-          <span class="tf-chip ml-1"><i class="fas fa-shield-alt"></i> Fiable</span>
-          <span class="tf-chip ml-1"><i class="fas fa-print"></i> Impression</span>
-        </div>
-      </div>
-
-      <div class="d-flex align-items-center" style="gap:.6rem; flex-wrap:wrap;">
-        <ol class="breadcrumb tf-breadcrumb">
-          <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-          <li class="breadcrumb-item active">Laboratoire</li>
-          <li class="breadcrumb-item active">Certificats</li>
-        </ol>
-      </div>
+<section class="content print-page">
+  <div class="container-fluid print-shell">
+    <header class="print-heading"><h1>Impression des certificats</h1><p>Retrouvez les certificats validés, puis imprimez un dossier ou une sélection.</p></header>
+    <div class="print-summary" aria-label="Indicateurs d’impression">
+      <div class="print-stat"><strong id="kpi-total">—</strong><span>Certificats assignés</span></div>
+      <div class="print-stat"><strong id="kpi-completed">—</strong><span>Imprimés</span></div>
+      <div class="print-stat is-waiting"><strong id="kpi-remaining">—</strong><span>En attente</span></div>
     </div>
-  </div>
-</div>
-
-<section class="content">
-  <div class="container-fluid">
-
-    <!-- KPI Dashboard -->
-    <div class="tf-kpi-row">
-      <div class="tf-kpi-card">
-        <div class="tf-kpi-icon bg-primary-soft">
-          <i class="fas fa-file-contract"></i>
-        </div>
-        <div class="tf-kpi-data">
-          <h4>Total assignés</h4>
-          <p class="tf-value" id="kpi-total">--</p>
+    <div class="print-panel">
+      <div class="print-panel-head">
+        <div><h2>Certificats prêts à imprimer</h2><p>Sélectionnez les dossiers à imprimer ou recherchez un certificat précis.</p></div>
+        <div class="print-panel-links">
+          <a class="btn print-secondary" id="btnArchives" href="{% url 'impressionArchives' %}"><i class="fas fa-archive mr-1" aria-hidden="true"></i> Archives</a>
+          <button type="button" class="btn print-secondary" id="btnGenReport" data-toggle="modal" data-target="#reportModal"><i class="fas fa-file-alt mr-1" aria-hidden="true"></i> Rapport d’impressions</button>
+          <button type="button" class="btn print-secondary" id="resumeReport" style="display:none"><i class="fas fa-tasks mr-1" aria-hidden="true"></i> Suivre le rapport</button>
         </div>
       </div>
-      <div class="tf-kpi-card">
-        <div class="tf-kpi-icon bg-success-soft">
-          <i class="fas fa-check-circle"></i>
-        </div>
-        <div class="tf-kpi-data">
-          <h4>Impressions terminées</h4>
-          <p class="tf-value" id="kpi-completed">--</p>
+      <div class="print-actions">
+        <span class="print-selected" aria-live="polite"><span id="selectedCount">0</span> sélectionné(s)</span>
+        <button type="button" class="btn print-primary" id="bulkPrint" disabled><i class="fas fa-print mr-1" aria-hidden="true"></i> Imprimer la sélection</button>
+        <button type="button" class="btn print-secondary" id="resumePrint" style="display:none"><i class="fas fa-tasks mr-1" aria-hidden="true"></i> Suivre l’impression</button>
+      </div>
+      <div class="print-filterbar">
+        <label class="print-field is-search" for="quickSearch">Rechercher<input id="quickSearch" type="search" class="form-control form-control-sm" placeholder="Début du nom ou code exact" autocomplete="off"></label>
+        <label class="print-field" for="dateStart">Réception dès le<input id="dateStart" type="date" class="form-control form-control-sm"></label>
+        <label class="print-field" for="dateEnd">Réception jusqu’au<input id="dateEnd" type="date" class="form-control form-control-sm"></label>
+        <div class="print-filter-actions">
+          <button type="button" class="btn print-primary" id="btnApply">Appliquer</button>
+          <button type="button" class="btn print-secondary" id="btnReset">Effacer</button>
+          <button type="button" class="btn print-secondary" id="btnRefresh" aria-label="Actualiser les certificats" title="Actualiser"><i class="fas fa-sync-alt" aria-hidden="true"></i></button>
         </div>
       </div>
-      <div class="tf-kpi-card">
-        <div class="tf-kpi-icon bg-warning-soft">
-          <i class="fas fa-clock"></i>
-        </div>
-        <div class="tf-kpi-data">
-          <h4>Restants à imprimer</h4>
-          <p class="tf-value" id="kpi-remaining">--</p>
-        </div>
+      <div class="print-table-wrap" id="data-table-wrapper">
+        <div class="print-loadbar" id="loadbar"></div>
+        <table id="data-table" class="table print-table mb-0" style="width:100%">
+          <thead><tr><th class="text-center" style="width:34px"><input type="checkbox" id="tick-all" class="tick-box" aria-label="Sélectionner les certificats affichés"></th><th>Réception</th><th>Code labo</th><th>N° certificat</th><th>Fournisseur</th><th>Entrepôt</th><th>Immatriculation</th><th>Produit</th><th>Action</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
-    </div>
-
-    <div class="tf-card">
-      <div class="tf-card-header">
-        <div class="tf-card-left">
-          <div class="tf-icon"><i class="fas fa-folder-open"></i></div>
-          <div class="tf-card-titles">
-            <h3>Certificats prêts</h3>
-            <div class="tf-hint">Astuce : combinez recherche + dates, puis imprimez en lot si nécessaire.</div>
-          </div>
-        </div>
-
-        <div class="d-flex align-items-center" style="gap:.5rem; flex-wrap:wrap;">
-
-          <button type="button" class="btn btn-outline-info btn-pill" id="btnGenReport" data-toggle="modal" data-target="#reportModal">
-            <i class="fas fa-file-pdf mr-1"></i> Générer Rapport
-          </button>
-
-          <button type="button" class="btn btn-outline-primary btn-pill" id="btnArchives" data-toggle="modal" data-target="#archivesModal">
-            <i class="fas fa-box-archive mr-1"></i> Certificats imprimés (Archives)
-          </button>
-
-          <span class="tf-kpi" title="Nombre de lignes sélectionnées">
-            <i class="fas fa-check-square"></i>
-            <span id="selectedCount">0</span> sélectionné(s)
-          </span>
-
-          <button class="btn btn-primary btn-pill" id="bulkPrint" disabled>
-            <i class="fas fa-print mr-1"></i> Impression groupée
-          </button>
-
-          <button class="btn btn-outline-secondary btn-pill" id="btnReset">
-            <i class="fas fa-sync-alt mr-1"></i> Réinitialiser
-          </button>
-        </div>
-      </div>
-
-      {# ✅ ADDED: toolbar + table wrapper + table #}
-      <div class="tf-toolbar">
-        <div class="tf-field" style="min-width:300px;">
-          <label>Recherche rapide</label>
-          <input id="quickSearch" type="text" class="form-control form-control-sm"
-                 placeholder="Code labo, certificat, fournisseur, entrepôt, produit...">
-        </div>
-
-        <div class="tf-field">
-          <label>Date réception (début)</label>
-          <input id="dateStart" type="date" class="form-control form-control-sm">
-        </div>
-
-        <div class="tf-field">
-          <label>Date réception (fin)</label>
-          <input id="dateEnd" type="date" class="form-control form-control-sm">
-        </div>
-
-        <div class="tf-actions-right">
-          <button class="btn btn-success btn-pill" id="btnApply">
-            <i class="fas fa-filter mr-1"></i> Appliquer
-          </button>
-
-          <button class="btn btn-outline-dark btn-pill" id="btnRefresh" title="Rafraîchir">
-            <i class="fas fa-rotate"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="card-body p-0">
-        <div id="data-table-wrapper">
-          <div class="loadbar" id="loadbar"></div>
-
-          <div class="table-responsive">
-            <table id="data-table" class="table table-bordered table-striped mb-0" style="width:100%">
-              <thead>
-                <tr>
-                  <th class="text-center" style="width:42px;">
-                    <input type="checkbox" id="tick-all" />
-                  </th>
-                  <th>DATE RÉCEPTION</th>
-                  <th>CODE LABO</th>
-                  <th>N° CERTIFICAT</th>
-                  <th>FOURNISSEUR</th>
-                  <th>ENTREPÔT</th>
-                  <th>IMMATRICULATION</th>
-                  <th>PRODUIT</th>
-                  <th style="width:190px;">ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-
-        </div>
-      </div>
-      {# ✅ END added #}
-
     </div>
   </div>
 </section>
 
 <!-- PROGRESS MODAL -->
-<div class="modal fade" id="progressModal" tabindex="-1" role="dialog" aria-hidden="true" data-backdrop="static">
+<div class="modal fade print-modal print-progress-modal" id="progressModal" tabindex="-1" role="dialog" aria-hidden="true" data-backdrop="static">
   <div class="modal-dialog modal-md modal-dialog-centered" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="progressModalTitle"><i class="fas fa-spinner fa-spin mr-2"></i>Impression en cours</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="opacity:.8;">
+        <h5 class="modal-title" id="progressModalTitle">Impression du certificat</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer" style="opacity:.8;">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
-      <div class="modal-body text-center">
-        <div class="progress mb-3" style="height:12px; border-radius:999px;">
-          <div id="progress-bar-inner" class="progress-bar bg-success progress-bar-striped progress-bar-animated"
-               role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+      <div class="modal-body px-3 py-3 px-sm-4">
+        <p id="progressContext" class="small text-muted mb-1">Préparation de votre document.</p>
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <strong id="progress-bar-label" class="small">En attente du traitement…</strong>
+          <span id="progressPercent" class="print-progress-value">0 %</span>
         </div>
-        <div id="progress-bar-label" class="font-weight-bold text-dark mb-2">Préparation...</div>
-        <div id="progress-details" class="small text-muted mb-3">0 / 0 certificats</div>
-
-        <div id="downloadArea" style="display:none;">
-          <hr>
-          <p class="text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Document prêt pour le téléchargement.</p>
-          <a href="#" id="btnDownloadBulk" class="btn btn-success btn-pill btn-lg shadow-sm" download>
-            <i class="fas fa-download mr-1"></i> Télécharger le document
-          </a>
+        <div class="print-progress-track">
+          <div id="progress-bar-inner" class="progress-bar h-100" role="progressbar" style="width:0%" aria-label="Progression de l’impression" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
         </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Fermer</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ARCHIVES MODAL -->
-<div class="modal fade" id="archivesModal" tabindex="-1" role="dialog" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title"><i class="fas fa-box-archive mr-2"></i>Archives des Certificats Imprimés</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="opacity:.8;">
-          <span aria-hidden="true">&times;</span>
-        </button>
-      </div>
-      <div class="modal-body p-0">
-        <!-- Filters Toolbar -->
-        <div class="tf-toolbar" style="background: rgba(2,6,23,.02); border-bottom: 1px solid var(--tf-bd2);">
-          <div class="tf-field">
-            <label>Code labo</label>
-            <input id="archCodeLabo" type="text" class="form-control form-control-sm" placeholder="Rechercher code...">
-          </div>
-          <div class="tf-field">
-            <label>N° certificat</label>
-            <input id="archNumCert" type="text" class="form-control form-control-sm" placeholder="Rechercher n°...">
-          </div>
-          <div class="tf-field">
-            <label>Date impression (début)</label>
-            <input id="archDateStart" type="date" class="form-control form-control-sm">
-          </div>
-          <div class="tf-field">
-            <label>Date impression (fin)</label>
-            <input id="archDateEnd" type="date" class="form-control form-control-sm">
-          </div>
-          <div class="tf-actions-right">
-            <button class="btn btn-success btn-pill" id="archBtnApply">
-              <i class="fas fa-filter mr-1"></i> Appliquer
-            </button>
-          </div>
+        <div id="progressSteps" class="print-progress-steps" aria-label="Étapes de l’impression">
+          <span data-step="preparing">Préparation</span><span data-step="rendering">Génération</span><span data-step="saving">Enregistrement</span><span data-step="ready">Terminé</span>
         </div>
-
-        <div id="arch-table-wrapper" style="position:relative;">
-          <div class="loadbar" id="archLoadbar"></div>
-          <div class="table-responsive">
-            <table id="archives-table" class="table table-bordered table-striped mb-0" style="width:100%">
-              <thead>
-                <tr>
-                  <th>DATE IMPRESSION</th>
-                  <th>CODE LABO</th>
-                  <th>N° CERTIFICAT</th>
-                  <th>FOURNISSEUR</th>
-                  <th>ENTREPÔT</th>
-                  <th>IMMATRICULATION</th>
-                  <th>PRODUIT</th>
-                  <th style="width:120px;">ACTION</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+        <p id="progress-details" class="small text-muted mb-0" role="status" aria-live="polite">0 certificat traité</p>
+        <div id="progressError" class="alert alert-danger mt-3 mb-0" role="alert" style="display:none"></div>
+        <div id="downloadArea" class="print-progress-result mt-3" style="display:none">
+          <div class="font-weight-bold mb-2"><i class="fas fa-check-circle text-success mr-1" aria-hidden="true"></i> Document prêt</div>
+          <div class="d-flex flex-wrap align-items-center" style="gap:8px">
+            <a href="#" id="btnOpenPdf" class="btn print-secondary" target="_blank" rel="noopener"><i class="fas fa-external-link-alt mr-1" aria-hidden="true"></i> Ouvrir le PDF</a>
+            <a href="#" id="btnDownloadBulk" class="btn print-primary"><i class="fas fa-download mr-1" aria-hidden="true"></i> Télécharger le PDF</a>
           </div>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Fermer</button>
+        <button type="button" class="btn print-secondary" data-dismiss="modal">Fermer</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- REPORT MODAL -->
-<div class="modal fade" id="reportModal" tabindex="-1" role="dialog" aria-hidden="true">
+<div class="modal fade print-modal print-report-modal" id="reportModal" tabindex="-1" role="dialog" aria-hidden="true">
   <div class="modal-dialog modal-md modal-dialog-centered" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="fas fa-file-invoice mr-2"></i>Générer Rapport d'Impressions</h5>
+        <h5 class="modal-title">Rapport d’impressions</h5>
         <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="opacity:.8;">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
-      <form id="reportForm" action="{% url 'impressionReport' %}" method="GET" target="_blank">
+      <form id="reportForm" action="{% url 'impressionReport' %}" method="POST">
+        {% csrf_token %}
         <div class="modal-body">
+          <p class="small text-muted">Choisissez une période de 366 jours maximum. Affinez les filtres si le rapport dépasse 5 000 certificats.</p>
           <div class="form-group">
             <label class="small font-weight-bold">Date Impression (Début)</label>
-            <input type="date" name="date_start" class="form-control form-control-sm">
+            <input type="date" name="date_start" class="form-control form-control-sm" required>
           </div>
           <div class="form-group">
             <label class="small font-weight-bold">Date Impression (Fin)</label>
-            <input type="date" name="date_end" class="form-control form-control-sm">
+            <input type="date" name="date_end" class="form-control form-control-sm" required>
           </div>
           <div class="form-group">
             <label class="small font-weight-bold">Fournisseur / Importateur</label>
             <select name="importateur" class="form-control form-control-sm" style="width:100%;">
               <option value="">Tous les fournisseurs</option>
-              {% for imp in importateurs_list %}
-                <option value="{{ imp.idimportateur }}">{{ imp.nomimportateur }}</option>
-              {% endfor %}
             </select>
           </div>
           <div class="form-group">
             <label class="small font-weight-bold">Entrepôt</label>
             <select name="entrepot" class="form-control form-control-sm" style="width:100%;">
               <option value="">Tous les entrepôts</option>
-              {% for ent in entrepots_list %}
-                <option value="{{ ent.identrepot }}">{{ ent.nomentrepot }}</option>
-              {% endfor %}
             </select>
           </div>
           <div class="form-group">
             <label class="small font-weight-bold">Format d'export</label>
             <select name="format" class="form-control form-control-sm">
-              <option value="pdf">PDF (Mandatory)</option>
-              <option value="xlsx">Excel (Optional)</option>
+              <option value="pdf">PDF</option>
+              <option value="xlsx">Excel</option>
             </select>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Annuler</button>
-          <button type="submit" class="btn btn-primary btn-pill">
+          <button type="submit" class="btn print-primary">
             <i class="fas fa-download mr-1"></i> Générer
           </button>
         </div>
@@ -589,7 +140,33 @@
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<div class="modal fade print-modal print-progress-modal" id="reportProgressModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="reportProgressTitle">Rapport d’impressions</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body px-3 py-3 px-sm-4">
+        <p class="small text-muted mb-2">Vous pouvez fermer cette fenêtre et revenir au suivi pendant la génération.</p>
+        <div class="d-flex justify-content-between align-items-center mb-2"><strong id="reportProgressLabel" class="small">En attente du traitement…</strong><span id="reportProgressPercent" class="print-progress-value">0 %</span></div>
+        <div class="print-progress-track"><div id="reportProgressBar" class="progress-bar h-100" role="progressbar" aria-label="Progression du rapport" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" style="width:0%"></div></div>
+        <div class="print-progress-steps" id="reportProgressSteps"><span data-step="filtering">Recherche</span><span data-step="loading">Données</span><span data-step="rendering">Document</span><span data-step="ready">Terminé</span></div>
+        <p id="reportProgressDetails" class="small text-muted mb-0" role="status" aria-live="polite"></p>
+        <div id="reportProgressError" class="alert alert-danger mt-3 mb-0" role="alert" style="display:none"></div>
+        <div id="reportDownloadArea" class="print-progress-result mt-3" style="display:none">
+          <strong class="d-block mb-2">Rapport prêt</strong>
+          <div class="d-flex flex-wrap" style="gap:8px">
+            <a id="reportOpenLink" class="btn print-secondary" href="#" target="_blank" rel="noopener" style="display:none"><i class="fas fa-external-link-alt mr-1" aria-hidden="true"></i> Ouvrir le PDF</a>
+            <a id="reportDownloadLink" class="btn print-primary" href="#"><i class="fas fa-download mr-1" aria-hidden="true"></i> Télécharger le rapport</a>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn print-secondary" data-dismiss="modal">Fermer</button></div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@10"></script>
 
 <script>
@@ -621,29 +198,159 @@
     });
   }
 
-  function base64ToBlob(base64, mime){
-    const byteChars = atob(base64);
-    const byteNumbers = new Array(byteChars.length);
-    for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
-    const byteArray = new Uint8Array(byteNumbers);
-    return new Blob([byteArray], {type: mime});
-  }
-
   let dataTable = null;
 
   $(document).ready(function () {
-    fetchKPIs();
+    let reportOptionsLoaded = false;
+    $('#reportModal').on('show.bs.modal', function() {
+      if (reportOptionsLoaded) return;
+      const $submit = $('#reportForm button[type="submit"]').prop('disabled', true);
+      $.getJSON('{% url "impressionFilterOptions" %}')
+        .done(function(data) {
+          const $importers = $('#reportForm select[name="importateur"]');
+          const $warehouses = $('#reportForm select[name="entrepot"]');
+          data.importateurs.forEach(function(item) {
+            $('<option>').val(item.idimportateur).text(item.nomimportateur).appendTo($importers);
+          });
+          data.entrepots.forEach(function(item) {
+            $('<option>').val(item.identrepot).text(item.nomentrepot).appendTo($warehouses);
+          });
+          reportOptionsLoaded = true;
+          $submit.prop('disabled', false);
+        })
+        .fail(function() { $('#reportForm .modal-body').prepend('<p class="text-danger small">Filtres indisponibles. Rouvrez cette fenêtre pour réessayer.</p>'); });
+    });
+    let activeReportTask = null;
+    let reportPollTimer = null;
+    const reportTaskStorageKey = 'labo-impression-report-task';
+    const reportStatusUrl = '{% url "impressionReportStatus" task_id="TASK_ID" %}';
+
+    function showReportProgress() {
+      $('#reportProgressTitle').text('Rapport d’impressions');
+      $('#reportProgressLabel').text('En attente du traitement…');
+      $('#reportProgressPercent').text('0 %');
+      $('#reportProgressBar').css('width', '0%').attr('aria-valuenow', 0).removeClass('bg-danger');
+      $('#reportProgressSteps span').removeClass('is-current is-done').first().addClass('is-current');
+      $('#reportProgressError, #reportDownloadArea').hide();
+      $('#reportProgressDetails').text('Le rapport est généré en arrière-plan.');
+      $('#reportProgressModal').modal('show');
+    }
+
+    function reportFailure(message) {
+      if (activeReportTask) activeReportTask.finished = true;
+      $('#reportProgressTitle').text('Rapport interrompu');
+      $('#reportProgressBar').addClass('bg-danger');
+      $('#reportProgressError').text(message).show();
+      $('#resumeReport').text('Voir le rapport').show();
+    }
+
+    function pollReport(taskId, retries) {
+      reportPollTimer = null;
+      if (!activeReportTask || activeReportTask.id !== taskId) return;
+      $.getJSON(reportStatusUrl.replace('TASK_ID', encodeURIComponent(taskId))).done(function(data) {
+        if (!activeReportTask || activeReportTask.id !== taskId) return;
+        $('#reportProgressError').hide();
+        const percent = Math.max(0, Math.min(100, Number(data.percent) || 0));
+        $('#reportProgressBar').css('width', percent + '%').attr('aria-valuenow', percent);
+        $('#reportProgressPercent').text(Math.round(percent) + ' %');
+        $('#reportProgressLabel').text(data.message || 'Génération en cours…');
+        const stages = ['filtering', 'loading', 'rendering', 'ready'];
+        const current = data.phase === 'saving' ? 2 : Math.max(0, stages.indexOf(data.phase));
+        $('#reportProgressSteps span').each(function(index) {
+          $(this).toggleClass('is-current', index === current && data.state !== 'FAILURE')
+            .toggleClass('is-done', index < current || data.phase === 'ready');
+        });
+        if (data.state === 'SUCCESS') {
+          activeReportTask.finished = true;
+          $('#reportProgressTitle').text('Rapport prêt');
+          $('#reportProgressDetails').text(`${Number(data.total) || 0} certificat(s) dans le rapport.`);
+          $('#reportDownloadLink').attr('href', data.download_url);
+          if (data.format === 'pdf') $('#reportOpenLink').attr('href', data.download_url + '?inline=1').show();
+          else $('#reportOpenLink').hide();
+          $('#reportDownloadArea').show();
+          $('#resumeReport').text('Voir le rapport').show();
+          return;
+        }
+        if (data.state === 'FAILURE') {
+          reportFailure(data.message || 'La génération du rapport a échoué.');
+          return;
+        }
+        reportPollTimer = setTimeout(() => pollReport(taskId, 0), 1500);
+      }).fail(function(xhr) {
+        if (!activeReportTask || activeReportTask.id !== taskId) return;
+        if (xhr.status === 403 || xhr.status === 404) {
+          reportFailure('Le suivi de ce rapport n’est plus disponible. Relancez la génération.');
+        } else if (retries < 5) {
+          $('#reportProgressLabel').text('Connexion interrompue, nouvelle tentative…');
+          reportPollTimer = setTimeout(() => pollReport(taskId, retries + 1), 2500);
+        } else {
+          $('#reportProgressError').text('Suivi interrompu. Fermez puis rouvrez ce suivi pour réessayer.').show();
+        }
+      });
+    }
+
+    $('#resumeReport').on('click', function() {
+      if (!activeReportTask) return;
+      $('#reportProgressModal').modal('show');
+      if (!activeReportTask.finished && !reportPollTimer) pollReport(activeReportTask.id, 0);
+    });
+
+    $('#reportForm').on('submit', function(event) {
+      event.preventDefault();
+      const start = $(this).find('[name="date_start"]').val();
+      const end = $(this).find('[name="date_end"]').val();
+      const days = (new Date(end + 'T00:00:00') - new Date(start + 'T00:00:00')) / 86400000;
+      if (!Number.isFinite(days) || days < 0 || days > 366) {
+        Swal.fire({icon:'warning', title:'Période invalide', text:'Choisissez une période de 366 jours maximum.'});
+        return;
+      }
+      if (activeReportTask && !activeReportTask.finished) {
+        $('#reportModal').one('hidden.bs.modal', function() { $('#reportProgressModal').modal('show'); }).modal('hide');
+        return;
+      }
+      const $submit = $(this).find('button[type="submit"]').prop('disabled', true);
+      const formData = $(this).serialize();
+      const action = this.action;
+      activeReportTask = null;
+      $('#resumeReport').hide();
+      try { sessionStorage.removeItem(reportTaskStorageKey); } catch (err) {}
+      $('#reportModal').one('hidden.bs.modal', function() {
+        showReportProgress();
+        $.ajax({url: action, type: 'POST', data: formData, headers: {'X-CSRFToken': csrfToken}})
+          .done(function(data) {
+            if (!data || !data.task_id) { reportFailure('Impossible de lancer le rapport. Réessayez.'); return; }
+            activeReportTask = {id: data.task_id, finished: false};
+            try { sessionStorage.setItem(reportTaskStorageKey, JSON.stringify(activeReportTask)); } catch (err) {}
+            $('#resumeReport').show();
+            pollReport(data.task_id, 0);
+          })
+          .fail(function(xhr) {
+            reportFailure((xhr.responseJSON && xhr.responseJSON.message) || 'Impossible de lancer le rapport. Réessayez.');
+          })
+          .always(function() { $submit.prop('disabled', false); });
+      }).modal('hide');
+    });
+
+    try {
+      const savedReport = JSON.parse(sessionStorage.getItem(reportTaskStorageKey) || 'null');
+      if (savedReport && typeof savedReport.id === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(savedReport.id)) {
+        activeReportTask = savedReport;
+        $('#resumeReport').show();
+        pollReport(savedReport.id, 0);
+      }
+    } catch (err) {}
+    if (window.location.hash === '#rapport') $('#reportModal').modal('show');
 
     dataTable = $('#data-table').DataTable({
-      dom: "<'row'<'col-sm-12'tr>>" +
-           "<'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
+      dom: 't<"print-pagination"ip>',
       language: { url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json' },
       lengthChange: false,
       processing: true,
       serverSide: true,
-      responsive: true,
+      responsive: false,
       ordering: false,
       pageLength: 10,
+      initComplete: fetchKPIs,
       ajax: {
         url: '{% url "responseAffichagetableauimpression" %}',
         type: 'POST',
@@ -660,27 +367,29 @@
         {
           data: 'idcargaison',
           className: 'text-center',
-          render: function(id){
+          render: function(id, type){
+            if (type !== 'display') return id;
+            if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) return '';
             const checked = selectedIds.has(String(id)) ? 'checked' : '';
-            return `<input type="checkbox" class="tick-box" data-row-id="${id}" ${checked} />`;
+            return `<input type="checkbox" class="tick-box" aria-label="Sélectionner le certificat ${id}" data-row-id="${id}" ${checked} />`;
           }
         },
-        { data: 'dateReceptionLabo' },
-        { data: 'codelabo' },
-        { data: 'numcertificatqualite' },
-        { data: 'nomimportateur' },
-        { data: 'nomentrepot' },
-        { data: 'immatriculation' },
-        { data: 'nomproduit' },
+        { data: 'dateReceptionLabo', defaultContent:'—', render: $.fn.dataTable.render.text() },
+        { data: 'codelabo', defaultContent:'—', render: $.fn.dataTable.render.text() },
+        { data: 'numcertificatqualite', defaultContent:'—', render: $.fn.dataTable.render.text() },
+        { data: 'nomimportateur', defaultContent:'—', render: $.fn.dataTable.render.text() },
+        { data: 'nomentrepot', defaultContent:'—', render: $.fn.dataTable.render.text() },
+        { data: 'immatriculation', defaultContent:'—', render: $.fn.dataTable.render.text() },
+        { data: 'nomproduit', defaultContent:'—', render: $.fn.dataTable.render.text() },
         {
           data: 'idcargaison',
-          render: function(id){
+          render: function(id, type){
+            if (type !== 'display') return id;
+            if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) return '';
             return `
-              <div class="d-flex" style="gap:.35rem; flex-wrap:wrap;">
-                <button class="btn btn-warning btn-sm btn-action btn-print" data-row-id="${id}">
+              <div class="d-flex"><button type="button" class="btn print-primary btn-print" data-row-id="${id}">
                   <i class="fas fa-print mr-1"></i> Imprimer
-                </button>
-              </div>
+                </button></div>
             `;
           }
         }
@@ -700,13 +409,20 @@
     let t = null;
     $('#quickSearch').on('input', function(){
       clearTimeout(t);
-      t = setTimeout(() => dataTable.ajax.reload(), 320);
+      t = setTimeout(() => { selectedIds.clear(); updateSelectedUI(); dataTable.ajax.reload(); }, 320);
     });
 
-    $('#btnApply').on('click', function(){ dataTable.ajax.reload(); });
+    $('#btnApply').on('click', function(){
+      if ($('#dateStart').val() && $('#dateEnd').val() && $('#dateStart').val() > $('#dateEnd').val()) {
+        Swal.fire({icon:'warning', title:'Période invalide', text:'La date de début doit précéder la date de fin.'});
+        return;
+      }
+      selectedIds.clear(); updateSelectedUI(); dataTable.ajax.reload();
+    });
     $('#btnRefresh').on('click', function(){ dataTable.ajax.reload(null, false); });
 
     $('#btnReset').on('click', function(){
+      clearTimeout(t);
       $('#quickSearch').val('');
       $('#dateStart').val('');
       $('#dateEnd').val('');
@@ -718,6 +434,11 @@
 
     $(document).on('change', '.tick-box', function(){
       const id = String($(this).data('row-id'));
+      if (this.checked && selectedIds.size >= 100 && !selectedIds.has(id)) {
+        this.checked = false;
+        ToastLimit();
+        return;
+      }
       if (this.checked) selectedIds.add(id);
       else selectedIds.delete(id);
       updateSelectedUI();
@@ -726,6 +447,7 @@
     $('#tick-all').on('change', function(){
       const checked = this.checked;
       $('.tick-box').each(function(){
+        if (checked && selectedIds.size >= 100) { this.checked = false; return; }
         this.checked = checked;
         const id = String($(this).data('row-id'));
         if (checked) selectedIds.add(id);
@@ -733,6 +455,8 @@
       });
       updateSelectedUI();
     });
+
+    function ToastLimit() { Swal.fire({icon:'info', title:'100 certificats maximum', text:'Lancez cette impression avant de sélectionner d’autres certificats.'}); }
 
     $(document).on('click', '.btn-print', function(){
       const $btn = $(this);
@@ -742,46 +466,127 @@
       singlePrint(id, {label: 'Impression', markAsPrinted: true, $btn: $btn});
     });
 
-    function singlePrint(idcargaison, opts){
+    let activePrintTask = null;
+    let printPollTimer = null;
+    const printTaskStorageKey = 'labo-impression-task';
+    const printStatusUrl = '{% url "bulkPrintStatus" task_id="TASK_ID" %}';
+
+    function setPrintProgress(data) {
+      const percent = Math.max(0, Math.min(100, Number(data.percent) || 0));
+      const phase = data.phase || 'preparing';
+      const steps = ['preparing', 'rendering', 'saving', 'ready'];
+      const currentStep = phase === 'assembling' ? 1 : phase === 'finalizing' ? 2 : Math.max(0, steps.indexOf(phase));
+      $('#progress-bar-inner').css('width', percent + '%').attr('aria-valuenow', percent);
+      $('#progressPercent').text(Math.round(percent) + ' %');
+      $('#progress-bar-label').text(data.message || 'Préparation des certificats…');
+      const done = Number(data.current) || 0;
+      const total = Number(data.total) || (activePrintTask && activePrintTask.count) || 0;
+      const failed = Number(data.failed) || 0;
+      $('#progress-details').text(`${done} / ${total} certificat(s) traité(s)` + (failed ? ` · ${failed} en échec` : ''));
+      $('#progressSteps span').each(function(index) {
+        $(this).toggleClass('is-current', index === currentStep && phase !== 'failed')
+          .toggleClass('is-done', index < currentStep || phase === 'ready');
+      });
+    }
+
+    function showPrintError(message) {
+      $('#progress-bar-inner').addClass('bg-danger');
+      $('#progressModalTitle').text('Impression interrompue');
+      $('#progressError').text(message).show();
+      $('#resumePrint').text('Voir le suivi').show();
+    }
+
+    function openPrintProgress(title, count) {
+      $('#progressModalTitle').text(title);
+      $('#progressContext').text(count === 1 ? 'Génération d’un certificat de qualité.' : `Génération de ${count} certificats de qualité.`);
+      $('#progressError, #downloadArea').hide();
+      $('#progress-bar-inner').removeClass('bg-danger').css('width', '0%').attr('aria-valuenow', 0);
+      $('#progressPercent').text('0 %');
+      $('#progress-bar-label').text('En attente du traitement…');
+      $('#progress-details').text(`0 / ${count} certificat(s) traité(s)`);
+      $('#progressSteps span').removeClass('is-current is-done').first().addClass('is-current');
+      $('#progressModal').modal('show');
+    }
+
+    function rememberPrintTask(taskId, title, count) {
+      activePrintTask = {id: taskId, title: title, count: count, finished: false};
+      try { sessionStorage.setItem(printTaskStorageKey, JSON.stringify(activePrintTask)); } catch (err) {}
+      $('#resumePrint').show();
+      pollPrintTask(taskId, 0);
+    }
+
+    function pollPrintTask(taskId, retries) {
+      printPollTimer = null;
+      if (!activePrintTask || activePrintTask.id !== taskId) return;
+      const url = printStatusUrl.replace('TASK_ID', encodeURIComponent(taskId));
+      $.getJSON(url).done(function(data) {
+        if (!activePrintTask || activePrintTask.id !== taskId) return;
+        $('#progressError').hide();
+        setPrintProgress(data);
+        if (data.state === 'SUCCESS') {
+          activePrintTask.finished = true;
+          $('#progressModalTitle').text('Impression terminée');
+          if (data.download_url) {
+            $('#btnDownloadBulk').attr('href', data.download_url);
+            $('#btnOpenPdf').attr('href', data.download_url + '?inline=1');
+            $('#downloadArea').show();
+          } else {
+            showPrintError('Aucun certificat n’a pu être généré. Vérifiez les dossiers et relancez l’impression.');
+          }
+          $('#resumePrint').text('Voir le document').show();
+          selectedIds.clear();
+          updateSelectedUI();
+          dataTable.ajax.reload(null, false);
+          fetchKPIs();
+          return;
+        }
+        if (data.state === 'FAILURE') {
+          activePrintTask.finished = true;
+          showPrintError(data.message || 'La génération a échoué. Relancez l’impression.');
+          return;
+        }
+        printPollTimer = setTimeout(() => pollPrintTask(taskId, 0), 1500);
+      }).fail(function(xhr) {
+        if (!activePrintTask || activePrintTask.id !== taskId) return;
+        if (xhr.status === 403 || xhr.status === 404) {
+          activePrintTask.finished = true;
+          showPrintError('Le suivi de cette impression n’est plus disponible. Relancez l’impression si nécessaire.');
+          return;
+        }
+        if (retries < 5) {
+          $('#progress-bar-label').text('Connexion interrompue, nouvelle tentative…');
+          printPollTimer = setTimeout(() => pollPrintTask(taskId, retries + 1), 2500);
+        } else {
+          showPrintError('Le suivi est interrompu. Fermez puis rouvrez ce suivi pour réessayer.');
+        }
+      });
+    }
+
+    $('#resumePrint').on('click', function() {
+      if (!activePrintTask) return;
+      $('#progressModal').modal('show');
+      if (!activePrintTask.finished && !printPollTimer) pollPrintTask(activePrintTask.id, 0);
+    });
+
+    function singlePrint(idcargaison, opts) {
+      if (activePrintTask && !activePrintTask.finished) {
+        $('#progressModal').modal('show');
+        return;
+      }
       const $btn = opts.$btn || null;
       if ($btn) $btn.prop('disabled', true).addClass('loading');
-
-      Swal.fire({
-        title: opts.label,
-        text: 'Génération du PDF...',
-        allowOutsideClick: false,
-        didOpen: () => Swal.showLoading()
-      });
-
+      openPrintProgress(opts.label + ' du certificat', 1);
       $.ajax({
-        url: "{% url 'print' %}",
-        type: "POST",
-        data: JSON.stringify({ idcargaison: idcargaison, mark_printed: !!opts.markAsPrinted }),
-        contentType: "application/json",
-        headers: {'X-CSRFToken': csrfToken},
-        success: function(resp){
-          Swal.close();
-          if ($btn) $btn.prop('disabled', false).removeClass('loading');
-
-          if(!resp || !resp.pdf_base64){
-            Swal.fire({icon:'error', title:'Erreur', text:'PDF non disponible.'});
-            return;
-          }
-
-          const blob = base64ToBlob(resp.pdf_base64, 'application/pdf');
-          const url = URL.createObjectURL(blob);
-          window.open(url, '_blank');
-
-          dataTable.ajax.reload(null, false);
-          fetchKPIs();
-        },
-        error: function(){
-          Swal.close();
-          if ($btn) $btn.prop('disabled', false).removeClass('loading');
-          Swal.fire({icon:'error', title:'Erreur', text:"Impossible de générer le PDF."});
-          dataTable.ajax.reload(null, false);
-          fetchKPIs();
-        }
+        url: "{% url 'print' %}", type: 'POST',
+        data: JSON.stringify({idcargaison: idcargaison, mark_printed: !!opts.markAsPrinted}),
+        contentType: 'application/json', headers: {'X-CSRFToken': csrfToken},
+      }).done(function(resp) {
+        if (resp && resp.task_id) rememberPrintTask(resp.task_id, opts.label + ' du certificat', 1);
+        else showPrintError('Impossible de lancer la génération. Réessayez.');
+      }).fail(function(xhr) {
+        showPrintError((xhr.responseJSON && xhr.responseJSON.message) || 'Impossible de lancer la génération. Réessayez.');
+      }).always(function() {
+        if ($btn) $btn.prop('disabled', false).removeClass('loading');
       });
     }
 
@@ -789,6 +594,7 @@
       e.preventDefault();
       const $btn = $(this);
       if ($btn.prop('disabled')) return;
+      if (activePrintTask && !activePrintTask.finished) { $('#progressModal').modal('show'); return; }
 
       if(selectedIds.size === 0){
         Swal.fire({icon:'warning', title:'Aucune sélection', text:'Veuillez sélectionner au moins un certificat.'});
@@ -805,15 +611,9 @@
       }).then((r) => {
         if(!r.isConfirmed) return;
 
-        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Traitement...');
-        
-        // Reset modal state
-        $('#progressModalTitle').html('<i class="fas fa-spinner fa-spin mr-2"></i>Impression en cours');
-        $('#progress-bar-inner').css('width','0%').attr('aria-valuenow',0).removeClass('bg-danger');
-        $('#progress-bar-label').text('Préparation...');
-        $('#progress-details').text('0 / 0 certificats');
-        $('#downloadArea').hide();
-        $('#progressModal').modal('show');
+        const count = selectedIds.size;
+        $btn.prop('disabled', true).text('Lancement…');
+        openPrintProgress('Impression groupée', count);
 
         $.ajax({
           type: 'POST',
@@ -821,179 +621,30 @@
           data: { selectedRowIds: Array.from(selectedIds) },
           headers: { 'X-CSRFToken': csrfToken },
           success: function(resp){
-            $btn.prop('disabled', false).html('<i class="fa fa-print"></i> Impression groupée');
-            if(resp && resp.task_id){
-              pollTask(resp.task_id);
-              selectedIds.clear();
-              updateSelectedUI();
-            }else if(resp && resp.status === 'error'){
-              $('#progressModal').modal('hide');
-              Swal.fire({icon:'info', title:'Information', text: resp.message});
-            }else{
-              $('#progressModal').modal('hide');
-              const msg = (resp && resp.message) ? resp.message : "Erreur inconnue (Task ID manquant).";
-              Swal.fire({icon:'error', title:'Erreur', text: msg});
-            }
-            dataTable.ajax.reload(null, false);
+            if (resp && resp.task_id) rememberPrintTask(resp.task_id, 'Impression groupée', count);
+            else showPrintError((resp && resp.message) || 'Impossible de lancer la génération. Réessayez.');
           },
           error: function(xhr){
-            $btn.prop('disabled', false).html('<i class="fa fa-print"></i> Impression groupée');
-            $('#progressModal').modal('hide');
-            let errorMsg = "Erreur lors du lancement de l’impression groupée.";
-            if(xhr.responseJSON && xhr.responseJSON.message){
-              errorMsg = xhr.responseJSON.message;
-            }
-            Swal.fire({icon:'error', title:'Erreur', text: errorMsg});
-          }
-        });
-      });
-    });
-
-    function pollTask(taskId){
-      fetch(`/labo/tasks/${taskId}/status/`)
-        .then(r => r.json())
-        .then(data => {
-          if(data.state === 'PENDING' || data.state === 'PROGRESS'){
-            const p = Math.max(0, Math.min(100, parseInt(data.percent || 0, 10)));
-            $('#progress-bar-inner').css('width', p + '%').attr('aria-valuenow', p);
-            $('#progress-bar-label').text(data.message || 'Traitement...');
-            $('#progress-details').text(`${data.current || 0} / ${data.total || 0} certificats`);
-            setTimeout(() => pollTask(taskId), 1500);
-            return;
-          }
-
-          if(data.state === 'SUCCESS'){
-            $('#progress-bar-inner').css('width','100%').attr('aria-valuenow', 100).removeClass('progress-bar-animated');
-            $('#progress-bar-label').text('Terminé !');
-            $('#progress-details').text(`${data.total || 0} certificats traités.`);
-            $('#progressModalTitle').html('<i class="fas fa-check-circle text-success mr-2"></i>Impression terminée');
-            
-            if(data.download_url){
-              $('#btnDownloadBulk').attr('href', data.download_url);
-              $('#downloadArea').fadeIn();
-            }
-            
-            dataTable.ajax.reload(null, false);
-            fetchKPIs();
-            return;
-          }
-
-          if(data.state === 'FAILURE'){
-            $('#progress-bar-inner').addClass('bg-danger').removeClass('progress-bar-animated');
-            $('#progress-bar-label').text(data.message || 'Échec du traitement.');
-            $('#progressModalTitle').html('<i class="fas fa-exclamation-triangle text-danger mr-2"></i>Erreur');
-            fetchKPIs();
-          }
-        })
-        .catch(err => {
-          console.error("Poll error:", err);
-          $('#progress-bar-label').text('Erreur de suivi de tâche.');
-          fetchKPIs();
-        });
-    }
-
-    // --- ARCHIVES MODAL LOGIC ---
-    let archivesTable = null;
-    let archHasApplied = false;
-
-    function showArchLoadbar(){ $('#archLoadbar').show(); }
-    function hideArchLoadbar(){ $('#archLoadbar').hide(); }
-
-    $('#archivesModal').on('shown.bs.modal', function () {
-      // Do NOT auto-reload here. 
-      // We keep the previous state or empty if never applied.
-      if (!archHasApplied) {
-        // Optional: clear inputs and show a message in the table if not already done by DataTables emptyTable
-      }
-    });
-
-    function initArchivesTable() {
-      archivesTable = $('#archives-table').DataTable({
-        dom: "<'row'<'col-sm-12'tr>>" +
-             "<'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
-        language: { 
-          url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json',
-          emptyTable: "Veuillez appliquer un filtre pour afficher les résultats."
-        },
-        lengthChange: false,
-        processing: true,
-        serverSide: true,
-        responsive: true,
-        ordering: false,
-        pageLength: 10,
-        ajax: {
-          url: '{% url "responseArchivesTableau" %}',
-          type: 'POST',
-          headers: {'X-CSRFToken': csrfToken},
-          data: function(d){
-            d.code_labo = $('#archCodeLabo').val();
-            d.num_certificat = $('#archNumCert').val();
-            d.date_start = $('#archDateStart').val();
-            d.date_end = $('#archDateEnd').val();
+            showPrintError((xhr.responseJSON && xhr.responseJSON.message) || 'Impossible de lancer la génération. Réessayez.');
           },
-          beforeSend: showArchLoadbar,
-          complete: hideArchLoadbar
-        },
-        columns: [
-          { data: 'impressionresultat__printDate' },
-          { data: 'codelabo' },
-          { data: 'numcertificatqualite' },
-          { data: 'nomimportateur' },
-          { data: 'nomentrepot' },
-          { data: 'immatriculation' },
-          { data: 'nomproduit' },
-          {
-            data: 'idcargaison',
-            render: function(id){
-              return `
-                <button class="btn btn-warning btn-sm btn-action btn-reprint" data-row-id="${id}">
-                  <i class="fas fa-print mr-1"></i> Réimprimer
-                </button>
-              `;
-            }
+          complete: function(){
+            $btn.html('<i class="fas fa-print mr-1" aria-hidden="true"></i> Imprimer la sélection');
+            updateSelectedUI();
           }
-        ]
-      });
-    }
-
-    // Debounce for text inputs in archives
-    let archTimeout = null;
-    $('#archCodeLabo, #archNumCert').on('input', function(){
-      if (!archHasApplied) return;
-      clearTimeout(archTimeout);
-      archTimeout = setTimeout(() => archivesTable.ajax.reload(), 400);
-    });
-
-    $('#archBtnApply').on('click', function(){
-      const codeLabo = $('#archCodeLabo').val().trim();
-      const numCert = $('#archNumCert').val().trim();
-      const dateStart = $('#archDateStart').val();
-      const dateEnd = $('#archDateEnd').val();
-
-      if (!codeLabo && !numCert && !dateStart && !dateEnd) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Filtre requis',
-          text: 'Veuillez saisir au moins un critère de recherche (Code, N° ou Dates).'
         });
-        return;
-      }
-
-      if (!archivesTable) {
-        archHasApplied = true;
-        initArchivesTable();
-      } else {
-        archHasApplied = true;
-        archivesTable.ajax.reload();
-      }
+      });
     });
 
-    $(document).on('click', '.btn-reprint', function(){
-      const $btn = $(this);
-      if ($btn.prop('disabled')) return;
-      const id = $btn.data('row-id');
-      singlePrint(id, {label: 'Réimpression', markAsPrinted: false, $btn: $btn});
-    });
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(printTaskStorageKey) || 'null');
+      if (saved && typeof saved.id === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(saved.id)) {
+        activePrintTask = saved;
+        $('#progressModalTitle').text(saved.title || 'Impression en cours');
+        $('#progressContext').text((Number(saved.count) || 1) === 1 ? 'Génération d’un certificat de qualité.' : `Génération de ${Number(saved.count)} certificats de qualité.`);
+        $('#resumePrint').show();
+        pollPrintTask(saved.id, 0);
+      }
+    } catch (err) {}
 
   });
 </script>

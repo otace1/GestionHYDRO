@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path('', views.showTableauTemplate, name='cargaison'),
+    path('certificate/verify/<str:token>/', views.certificate_verify, name='certificate_verify'),
     # path('', views.GestionCargaison.affichageTableau, name='cargaison'),
     path('getCargaison/', views.getCargaison, name='getCargaison'),
     path('nouvelle/', views.GestionCargaison.enregCargaison, name='nouvelle'),

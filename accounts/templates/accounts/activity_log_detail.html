@@ -1,0 +1,36 @@
+{% extends 'base_template/base_template.html' %}
+{% load i18n %}
+{% block extra_css %}
+<style>
+.log-detail-page { color:#19364b; }
+.log-detail-head { background:#183c59; border-left:5px solid #3fa4bd; color:#fff; padding:18px 22px; border-radius:7px; display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:13px; }
+.log-detail-head h1 { font-size:1.35rem; margin:0; font-weight:700; }
+.log-detail-head p { color:#d6e7f0; font-size:.82rem; margin:4px 0 0; }
+.log-detail-head a { border-color:#b7d0df; color:#fff; }
+.log-detail-panel { border:1px solid #dce5ec; border-radius:7px; box-shadow:none; }
+.log-detail-panel .card-header { background:#edf3f7; border-bottom:1px solid #dce5ec; padding:10px 14px; font-size:.96rem; font-weight:700; }
+.log-detail-panel .card-body { padding:16px; }
+.log-detail-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.log-detail-grid div { border-bottom:1px solid #e7eef2; padding:7px 0; min-width:0; }
+.log-detail-grid small { display:block; color:#61798b; font-size:.72rem; }
+.log-detail-grid strong { display:block; font-size:.85rem; overflow-wrap:anywhere; }
+.log-detail-page pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f3f7f9; border:1px solid #dce5ec; border-radius:5px; padding:13px; font-size:.78rem; max-height:560px; overflow:auto; }
+@media(max-width:800px) { .log-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:550px) { .log-detail-head { flex-direction:column; align-items:stretch; } .log-detail-grid { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+{% block content %}
+<section class="content log-detail-page"><div class="container-fluid">
+  <div class="log-detail-head"><div><h1>{% trans "Détail de l’événement" %} #{{ entry.pk }}</h1><p>{% if source == 'audit' %}{% trans "Audit des données" %}{% else %}{% trans "Activité utilisateur" %}{% endif %}</p></div><a href="{% url 'activityLog' %}" class="btn btn-sm btn-outline-light"><i class="fas fa-arrow-left mr-1"></i>{% trans "Retour au journal" %}</a></div>
+  <div class="card log-detail-panel"><div class="card-header">{% trans "Contexte" %}</div><div class="card-body"><div class="log-detail-grid">
+    <div><small>{% trans "Date et heure" %}</small><strong>{{ entry.timestamp|date:"d/m/Y H:i:s" }}</strong></div>
+    <div><small>{% trans "Utilisateur" %}</small><strong>{{ actor_name }}</strong></div>
+    <div><small>{% trans "Action" %}</small><strong>{{ entry.action }}</strong></div>
+    <div><small>{% trans "Résultat" %}</small><strong>{{ entry.status }}</strong></div>
+    <div><small>{% trans "Module" %}</small><strong>{% if source == 'audit' %}{{ entry.app_label }} / {{ entry.model_name }}{% else %}{{ entry.module|default:"—" }}{% endif %}</strong></div>
+    <div><small>{% trans "Adresse IP" %}</small><strong>{{ entry.ip_address|default:"—" }}</strong></div>
+    {% if source == 'audit' %}<div><small>{% trans "Objet" %}</small><strong>{{ entry.object_repr|default:"—" }} ({{ entry.object_pk }})</strong></div><div><small>{% trans "ID de requête" %}</small><strong>{{ entry.request_id|default:"—" }}</strong></div>{% endif %}
+  </div></div></div>
+  <div class="card log-detail-panel"><div class="card-header">{% trans "Données de l’événement" %}</div><div class="card-body"><pre>{{ details }}</pre></div></div>
+</div></section>
+{% endblock %}

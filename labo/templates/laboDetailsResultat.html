@@ -1,124 +1,46 @@
-{% load render_table from django_tables2 %}
-
-<div class="result-details-container animate__animated animate__fadeInUp">
-    <div class="table-responsive">
-        {% render_table table %}
+<div class="lab-result-details">
+  <div class="lab-result-context">
+    <span>Code labo <strong>{{ code_labo|default:"—" }}</strong></span>
+    <div class="lab-result-totals" aria-label="Résumé des résultats">
+      <span class="is-conforme">{{ status_counts.conforme }} conforme{{ status_counts.conforme|pluralize }}</span>
+      <span class="is-out">{{ status_counts.hors_norme }} hors norme</span>
+      <span>{{ status_counts.en_attente }} en attente</span>
     </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table lab-result-table mb-0">
+      <thead><tr><th>Paramètre</th><th>Limites</th><th>Résultat</th><th>Observation</th></tr></thead>
+      <tbody>
+        {% for item in details %}
+        <tr>
+          <td class="lab-result-name">{{ item.name|default:"—" }}</td>
+          <td>{% if item.min is not None or item.max is not None %}{{ item.min|default_if_none:"—" }} à {{ item.max|default_if_none:"—" }}{% else %}—{% endif %}</td>
+          <td>{% if item.value is not None and item.value != "" %}{{ item.value }}{% else %}—{% endif %}</td>
+          <td>
+            <span class="lab-result-status {% if item.status == 'Conforme' %}is-conforme{% elif item.status == 'Hors norme' %}is-out{% endif %}">{{ item.status }}</span>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="lab-result-empty">Aucun paramètre affecté à ce produit.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
-
 <style>
-    .result-details-container {
-        padding: 10px;
-        background: #fff;
-        border-radius: 8px;
-    }
-
-    .result-details-table {
-        border-collapse: separate;
-        border-spacing: 0 8px;
-        width: 100%;
-        margin-bottom: 0 !important;
-        border: none !important;
-    }
-
-    .result-details-table thead th {
-        background: #f1f5f9;
-        color: #475569;
-        font-weight: 700;
-        text-transform: uppercase;
-        font-size: 0.75rem;
-        letter-spacing: 0.05em;
-        border: none;
-        padding: 12px 15px;
-    }
-
-    .result-row {
-        transition: all 0.2s ease;
-        background-color: #ffffff;
-    }
-
-    .result-row:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.08) !important;
-        background-color: #f8fafc !important;
-    }
-
-    .result-row td {
-        padding: 15px;
-        vertical-align: middle;
-        border-top: 1px solid #f1f5f9 !important;
-        border-bottom: 1px solid #f1f5f9 !important;
-        font-weight: 500;
-        color: #1e293b;
-    }
-
-    /* First and last td border radius for the row effect */
-    .result-row td:first-child {
-        border-left: 1px solid #f1f5f9 !important;
-        border-top-left-radius: 8px;
-        border-bottom-left-radius: 8px;
-    }
-    .result-row td:last-child {
-        border-right: 1px solid #f1f5f9 !important;
-        border-top-right-radius: 8px;
-        border-bottom-right-radius: 8px;
-    }
-
-    /* Status-based coloring */
-    .result-row[data-status="Conforme"] {
-        border-left: 4px solid #22c55e !important;
-    }
-
-    .result-row[data-status="Hors norme"] {
-        border-left: 4px solid #ef4444 !important;
-        background-color: #fffafb !important;
-    }
-    
-    .status-badge {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 700;
-    }
-
-    /* Animation */
-    @keyframes fadeInUp {
-        from {
-            opacity: 0;
-            transform: translate3d(0, 20px, 0);
-        }
-        to {
-            opacity: 1;
-            transform: translate3d(0, 0, 0);
-        }
-    }
-    .animate__fadeInUp {
-        animation: fadeInUp 0.4s ease-out;
-    }
+  .lab-validation-modal .lab-result-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #d9e3e6; color: #60767f; font-size: .8rem; }
+  .lab-validation-modal .lab-result-context strong { margin-left: 5px; color: #173844; font-weight: 700; }
+  .lab-validation-modal .lab-result-totals { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lab-validation-modal .lab-result-totals span { padding: 3px 7px; border-radius: 4px; background: #eef2f3; color: #536d76; font-size: .75rem; font-weight: 600; }
+  .lab-validation-modal .lab-result-totals .is-conforme { background: #e1f0f0; color: #116c72; }
+  .lab-validation-modal .lab-result-totals .is-out { background: #f9e9e7; color: #a13d2d; }
+  .lab-validation-modal .lab-result-table { width: 100%; min-width: 650px; border: 0; font-size: .8rem; }
+  .lab-validation-modal .lab-result-table thead th { padding: 9px 12px; border: 0; border-bottom: 1px solid #d9e3e6; background: #f4f7f8; color: #536d76; font-size: .73rem; font-weight: 700; white-space: nowrap; }
+  .lab-validation-modal .lab-result-table tbody td { padding: 8px 12px; border: 0; border-bottom: 1px solid #e8eef0; color: #173844; vertical-align: middle; }
+  .lab-validation-modal .lab-result-table tbody tr:nth-child(even) { background: #fafcfc; }
+  .lab-validation-modal .lab-result-name { width: 40%; font-weight: 600; }
+  .lab-validation-modal .lab-result-status { display: inline-block; padding: 3px 7px; border-radius: 4px; background: #eef2f3; color: #5e7077; font-size: .73rem; font-weight: 600; white-space: nowrap; }
+  .lab-validation-modal .lab-result-status.is-conforme { background: #e1f0f0; color: #116c72; }
+  .lab-validation-modal .lab-result-status.is-out { background: #f9e9e7; color: #a13d2d; }
+  .lab-validation-modal .lab-result-empty { padding: 20px 12px !important; color: #60767f !important; text-align: center; }
 </style>
-
-<script>
-    if (typeof jQuery !== 'undefined') {
-        $(document).ready(function(){
-            $('.result-row').each(function(){
-                var status = $(this).attr('data-status');
-                var statusCell = $(this).find('td:last-child');
-                var icon = '';
-                var colorClass = '';
-                
-                if (status === "Conforme") {
-                    icon = '<i class="fas fa-check-circle"></i>';
-                    colorClass = 'text-success';
-                } else if (status === "Hors norme") {
-                    icon = '<i class="fas fa-exclamation-triangle"></i>';
-                    colorClass = 'text-danger';
-                } else {
-                    icon = '<i class="fas fa-clock"></i>';
-                    colorClass = 'text-muted';
-                }
-                
-                statusCell.html('<span class="status-badge ' + colorClass + '">' + icon + ' ' + statusCell.text() + '</span>');
-            });
-        });
-    }
-</script>

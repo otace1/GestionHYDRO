@@ -1,6 +1,8 @@
 import csv
 import datetime
 import io
+import json
+import logging
 from datetime import date
 from io import BytesIO
 
@@ -10,13 +12,15 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
 from django.core.cache import cache
-from django.db.models import Q, Count, FloatField, Sum, Case, When, F, DecimalField, Value
-from django.db.models.functions import Round, Coalesce
-from django.http import JsonResponse
+from django.utils import timezone
+from django.db.models import Q, Count, FloatField, Sum, Case, When, F, DecimalField, Value, Avg, Min, Max, ExpressionWrapper, DurationField, DateField
+from django.db.models.functions import Round, Coalesce, Cast
+from django.http import JsonResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404, HttpResponseRedirect, HttpResponse
 from django.urls import reverse
 
-from accounts.models import AffectationVille
+from accounts.models import AffectationVille, AffectationLaboratoire, ListeLaboratoire, MyUser
+from enreg.certificate_pdf import render_certificate_pdf_base64
 from shydro.numact import num_cert_inspection
 
 try:
@@ -29,16 +33,22 @@ except Exception:  # django_tables2 may be unavailable
     LazyPaginator = None  # type: ignore
 from openpyxl import Workbook
 
-from enreg.models import Entrepot, Produit, Ville, Importateur, Cargaison, Paiement, Dechargement, Liquidation, \
+from enreg.models import (
+    Entrepot, Produit, Ville, Importateur, Cargaison, Paiement, Dechargement, Liquidation,
     Compartiment, Entrepot_echantillon, ImpressionResultat, Inspection
+)
 from hydrocarbures.celery import app
 from labo.utils import render_to_pdf
-from .forms import EntrepotForm, EntrepotEditForm, ImportateurForm, ImportateurEditForm, VilleForm, ProduitForm, \
-    ProduitEditForm, RechercheStat
-from .utils import get_current_year, get_current_year_range_filter
-from .tables import EntrepotTable, ImportateurTable, VilleTable, ProduitTable, StatistiquesTable, \
-    ProductionTable, EncaissementTable, StatistiquesJour, SyntheseImportation, \
+from .forms import (
+    EntrepotForm, EntrepotEditForm, ImportateurForm, ImportateurEditForm, VilleForm,
+    ProduitForm, ProduitEditForm, RechercheStat
+)
+from .utils import _local_midnight, can_view_dashboard, get_current_year, get_current_year_range_filter, get_date_filters
+from .tables import (
+    EntrepotTable, ImportateurTable, VilleTable, ProduitTable, StatistiquesTable,
+    ProductionTable, EncaissementTable, StatistiquesJour, SyntheseImportation,
     SyntheseProduction, SyntheseEncaissement, RapportBrut
+)
 
 
 # Fonction pour affichage page dashboard
@@ -48,21 +58,38 @@ class Dashboard():
         user = request.user
         role = user.role_id
 
-        if role not in (1, 'st', 7, 8):
+        if not can_view_dashboard(user):
             return redirect('logout')
 
-        # Get the current year
-        current_year = get_current_year()
+        # Get the date filters
+        try:
+            year_filter, active_filters = get_date_filters(request, strict=True)
+        except ValueError:
+            return HttpResponseBadRequest('Période invalide')
+        current_year = active_filters.get('year') or get_current_year()
         template = 'admin.html'
 
-        # Cache key for dashboard metrics
-        cache_key = f"dashboard_admin_metrics_{current_year}"
+        # Initialize variables
+        ops_stats_data = None
+        lab_stats = None
+
+        # 1. Main Dashboard Metrics (KPIs, Volumes)
+        cache_key = f"dashboard_admin_metrics_{json.dumps(active_filters, sort_keys=True)}_v6"
         data = cache.get(cache_key)
 
         if data is None:
-            # Consolidate all counts and sums into a single database hit
-            year_filter = get_current_year_range_filter()
-            agg = Cargaison.objects.filter(**year_filter).aggregate(
+            # Optimization: Grouping queries and using only necessary fields
+            two_weeks_ago = timezone.now() - datetime.timedelta(days=14)
+            today = timezone.localdate() if timezone.is_aware(timezone.now()) else timezone.now().date()
+            tomorrow = today + datetime.timedelta(days=1)
+            today_start = datetime.datetime.combine(today, datetime.time.min)
+            tomorrow_start = datetime.datetime.combine(tomorrow, datetime.time.min)
+            if timezone.is_aware(timezone.now()):
+                today_start = timezone.make_aware(today_start, timezone.get_current_timezone())
+                tomorrow_start = timezone.make_aware(tomorrow_start, timezone.get_current_timezone())
+            week_ago = timezone.now() - datetime.timedelta(days=7)
+            
+            agg = Cargaison.objects.filter(year_filter).aggregate(
                 j=Count('idcargaison', filter=Q(etat="En attente requisition")),
                 k=Count('idcargaison', filter=Q(etat="En attente d'echantillonage")),
                 l=Count('idcargaison', filter=Q(etat="Analyse Labo en cours")),
@@ -70,11 +97,23 @@ class Dashboard():
                 i=Count('idcargaison', filter=Q(etat="Echantillonner")),
                 d=Count('idcargaison', filter=Q(etat="Conforme aux exigences")),
 
+                late_requisition_count=Count('idcargaison', filter=Q(
+                    requisitiondackdate__isnull=True,
+                    dateheurecargaison__lt=two_weeks_ago
+                )),
+
                 totalVolume=Coalesce(Sum('volume'), Value(0.0, output_field=FloatField())),
                 gasoilVolume=Coalesce(Sum('volume', filter=Q(produit_id=2)), Value(0.0, output_field=FloatField())),
                 mogasVolume=Coalesce(Sum('volume', filter=Q(produit_id=1)), Value(0.0, output_field=FloatField())),
                 jetVolume=Coalesce(Sum('volume', filter=Q(produit_id=3)), Value(0.0, output_field=FloatField())),
                 petroleVolume=Coalesce(Sum('volume', filter=Q(produit_id=4)), Value(0.0, output_field=FloatField())),
+                registrations_today=Count('idcargaison', filter=Q(dateheurecargaison__gte=today_start, dateheurecargaison__lt=tomorrow_start)),
+                registrations_week=Count('idcargaison', filter=Q(dateheurecargaison__gte=week_ago)),
+                total_count=Count('idcargaison'),
+                gasoilCount=Count('idcargaison', filter=Q(produit_id=2)),
+                mogasCount=Count('idcargaison', filter=Q(produit_id=1)),
+                jetCount=Count('idcargaison', filter=Q(produit_id=3)),
+                petroleCount=Count('idcargaison', filter=Q(produit_id=4)),
             )
 
             tv = float(agg['totalVolume'] or 0.0)
@@ -89,6 +128,7 @@ class Dashboard():
                 "l": agg['l'],
                 "m": agg['m'],
                 "d": agg['d'],
+                "late_requisition_count": agg['late_requisition_count'],
                 'gasoilVolume': round(float(agg['gasoilVolume'] or 0.0), 1),
                 'mogasVolume': round(float(agg['mogasVolume'] or 0.0), 1),
                 'jetVolume': round(float(agg['jetVolume'] or 0.0), 1),
@@ -98,14 +138,561 @@ class Dashboard():
                 'mogasPercentage': pct(agg['mogasVolume']),
                 'jetPercentage': pct(agg['jetVolume']),
                 'petrolePercentage': pct(agg['petroleVolume']),
+                'registrations_today': agg['registrations_today'],
+                'registrations_week': agg['registrations_week'],
+                'product_counts': {key: agg[key] for key in ('gasoilCount', 'mogasCount', 'jetCount', 'petroleCount')},
+                'total_count': agg['total_count'],
+                'current_year': current_year,
+                'active_filters': active_filters,
             }
             # Cache for 5 minutes
             cache.set(cache_key, data, 5 * 60)
+
+        # 2. AJAX-style Metrics (Recent Activity, Product Distribution, Top Importers)
+        # We merge these into the initial context to avoid multiple round-trips on page load
+        ajax_metrics_cache_key = f"ads:dashboard_initial_metrics_v1_{json.dumps(active_filters, sort_keys=True)}"
+        ajax_metrics = cache.get(ajax_metrics_cache_key)
+        
+        if ajax_metrics is None:
+            # Re-implementing the logic from dashboard_metrics() to avoid multiple internal calls if possible
+            # or just call it if we want to DRY (but it returns JsonResponse, so we need to extract data)
+            
+            # 2a. Recent Activity
+            latest_cargaisons = list(
+                Cargaison.objects.filter(year_filter)
+                .values(
+                    'dateheurecargaison', 
+                    'nom_importateur', 
+                    'nom_frontiere', 
+                    'nom_produit',
+                    'nom_entrepot',
+                    'volume'
+                ).order_by('-dateheurecargaison', '-idcargaison')[:5]
+            )
+            for row in latest_cargaisons:
+                row['volume'] = round(float(row['volume'] or 0.0), 1)
+                row['nom_importateur'] = row['nom_importateur'] or '—'
+                row['nom_frontiere'] = row['nom_frontiere'] or '—'
+                row['nom_produit'] = row['nom_produit'] or '—'
+                row['nom_entrepot'] = row['nom_entrepot'] or '—'
+
+            # 2b. Counts already computed with the main dashboard aggregate.
+            counts = data['product_counts']
+            total_count = data['total_count']
+            def get_pct(count):
+                return round(count / total_count * 100, 1) if total_count else 0
+            product_data = {
+                'counts': counts,
+                'percentages': {
+                    'gasoil': get_pct(counts['gasoilCount']),
+                    'mogas': get_pct(counts['mogasCount']),
+                    'jet': get_pct(counts['jetCount']),
+                    'petrole': get_pct(counts['petroleCount']),
+                },
+                'total': total_count,
+            }
+
+            # 2c. Top Importers
+            try:
+                total_vol_year = data['totalVolume']
+                top_importers = list(
+                    Cargaison.objects.filter(year_filter)
+                    .values('nom_importateur')
+                    .annotate(total_volume=Round(Coalesce(Sum('volume'), Value(0.0)), 1))
+                    .order_by('-total_volume')[:5]
+                )
+                for imp in top_importers:
+                    imp['importateur__nomimportateur'] = imp.pop('nom_importateur')
+                    imp['share'] = round((float(imp['total_volume']) / float(total_vol_year) * 100), 1) if total_vol_year > 0 else 0
+            except Exception:
+                logging.getLogger(__name__).exception('Dashboard importer ranking failed')
+                top_importers = []
+
+            ajax_metrics = {
+                'latest_records': latest_cargaisons,
+                'product_distribution': product_data,
+                'top_importers': top_importers
+            }
+            cache.set(ajax_metrics_cache_key, ajax_metrics, 5 * 60)
+
+        data.update(ajax_metrics)
+
+        # Status counts are aliases of the main aggregate; no second scan is needed.
+        kpi_counts = {
+            'attente_requisition': data['j'],
+            'attente_echantillonage': data['k'],
+            'analyse_labo_cours': data['l'],
+            'inspection_en_attente': data['m'],
+            'echantillonner': data['i'],
+            'conforme_exigences': data['d'],
+        }
+        data['dashboard_initial_data'] = {
+            'latest_records': ajax_metrics['latest_records'],
+            'product_distribution': ajax_metrics['product_distribution'],
+            'top_importers': ajax_metrics['top_importers'],
+            'kpi_counts': kpi_counts,
+        }
+
+        # Prepare executive insights for Volume Chart
+        # 1b. Last Year Comparison (YTD)
+        now = timezone.now()
+        current_year = get_current_year()
+        if active_filters.get('mode') == 'custom':
+            s_date = datetime.datetime.strptime(active_filters['start_date'], '%Y-%m-%d').date()
+            e_date = datetime.datetime.strptime(active_filters['end_date'], '%Y-%m-%d').date()
+            # Same period last year
+            try:
+                ly_s_date = s_date.replace(year=s_date.year - 1)
+            except ValueError:
+                ly_s_date = s_date.replace(year=s_date.year - 1, day=28)
+            try:
+                ly_e_date = e_date.replace(year=e_date.year - 1)
+            except ValueError:
+                ly_e_date = e_date.replace(year=e_date.year - 1, day=28)
+            ly_filter = Q(dateheurecargaison__gte=_local_midnight(ly_s_date),
+                          dateheurecargaison__lt=_local_midnight(ly_e_date + datetime.timedelta(days=1)))
+        else:
+            # Year-to-date comparison
+            if active_filters.get('mode') == 'year' and active_filters.get('year') != current_year:
+                # If specific year selected, compare with the previous one
+                target_year = active_filters.get('year')
+                ly_filter = Q(dateheurecargaison__year=target_year - 1)
+            else:
+                # Default: Compare current YTD with last year YTD
+                try:
+                    ly_end_date = now.replace(year=now.year - 1)
+                except ValueError: # Leap year
+                    ly_end_date = now.replace(year=now.year - 1, day=28)
+                ly_filter = Q(dateheurecargaison__year=current_year - 1, dateheurecargaison__lte=ly_end_date)
+
+        ly_cache_key = f"dashboard_admin_previous_year_{json.dumps(active_filters, sort_keys=True)}_v1"
+        ly_agg = cache.get(ly_cache_key)
+        if ly_agg is None:
+            ly_agg = Cargaison.objects.filter(ly_filter).aggregate(
+                totalVolume=Coalesce(Sum('volume'), Value(0.0, output_field=FloatField())),
+                gasoilVolume=Coalesce(Sum('volume', filter=Q(produit_id=2)), Value(0.0, output_field=FloatField())),
+                mogasVolume=Coalesce(Sum('volume', filter=Q(produit_id=1)), Value(0.0, output_field=FloatField())),
+                jetVolume=Coalesce(Sum('volume', filter=Q(produit_id=3)), Value(0.0, output_field=FloatField())),
+                petroleVolume=Coalesce(Sum('volume', filter=Q(produit_id=4)), Value(0.0, output_field=FloatField())),
+            )
+            cache.set(ly_cache_key, ly_agg, 5 * 60)
+
+        ly_total_vol = float(ly_agg['totalVolume'] or 0.0)
+        curr_total_vol = float(data.get('totalVolume', 0.0))
+        
+        volume_trend = 0
+        if ly_total_vol > 0:
+            volume_trend = round(((curr_total_vol - ly_total_vol) / ly_total_vol) * 100, 1)
+        
+        data.update({
+            'ly_totalVolume': round(ly_total_vol, 1),
+            'volume_trend': volume_trend,
+            'volume_trend_abs': abs(volume_trend),
+            'ly_gasoilVolume': round(float(ly_agg['gasoilVolume'] or 0.0), 1),
+            'ly_mogasVolume': round(float(ly_agg['mogasVolume'] or 0.0), 1),
+            'ly_jetVolume': round(float(ly_agg['jetVolume'] or 0.0), 1),
+            'ly_petroleVolume': round(float(ly_agg['petroleVolume'] or 0.0), 1),
+        })
+
+        vols = [
+            ('GASOIL', data.get('gasoilVolume', 0)),
+            ('MOGAS', data.get('mogasVolume', 0)),
+            ('JET A1', data.get('jetVolume', 0)),
+            ('PÉTROLE LAMPANT', data.get('petroleVolume', 0)),
+        ]
+        # Sort by volume to find top and lowest
+        sorted_vols = sorted(vols, key=lambda x: x[1], reverse=True)
+        top_product = sorted_vols[0] if sorted_vols and sorted_vols[0][1] > 0 else ("N/A", 0)
+        lowest_product = next((v for v in reversed(sorted_vols) if v[1] > 0), ("N/A", 0))
+        product_count = sum(1 for v in vols if v[1] > 0)
+
+        # Generate a short insight sentence
+        if top_product[0] != "N/A":
+            insight = f"Le {top_product[0]} représente la part la plus importante du volume déclaré ({data.get(top_product[0].lower().replace(' ', '') + 'Percentage', 0)}%)."
+            if product_count > 1:
+                concentration = sum(v[1] for v in sorted_vols[:2]) / data.get('totalVolume', 1) * 100
+                if concentration > 75:
+                    insight += " La répartition montre une forte concentration sur deux produits principaux."
+        else:
+            insight = "Aucun volume déclaré pour la période sélectionnée."
+
+        data.update({
+            'top_product_name': top_product[0],
+            'top_product_vol': top_product[1],
+            'lowest_product_name': lowest_product[0],
+            'lowest_product_vol': lowest_product[1],
+            'product_count': product_count,
+            'volume_insight': insight,
+        })
+
+        # Operational KPIs by region
+        ops_cache_key = f"dashboard_admin_ops_region_{json.dumps(active_filters, sort_keys=True)}_v4"
+        ops_stats_data = cache.get(ops_cache_key)
+        if ops_stats_data is None:
+            # Overdue criteria
+            now = timezone.now()
+            overdue_limit = now - datetime.timedelta(days=14)
+            
+            # Use appropriate date field for filtering based on active mode
+            year_filter_ops = year_filter
+
+            # Group by region
+            ops_qs = (
+                Cargaison.objects.filter(year_filter_ops)
+                .values(region=F('entrepot__ville__province'))
+                .annotate(
+                    total=Count('idcargaison'),
+                    count_entry=Count('idcargaison', filter=Q(dateheurecargaison__isnull=False)),
+                    count_requisition=Count('idcargaison', filter=Q(requisitiondackdate__isnull=False)),
+                    count_sampling=Count('idcargaison', filter=Q(date_echantillon__isnull=False)),
+                    count_inspection=Count('idcargaison', filter=Q(date_inspection__isnull=False)),
+                    count_dechargement=Count('idcargaison', filter=Q(dateDechargement__isnull=False)),
+                    
+                    # Overdue dossiers: no requisition acknowledgment and older than 14 days
+                    count_overdue=Count(
+                        'idcargaison', 
+                        filter=Q(requisitiondackdate__isnull=True, dateheurecargaison__lt=overdue_limit)
+                    ),
+                    avg_overdue_days=Avg(
+                        ExpressionWrapper(
+                            Cast(Value(now), output_field=DateField()) - 
+                            Cast(F('dateheurecargaison'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(requisitiondackdate__isnull=True, dateheurecargaison__lt=overdue_limit)
+                    ),
+
+                    # Delays - Optimization: Reuse Field Casts if possible, but Django doesn't easily allow it in same annotate
+                    avg_entry_req=Avg(
+                        ExpressionWrapper(
+                            Cast(F('requisitiondackdate'), output_field=DateField()) - 
+                            Cast(F('dateheurecargaison'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(requisitiondackdate__isnull=False, dateheurecargaison__isnull=False)
+                    ),
+                    avg_req_samp=Avg(
+                        ExpressionWrapper(
+                            Cast(F('date_echantillon'), output_field=DateField()) - 
+                            Cast(F('requisitiondackdate'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(date_echantillon__isnull=False, requisitiondackdate__isnull=False)
+                    ),
+                    avg_samp_insp=Avg(
+                        ExpressionWrapper(
+                            Cast(F('date_inspection'), output_field=DateField()) - 
+                            Cast(F('date_echantillon'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(date_inspection__isnull=False, date_echantillon__isnull=False)
+                    ),
+                    avg_insp_dech=Avg(
+                        ExpressionWrapper(
+                            Cast(F('dateDechargement'), output_field=DateField()) - 
+                            Cast(F('date_inspection'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(dateDechargement__isnull=False, date_inspection__isnull=False)
+                    ),
+                    avg_full_cycle=Avg(
+                        ExpressionWrapper(
+                            Cast(F('dateDechargement'), output_field=DateField()) - 
+                            Cast(F('dateheurecargaison'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(dateDechargement__isnull=False, dateheurecargaison__isnull=False)
+                    ),
+                )
+                .order_by('region')
+            )
+
+            ops_region_stats = []
+            ops_totals = {
+                'total': 0, 'requisition': 0, 'sampling': 0, 'inspection': 0, 'dechargement': 0,
+                'overdue_count': 0, 'sum_overdue_days': datetime.timedelta(0),
+                'sum_full_cycle': datetime.timedelta(0), 'count_full_cycle': 0
+            }
+
+            for row in ops_qs:
+                total = row['total']
+                c_req = row['count_requisition']
+                c_samp = row['count_sampling']
+                c_insp = row['count_inspection']
+                c_dech = row['count_dechargement']
+                c_overdue = row['count_overdue']
+
+                def get_days(td):
+                    return round(td.total_seconds() / 86400, 1) if td else 0.0
+
+                full_cycle = row['avg_full_cycle']
+                if full_cycle:
+                    ops_totals['sum_full_cycle'] += full_cycle * c_dech
+                    ops_totals['count_full_cycle'] += c_dech
+
+                ops_totals['total'] += total
+                ops_totals['requisition'] += c_req
+                ops_totals['sampling'] += c_samp
+                ops_totals['inspection'] += c_insp
+                ops_totals['dechargement'] += c_dech
+                ops_totals['overdue_count'] += c_overdue
+                
+                if row['avg_overdue_days']:
+                    ops_totals['sum_overdue_days'] += row['avg_overdue_days'] * c_overdue
+
+                # Completion rates
+                req_pct = round((c_req / total) * 100, 1) if total else 0
+                samp_pct = round((c_samp / total) * 100, 1) if total else 0
+                insp_pct = round((c_insp / total) * 100, 1) if total else 0
+                dech_pct = round((c_dech / total) * 100, 1) if total else 0
+                overdue_pct = round((c_overdue / total) * 100, 1) if total else 0
+
+                # Bottleneck identification
+                delays = [
+                    ('Entry → Req', get_days(row['avg_entry_req'])),
+                    ('Req → Samp', get_days(row['avg_req_samp'])),
+                    ('Samp → Insp', get_days(row['avg_samp_insp'])),
+                    ('Insp → Dech', get_days(row['avg_insp_dech'])),
+                ]
+                bottleneck = max(delays, key=lambda x: x[1])[0] if any(d[1] > 0 for d in delays) else 'N/A'
+
+                ops_region_stats.append({
+                    'region': row['region'] or '—',
+                    'total': total,
+                    'req_pct': req_pct,
+                    'samp_pct': samp_pct,
+                    'insp_pct': insp_pct,
+                    'dech_pct': dech_pct,
+                    'overdue_count': c_overdue,
+                    'overdue_pct': overdue_pct,
+                    'avg_overdue': get_days(row['avg_overdue_days']),
+                    'avg_entry_req': get_days(row['avg_entry_req']),
+                    'avg_req_samp': get_days(row['avg_req_samp']),
+                    'avg_samp_insp': get_days(row['avg_samp_insp']),
+                    'avg_insp_dech': get_days(row['avg_insp_dech']),
+                    'avg_full_cycle': get_days(full_cycle),
+                    'bottleneck': bottleneck,
+                    'status': 'danger' if dech_pct < 50 else ('warning' if dech_pct < 80 else 'success'),
+                    'overdue_status': 'danger' if overdue_pct > 20 else ('warning' if overdue_pct > 5 else 'success')
+                })
+
+            t = ops_totals['total']
+            ops_totals['overall_req_pct'] = round((ops_totals['requisition'] / t) * 100, 1) if t else 0
+            ops_totals['overall_samp_pct'] = round((ops_totals['sampling'] / t) * 100, 1) if t else 0
+            ops_totals['overall_insp_pct'] = round((ops_totals['inspection'] / t) * 100, 1) if t else 0
+            ops_totals['overall_dech_pct'] = round((ops_totals['dechargement'] / t) * 100, 1) if t else 0
+            ops_totals['overall_overdue_pct'] = round((ops_totals['overdue_count'] / t) * 100, 1) if t else 0
+            ops_totals['overall_avg_overdue'] = round(ops_totals['sum_overdue_days'].total_seconds() / (86400 * ops_totals['overdue_count']), 1) if ops_totals['overdue_count'] else 0.0
+            ops_totals['overall_avg_cycle'] = round(ops_totals['sum_full_cycle'].total_seconds() / (86400 * ops_totals['count_full_cycle']), 1) if ops_totals['count_full_cycle'] else 0.0
+
+            # Identify most affected regions (by volume and ratio)
+            most_affected_volume = sorted(ops_region_stats, key=lambda x: x['overdue_count'], reverse=True)[:3]
+            most_affected_ratio = sorted(ops_region_stats, key=lambda x: x['overdue_pct'], reverse=True)[:3]
+
+            ops_stats_data = {
+                'ops_region_stats': ops_region_stats,
+                'ops_totals': ops_totals,
+                'most_affected_volume': [r['region'] for r in most_affected_volume if r['overdue_count'] > 0],
+                'most_affected_ratio': [r['region'] for r in most_affected_ratio if r['overdue_pct'] > 0]
+            }
+            cache.set(ops_cache_key, ops_stats_data, 5 * 60)
+
+        # Laboratory activity by region (province)
+        lab_cache_key = f"dashboard_admin_lab_region_{json.dumps(active_filters, sort_keys=True)}_v9"
+        lab_stats = cache.get(lab_cache_key)
+        if lab_stats is None:
+            # Group by Entrepot city province as region
+            # Optimization: Filter by current year or custom range
+            # IMPORTANT: Use date_reception_labo for laboratory activities filter to ensure current activities are captured
+            if active_filters.get('mode') == 'custom':
+                s_date = datetime.datetime.strptime(active_filters['start_date'], '%Y-%m-%d').date()
+                e_date = datetime.datetime.strptime(active_filters['end_date'], '%Y-%m-%d').date()
+                year_filter_lab = Q(date_reception_labo__gte=_local_midnight(s_date),
+                                    date_reception_labo__lt=_local_midnight(e_date + datetime.timedelta(days=1)))
+            else:
+                year_filter_lab = Q(date_reception_labo__year=current_year)
+
+            # If no records found for the current year in laboratory, maybe try with dateheurecargaison as fallback or just keep it
+            # to be consistent with the year we are looking at.
+            qs = (
+                Cargaison.objects.filter(year_filter_lab)
+                .values(region=F('entrepot__ville__province'))
+                .annotate(
+                    samples_received=Count(
+                        'idcargaison',
+                        filter=Q(date_reception_labo__isnull=False),
+                        distinct=True
+                    ),
+                    printed_certs=Count(
+                        'impressionresultat__idImpression',
+                        filter=Q(impressionresultat__isPrinted=True),
+                        distinct=True
+                    ),
+                    # Processing time calculation: (date_analyse - date_reception_labo) in days
+                    avg_reception_result=Avg(
+                        ExpressionWrapper(
+                            Cast(F('date_analyse'), output_field=DateField()) - 
+                            Cast(F('date_reception_labo'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(
+                            date_analyse__isnull=False,
+                            date_reception_labo__isnull=False
+                        )
+                    ),
+                    avg_result_printing=Avg(
+                        ExpressionWrapper(
+                            Cast(F('impressionresultat__printDate'), output_field=DateField()) - 
+                            Cast(F('date_analyse'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(
+                            impressionresultat__isPrinted=True,
+                            impressionresultat__printDate__isnull=False,
+                            date_analyse__isnull=False
+                        )
+                    ),
+                    avg_full_cycle=Avg(
+                        ExpressionWrapper(
+                            Cast(F('impressionresultat__printDate'), output_field=DateField()) - 
+                            Cast(F('date_reception_labo'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(
+                            impressionresultat__isPrinted=True,
+                            impressionresultat__printDate__isnull=False,
+                            date_reception_labo__isnull=False
+                        )
+                    ),
+                    min_delay=Min(
+                        ExpressionWrapper(
+                            Cast(F('impressionresultat__printDate'), output_field=DateField()) - 
+                            Cast(F('date_reception_labo'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(
+                            impressionresultat__isPrinted=True,
+                            impressionresultat__printDate__isnull=False,
+                            date_reception_labo__isnull=False
+                        )
+                    ),
+                    max_delay=Max(
+                        ExpressionWrapper(
+                            Cast(F('impressionresultat__printDate'), output_field=DateField()) - 
+                            Cast(F('date_reception_labo'), output_field=DateField()),
+                            output_field=DurationField()
+                        ),
+                        filter=Q(
+                            impressionresultat__isPrinted=True,
+                            impressionresultat__printDate__isnull=False,
+                            date_reception_labo__isnull=False
+                        )
+                    )
+                )
+                .order_by('region')
+            )
+
+            regions = []
+            total_received = 0
+            total_printed = 0
+            sum_delays = datetime.timedelta(0)
+            count_delays = 0
+
+            for row in qs:
+                received = int(row.get('samples_received') or 0)
+                printed = int(row.get('printed_certs') or 0)
+                rate = round((printed / received) * 100, 1) if received else 0.0
+                total_received += received
+                total_printed += printed
+
+                # Handle delays
+                avg_rr = row.get('avg_reception_result')
+                avg_rp = row.get('avg_result_printing')
+                avg_fc = row.get('avg_full_cycle')
+                
+                rr_days = round(avg_rr.total_seconds() / 86400, 1) if avg_rr else 0.0
+                rp_days = round(avg_rp.total_seconds() / 86400, 1) if avg_rp else 0.0
+                fc_days = round(avg_fc.total_seconds() / 86400, 1) if avg_fc else 0.0
+
+                # Bottleneck identification
+                bottleneck = "—"
+                bottleneck_level = "success"
+                if avg_rr or avg_rp:
+                    if rr_days > rp_days:
+                        bottleneck = "Analyse laboratoire"
+                        bottleneck_val = rr_days
+                    else:
+                        bottleneck = "Impression certificat"
+                        bottleneck_val = rp_days
+                    
+                    if bottleneck_val > 5:
+                        bottleneck_level = "danger"
+                    elif bottleneck_val > 2:
+                        bottleneck_level = "warning"
+                    else:
+                        bottleneck_level = "success"
+
+                if avg_fc:
+                    sum_delays += avg_fc * printed # Approximate for global avg if exact avg not available
+                    count_delays += printed
+
+                # Severity color suggestion for completion rate
+                if rate >= 85:
+                    level = 'success'
+                elif rate >= 60:
+                    level = 'warning'
+                else:
+                    level = 'danger'
+
+                # Speed color suggestion (Performance Comparison)
+                # Let's say < 2 days is fast, 2-5 medium, > 5 slow
+                if not avg_fc:
+                    speed_level = 'secondary'
+                elif fc_days <= 2:
+                    speed_level = 'success'
+                elif fc_days <= 5:
+                    speed_level = 'warning'
+                else:
+                    speed_level = 'danger'
+
+                regions.append({
+                    'region': row.get('region') or '—',
+                    'received': received,
+                    'printed': printed,
+                    'rate': rate,
+                    'level': level,
+                    'avg_rr': rr_days,
+                    'avg_rp': rp_days,
+                    'avg_fc': fc_days,
+                    'speed_level': speed_level,
+                    'bottleneck': bottleneck,
+                    'bottleneck_level': bottleneck_level,
+                })
+
+            overall_rate = round((total_printed / total_received) * 100, 1) if total_received else 0.0
+            overall_avg_days = round(sum_delays.total_seconds() / (86400 * count_delays), 1) if count_delays else 0.0
+
+            lab_stats = {
+                'regions': regions,
+                'totals': {
+                    'total_received': total_received,
+                    'total_printed': total_printed,
+                    'overall_rate': overall_rate,
+                    'overall_avg_days': overall_avg_days,
+                }
+            }
+            cache.set(lab_cache_key, lab_stats, 5 * 60)
 
         context = {
             **data,
             'form': RechercheStat(),
             'current_year': current_year,
+            'lab_region_stats': lab_stats.get('regions', []) if isinstance(lab_stats, dict) else [],
+            'lab_region_totals': lab_stats.get('totals', {}) if isinstance(lab_stats, dict) else {},
+            'ops_region_stats': ops_stats_data.get('ops_region_stats', []) if isinstance(ops_stats_data, dict) else [],
+            'ops_totals': ops_stats_data.get('ops_totals', {}) if isinstance(ops_stats_data, dict) else {},
+            'most_affected_volume': ops_stats_data.get('most_affected_volume', []) if isinstance(ops_stats_data, dict) else [],
+            'most_affected_ratio': ops_stats_data.get('most_affected_ratio', []) if isinstance(ops_stats_data, dict) else [],
         }
         return render(request, template, context)
 
@@ -6278,11 +6865,9 @@ def statencaissement(request):
                                 AND l.datebl BETWEEN %s AND %s', [date_d, date_f, ])
 
                                 table = EncaissementTable(qs)
-
-                                for data in qs:
-                                    df = pd.DataFrame(qs)
-                                    df = df.to_json()
-                                    request.session['df'] = df
+                                df = pd.DataFrame(qs)
+                                df = df.to_json()
+                                request.session['df'] = df
 
                                 RequestConfig(request, paginate={"paginator_class": LazyPaginator}).configure(table)
 
@@ -12505,6 +13090,7 @@ def rapportFiltres(request):
                                'importateur__nomimportateur',
                                'entrepot__nomentrepot',
                                'entrepot_echantillon__laboreception__datereceptionlabo__date',
+                               'entrepot_echantillon__laboreception__resultat__dateanalyse__date',
                                'entrepot_echantillon__dateechantillonage__date',
                                'frontiere__nomville',
                                'immatriculation',
@@ -14728,9 +15314,8 @@ def rapportBrutExport(request):
     if request.method == 'POST':
         # Try to parse JSON payload for the new compact export flow
         try:
-            import json as _json
             _payload_raw = (request.body or b'').decode('utf-8')
-            _payload = _json.loads(_payload_raw or '{}') if _payload_raw else {}
+            _payload = json.loads(_payload_raw or '{}') if _payload_raw else {}
         except Exception:
             _payload = {}
 
@@ -14780,8 +15365,7 @@ def rapportBrutExport(request):
         # ---------- Legacy paths below (session-based, serializing queryset) ----------
         # Accept values from JSON/POST body as a fallback to session-based values
         try:
-            import json as _json
-            _payload = _json.loads((request.body or b'').decode('utf-8') or '{}')
+            _payload = json.loads((request.body or b'').decode('utf-8') or '{}')
         except Exception:
             _payload = {}
 
@@ -16279,6 +16863,7 @@ def rapportBrutResponse(request):
                                'importateur__nomimportateur',
                                'entrepot__nomentrepot',
                                'entrepot_echantillon__laboreception__datereceptionlabo__date',
+                               'entrepot_echantillon__laboreception__resultat__dateanalyse__date',
                                'entrepot_echantillon__dateechantillonage__date',
                                'frontiere__nomville',
                                'immatriculation',
@@ -18890,6 +19475,7 @@ def rapportBrutResponseExport(request):
                                'importateur__nomimportateur',
                                'entrepot__nomentrepot',
                                'entrepot_echantillon__laboreception__datereceptionlabo__date',
+                               'entrepot_echantillon__laboreception__resultat__dateanalyse__date',
                                'entrepot_echantillon__dateechantillonage__date',
                                'frontiere__nomville',
                                'immatriculation',
@@ -20383,20 +20969,30 @@ def chartJsGraph(request):
     Returns aggregated volume and certified data for Chart.js.
     Cached for performance on large datasets.
     """
-    current_year = get_current_year()
-    cache_key = f"ads:chartjs_graph_{current_year}"
+    year_filter, active_filters = get_date_filters(request)
+    # Adapt year_filter for Compartiment (related to Cargaison via idinspection)
+    comp_filter = Q()
+    if 'start_date' in active_filters and 'end_date' in active_filters:
+        comp_filter = Q(idinspection__idcargaison__dateheurecargaison__date__gte=active_filters['start_date'],
+                        idinspection__idcargaison__dateheurecargaison__date__lte=active_filters['end_date'])
+    elif 'year' in active_filters:
+        comp_filter = Q(idinspection__idcargaison__dateheurecargaison__year=active_filters['year'])
+    else:
+        # Default
+        comp_filter = Q(idinspection__idcargaison__dateheurecargaison__year=get_current_year())
+
+    cache_key = f"ads:chartjs_graph_{json.dumps(active_filters, sort_keys=True)}"
     data_list = cache.get(cache_key)
 
     if data_list is None:
         try:
-            year_filter = get_current_year_range_filter('idinspection__idcargaison__dateheurecargaison')
-            volumeData = Compartiment.objects.filter(
-                **year_filter
-            ).values(
-                'idinspection__idcargaison__produit__nomproduit'
-            ).annotate(
-                totalVolume=Sum('idinspection__idcargaison__volume'),
-                totalCertified=Sum('gsv'),
+            volumeData = (
+                Compartiment.objects.filter(comp_filter)
+                .values('idinspection__idcargaison__nom_produit')
+                .annotate(
+                    totalVolume=Sum('idinspection__idcargaison__volume'),
+                    totalCertified=Sum('gsv'),
+                )
             )
             data_list = list(volumeData)
             # Cache for 10 minutes
@@ -20409,82 +21005,244 @@ def chartJsGraph(request):
 
 @login_required(login_url='login')
 @require_POST
+def dashboard_metrics(request):
+    """
+    Combines lastRecords, productCount, topImporters, and kpiStatusCounts into a single response 
+    to reduce the number of AJAX requests and speed up dashboard loading.
+    """
+    if not can_view_dashboard(request.user):
+        return HttpResponseForbidden()
+    try:
+        year_filter, active_filters = get_date_filters(request, strict=True)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid date range'}, status=400)
+
+    cache_key = f"ads:dashboard_metrics_v5_{json.dumps(active_filters, sort_keys=True)}"
+    data = cache.get(cache_key)
+
+    if data is None:
+        # 1. Last Records (10 latest)
+        latest_cargaisons = list(
+            Cargaison.objects.filter(year_filter)
+            .values(
+                'dateheurecargaison', 
+                'nom_importateur', 
+                'nom_frontiere', 
+                'nom_produit',
+                'nom_entrepot',
+                'volume'
+            ).order_by('-dateheurecargaison', '-idcargaison')[:10]
+        )
+        for row in latest_cargaisons:
+            row['volume'] = round(float(row['volume'] or 0.0), 1)
+            row['nom_importateur'] = row['nom_importateur'] or '—'
+            row['nom_frontiere'] = row['nom_frontiere'] or '—'
+            row['nom_produit'] = row['nom_produit'] or '—'
+            row['nom_entrepot'] = row['nom_entrepot'] or '—'
+
+        # Counts, volumes and workflow statuses in one scan.
+        agg = Cargaison.objects.filter(year_filter).aggregate(
+            total_count=Count('idcargaison'),
+            total_volume=Coalesce(Sum('volume'), Value(0.0, output_field=FloatField())),
+            gasoilCount=Count('idcargaison', filter=Q(produit_id=2)),
+            mogasCount=Count('idcargaison', filter=Q(produit_id=1)),
+            jetCount=Count('idcargaison', filter=Q(produit_id=3)),
+            petroleCount=Count('idcargaison', filter=Q(produit_id=4)),
+            attente_requisition=Count('idcargaison', filter=Q(etat="En attente requisition")),
+            attente_echantillonage=Count('idcargaison', filter=Q(etat="En attente d'echantillonage")),
+            analyse_labo_cours=Count('idcargaison', filter=Q(etat="Analyse Labo en cours")),
+            inspection_en_attente=Count('idcargaison', filter=Q(etatInspection=True)),
+            echantillonner=Count('idcargaison', filter=Q(etat="Echantillonner")),
+            conforme_exigences=Count('idcargaison', filter=Q(etat="Conforme aux exigences")),
+        )
+        total_count = agg['total_count']
+        def get_pct(count):
+            return round(count / total_count * 100, 1) if total_count else 0
+        product_data = {
+            'counts': {key: agg[key] for key in ('gasoilCount', 'mogasCount', 'jetCount', 'petroleCount')},
+            'percentages': {
+                'gasoil': get_pct(agg['gasoilCount']),
+                'mogas': get_pct(agg['mogasCount']),
+                'jet': get_pct(agg['jetCount']),
+                'petrole': get_pct(agg['petroleCount']),
+            },
+            'total': total_count,
+        }
+        kpi_counts = {key: agg[key] for key in (
+            'attente_requisition', 'attente_echantillonage', 'analyse_labo_cours',
+            'inspection_en_attente', 'echantillonner', 'conforme_exigences',
+        )}
+
+        # 3. Top Importers
+        try:
+            total_vol_year = agg['total_volume']
+            top_importers = list(
+                Cargaison.objects.filter(year_filter)
+                .values('nom_importateur')
+                .annotate(total_volume=Round(Coalesce(Sum('volume'), Value(0.0)), 1))
+                .order_by('-total_volume')[:5]
+            )
+            for imp in top_importers:
+                imp['importateur__nomimportateur'] = imp.pop('nom_importateur')
+                imp['share'] = round((float(imp['total_volume']) / float(total_vol_year) * 100), 1) if total_vol_year > 0 else 0
+        except Exception:
+            logging.getLogger(__name__).exception('Dashboard metrics importer ranking failed')
+            top_importers = []
+
+        data = {
+            'latest_records': latest_cargaisons,
+            'product_distribution': product_data,
+            'top_importers': top_importers,
+            'kpi_counts': kpi_counts
+        }
+        cache.set(cache_key, data, 15 * 60)
+
+    return JsonResponse(data)
+
+
+# Deprecated - use dashboard_metrics instead
+@login_required(login_url='login')
+@require_POST
 def lastRecords(request):
     """
-    Returns the last 5 records in 'En attente requisition' state for the current year.
-    Optimized with .values() for speed.
+    Returns the last 10 records for the selected date range/year.
+    Optimized for executive dashboard view leveraging denormalized fields.
     """
-    year_filter = get_current_year_range_filter()
-    latest_cargaisons = list(
-        Cargaison.objects.filter(etat="En attente requisition", **year_filter)
-        .select_related('frontiere', 'importateur', 'entrepot', 'produit')
-        .annotate(vol_val=F('volume'))
-        .values(
-            'dateheurecargaison', 'frontiere__nomville', 'importateur__nomimportateur',
-            'entrepot__nomentrepot', 'produit__nomproduit', 'vol_val'
-        ).order_by('-dateheurecargaison')[:5]
-    )
+    if not can_view_dashboard(request.user):
+        return HttpResponseForbidden()
+    try:
+        year_filter, active_filters = get_date_filters(request, strict=True)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid date range'}, status=400)
+    cache_key = f"ads:last_records_v4_{json.dumps(active_filters, sort_keys=True)}"
+    data = cache.get(cache_key)
 
-    # Rename vol_val to volume and round to 1 decimal place
-    for row in latest_cargaisons:
-        val = row.pop('vol_val', 0.0)
-        row['volume'] = round(float(val or 0.0), 1)
+    if data is None:
+        # Pre-fetch the latest records with necessary denormalized fields using values()
+        # Increased limit to 10 as per docstring, and using denormalized fields
+        latest_cargaisons = list(
+            Cargaison.objects.filter(year_filter)
+            .values(
+                'dateheurecargaison', 
+                'nom_importateur', 
+                'nom_frontiere', 
+                'nom_produit',
+                'nom_entrepot',
+                'volume'
+            ).order_by('-dateheurecargaison', '-idcargaison')[:10]
+        )
 
-    return JsonResponse({'data': latest_cargaisons})
+        # Format data for JSON response
+        for row in latest_cargaisons:
+            row['volume'] = round(float(row['volume'] or 0.0), 1)
+            # Ensure name fields are not None (using denormalized fields)
+            row['nom_importateur'] = row['nom_importateur'] or '—'
+            row['nom_frontiere'] = row['nom_frontiere'] or '—'
+            row['nom_produit'] = row['nom_produit'] or '—'
+            row['nom_entrepot'] = row['nom_entrepot'] or '—'
+        
+        data = latest_cargaisons
+        # Cache for 10 minutes
+        cache.set(cache_key, data, 10 * 60)
+
+    return JsonResponse({'data': data})
 
 
+# Deprecated - use dashboard_metrics instead
 @login_required(login_url='login')
 @require_POST
 def productCount(request):
     """
-    Returns counts for different products for the current year.
-    Consolidated into a single query and cached.
+    Returns counts and percentage share for different products for the selected date range/year.
+    Cached for efficiency.
     """
-    current_year = get_current_year()
-    cache_key = f"ads:product_counts_{current_year}"
+    if not can_view_dashboard(request.user):
+        return HttpResponseForbidden()
+    try:
+        year_filter, active_filters = get_date_filters(request, strict=True)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid date range'}, status=400)
+    cache_key = f"ads:product_counts_v4_{json.dumps(active_filters, sort_keys=True)}"
     data = cache.get(cache_key)
 
     if data is None:
         try:
-            year_filter = get_current_year_range_filter()
-            agg = Cargaison.objects.filter(**year_filter).aggregate(
+            # Combined query to get total and specific counts
+            agg = Cargaison.objects.filter(year_filter).aggregate(
+                total=Count('idcargaison'),
                 gasoilCount=Count('idcargaison', filter=Q(produit_id=2)),
                 mogasCount=Count('idcargaison', filter=Q(produit_id=1)),
                 jetCount=Count('idcargaison', filter=Q(produit_id=3)),
                 petroleCount=Count('idcargaison', filter=Q(produit_id=4)),
             )
-            data = agg
-            # Cache for 15 minutes
+            total_count = agg['total']
+            
+            def get_pct(count):
+                return round((count / total_count * 100), 1) if total_count > 0 else 0
+
+            data = {
+                'counts': {
+                    'gasoilCount': agg['gasoilCount'],
+                    'mogasCount': agg['mogasCount'],
+                    'jetCount': agg['jetCount'],
+                    'petroleCount': agg['petroleCount'],
+                },
+                'percentages': {
+                    'gasoil': get_pct(agg['gasoilCount']),
+                    'mogas': get_pct(agg['mogasCount']),
+                    'jet': get_pct(agg['jetCount']),
+                    'petrole': get_pct(agg['petroleCount']),
+                },
+                'total': total_count
+            }
             cache.set(cache_key, data, 15 * 60)
         except Exception:
-            data = {'gasoilCount': 0, 'mogasCount': 0, 'jetCount': 0, 'petroleCount': 0}
+            data = {
+                'counts': {'gasoilCount': 0, 'mogasCount': 0, 'jetCount': 0, 'petroleCount': 0},
+                'percentages': {'gasoil': 0, 'mogas': 0, 'jet': 0, 'petrole': 0},
+                'total': 0
+            }
 
     return JsonResponse({'data': data})
 
 
+# Deprecated - use dashboard_metrics instead
 @login_required(login_url='login')
 @require_POST
 def topImporters(request):
     """
-    Returns top 10 importers by volume for the current year (YTD).
-    Uses centralized year-range filtering and caching.
+    Returns top 5 importers by volume for the selected date range/year.
+    Includes volume and percentage share.
     """
-    current_year = get_current_year()
-    cache_key = f"ads:top_importers_ytd_{current_year}"
+    if not can_view_dashboard(request.user):
+        return HttpResponseForbidden()
+    try:
+        year_filter, active_filters = get_date_filters(request, strict=True)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid date range'}, status=400)
+    cache_key = f"ads:top_importers_v4_{json.dumps(active_filters, sort_keys=True)}"
     data = cache.get(cache_key)
 
     if data is None:
         try:
-            # Apply strict current calendar year range filter
-            year_filter = get_current_year_range_filter()
+            # Single query approach for total volume and top importers is not directly possible 
+            # as aggregate() and annotate() don't mix easily in a way that's faster than two simple queries.
+            # But we can use values('nom_importateur') instead of 'importateur__nomimportateur' to avoid JOIN.
+            total_vol_year = Cargaison.objects.filter(year_filter).aggregate(tv=Sum('volume'))['tv'] or 0.0
+
             top_importers = list(
-                Cargaison.objects.filter(**year_filter)
-                .values('importateur__nomimportateur')
+                Cargaison.objects.filter(year_filter)
+                .values('nom_importateur')
                 .annotate(total_volume=Round(Coalesce(Sum('volume'), Value(0.0)), 1))
-                .order_by('-total_volume')[:10]
+                .order_by('-total_volume')[:5]
             )
+            
+            for imp in top_importers:
+                # Rename key for frontend compatibility if needed
+                imp['importateur__nomimportateur'] = imp.pop('nom_importateur')
+                imp['share'] = round((float(imp['total_volume']) / float(total_vol_year) * 100), 1) if total_vol_year > 0 else 0
+
             data = top_importers
-            # Cache for 30 minutes to optimize dashboard performance
             cache.set(cache_key, data, 30 * 60)
         except Exception:
             data = []
@@ -20504,22 +21262,20 @@ def responseRapportattenteReception(request):
     DataTables server-side response for 'Rapport en attente de réception'.
     Optimized for large datasets with efficient QuerySet and optional Excel export.
     """
-    # 1. Base QuerySet with efficient joins
-    qs = Cargaison.objects.filter(etat="Echantillonner").select_related(
-        'frontiere', 'importateur', 'entrepot', 'produit'
-    ).annotate(vol_val=F('volume')).values(
+    # 1. Base QuerySet leveraging denormalized fields
+    qs = Cargaison.objects.filter(etat="Echantillonner").values(
         'dateheurecargaison__date',
-        'frontiere__nomville',
+        'nom_frontiere',
         'declaration',
-        'importateur__nomimportateur',
-        'entrepot__nomentrepot',
+        'nom_importateur',
+        'nom_entrepot',
         'immatriculation',
-        'produit__nomproduit',
-        'vol_val',
+        'nom_produit',
+        'volume',
         'requisitiondackdate',
         'entrepot_echantillon__dateechantillonage__date',
         'entrepot_echantillon__laboreception__datereceptionlabo__date',
-    ).order_by('-dateheurecargaison', 'frontiere__nomville')
+    ).order_by('-dateheurecargaison', 'nom_frontiere')
 
     # 2. Excel Export Logic (Optimized)
     if request.GET.get('export') == 'excel':
@@ -20534,13 +21290,13 @@ def responseRapportattenteReception(request):
         for row in qs.iterator(chunk_size=2000):
             sheet.append([
                 row['dateheurecargaison__date'],
-                row['frontiere__nomville'],
+                row['nom_frontiere'],
                 row['declaration'],
-                row['importateur__nomimportateur'],
-                row['entrepot__nomentrepot'],
+                row['nom_importateur'],
+                row['nom_entrepot'],
                 row['immatriculation'],
-                row['produit__nomproduit'],
-                row['vol_val'],
+                row['nom_produit'],
+                row['volume'],
                 row['requisitiondackdate'],
                 row['entrepot_echantillon__dateechantillonage__date'],
             ])
@@ -20566,11 +21322,6 @@ def responseRapportattenteReception(request):
 
     # Slice the queryset for the current page
     data = list(qs[start:start + length])
-
-    # Rename vol_val to volume for DataTables compatibility
-    for row in data:
-        if 'vol_val' in row:
-            row['volume'] = row.pop('vol_val')
 
     # 4. Total Count (Cached briefly to speed up repeated DataTables calls)
     cache_key = "ads:count_attente_reception"
@@ -20853,707 +21604,17 @@ def getDocuments(request):
 
         # Recuperation des donnees liees a l'Impression
         pk = idcargaison
-        # print(pk)
         impressionData = ImpressionResultat.objects.get(idcargaison_id=pk)
-        #
-        # print(signGauche)
-        # print(signDroite)
-
-        d = LaboReception.objects.filter(idcargaison_id=pk).annotate(
-            mois=ExtractMonth('datereceptionlabo'),
-            annee=ExtractYear('datereceptionlabo')
-        ).values('idcargaison_id', 'mois', 'annee')
-
-        for entry in d:
-            mois = entry['mois']
-            annee = entry['annee']
-
-        # Recuperation du produit de la cargaison
-        p = Produit.objects.get(cargaison=pk)
-        produit = p.nomproduit
-
-        # Fecthing object with pk corresponding into database
         cargaison = Cargaison.objects.get(idcargaison=pk)
-        echantillon = Entrepot_echantillon.objects.get(idcargaison=pk)
-        laboratoire = LaboReception.objects.get(idcargaison=pk)
-
-        # Test pour afficher les differents rapports
-        if produit == 'GASOIL':
-            template = 'documents/cq/gasoilreport.html'
-
-            # Resultat Gasoil Fetching data into Database
-            try:
-                couleurastm = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=8)[
-                    0].valeurResultatChar
-            except:
-                couleurastm = ''
-            try:
-                aciditetotal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=1)[0].valeurResultat
-            except:
-                aciditetotal = ''
-            try:
-                soufre = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=34)[0].valeurResultat
-            except:
-                soufre = ''
-            try:
-                massevolumique = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=21)[
-                    0].valeurResultat
-            except:
-                massevolumique = ''
-            try:
-                massevolumique15 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=20)[
-                    0].valeurResultat
-            except:
-                massevolumique15 = ''
-            try:
-                distillation = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[0].valeurResultat
-            except:
-                distillation = ''
-            try:
-                distillation10 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=11)[
-                    0].valeurResultat
-            except:
-                distillation10 = ''
-            try:
-                distillation20 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=12)[
-                    0].valeurResultat
-            except:
-                distillation20 = ''
-            try:
-                distillation50 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=13)[
-                    0].valeurResultat
-            except:
-                distillation50 = ''
-            try:
-                distillation90 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=15)[
-                    0].valeurResultat
-            except:
-                distillation90 = ''
-            try:
-                pointinitial = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=30)[0].valeurResultat
-            except:
-                pointinitial = ''
-            try:
-                pointfinal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=29)[0].valeurResultat
-            except:
-                pointfinal = ''
-            try:
-                pointeclair = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=25)[0].valeurResultat
-            except:
-                pointeclair = ''
-            try:
-                viscosite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=38)[0].valeurResultat
-            except:
-                viscosite = ''
-            try:
-                pointecoulement = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=26)[
-                    0].valeurResultat
-            except:
-                pointecoulement = ''
-            try:
-                teneureau = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=35)[0].valeurResultat
-            except:
-                teneureau = ''
-            try:
-                sediment = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=32)[0].valeurResultat
-            except:
-                sediment = ''
-            try:
-                corrosion_str = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=6)[0].valeurResultat
-                corrosion = int(corrosion_str)
-            except:
-                corrosion = ''
-            try:
-                indicecetane = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=19)[0].valeurResultat
-            except:
-                indicecetane = ''
-            # try:
-            #     densite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=49)[0].valeurResultat
-            # except:
-            #     densite = ''
-            try:
-                recuperation362 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=10)[
-                    0].valeurResultat
-            except:
-                recuperation362 = ''
-            try:
-                cendre = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=3)[0].valeurResultat
-            except:
-                cendre = ''
-
-            data = {
-                'laboratoire': laboratoire,
-                'cargaison': cargaison,
-                'echantillon': echantillon,
-                'annee': annee,
-                'mois': mois,
-                'province': province,
-                'couleurastm': couleurastm,
-                'aciditetotal': aciditetotal,
-                'soufre': soufre,
-                'massevolumique': massevolumique,
-                'distillation': distillation,
-                'distillation10': distillation10,
-                'distillation20': distillation20,
-                'distillation50': distillation50,
-                'distillation90': distillation90,
-                'pointfinal': pointfinal,
-                'pointeclair': pointeclair,
-                'pointinitial': pointinitial,
-                'viscosite': viscosite,
-                'pointecoulement': pointecoulement,
-                'teneureau': teneureau,
-                'sediment': sediment,
-                'corrosion': corrosion,
-                'indicecetane': indicecetane,
-                # 'densite': densite,
-                'recuperation362': recuperation362,
-                'cendre': cendre,
-                'massevolumique15': massevolumique15,
-                'signGauche': signGauche,
-                'signDroite': signDroite,
-                'impressionData': impressionData,
-                'laboratoireData': laboratoireData,
-            }
-
-            # Rendered PDF report
-            pdf = render_to_pdf(template, data)
-            pdf_cq = base64.b64encode(pdf.getvalue()).decode('utf-8')
-
-        if produit == 'MOGAS':
-            template = 'documents/cq/mogasreport.html'
-            # Resultat Gasoil Fetching data into Database
-            try:
-                aspect = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=2)[0].valeurResultatChar
-            except:
-                aspect = ''
-            try:
-                odeur = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=22)[0].valeurResultatChar
-            except:
-                odeur = ''
-            try:
-                couleursaybolt = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=8)[
-                    0].valeurResultatChar
-            except:
-                couleursaybolt = ''
-            try:
-                soufre = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=34)[0].valeurResultat
-            except:
-                soufre = ''
-            try:
-                distillation = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[0].valeurResultat
-            except:
-                distillation = ''
-            try:
-                pointfinal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=29)[0].valeurResultat
-            except:
-                pointfinal = ''
-            try:
-                residu = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=31)[0].valeurResultat
-            except:
-                residu = ''
-            try:
-                corrosion_str = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=7)[0].valeurResultat
-                corrosion = int(corrosion_str)
-            except:
-                corrosion = ''
-            try:
-                pourcent10 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=11)[0].valeurResultat
-            except:
-                pourcent10 = ''
-            try:
-                pourcent20 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=12)[0].valeurResultat
-            except:
-                pourcent20 = ''
-            try:
-                pourcent50 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=13)[0].valeurResultat
-            except:
-                pourcent50 = ''
-            try:
-                pourcent70 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=14)[0].valeurResultat
-            except:
-                pourcent70 = ''
-            try:
-                pourcent90 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=15)[0].valeurResultat
-            except:
-                pourcent90 = ''
-            try:
-                tensionvapeur = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=36)[0].valeurResultat
-            except:
-                tensionvapeur = ''
-            try:
-                difftemperature = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=9)[
-                    0].valeurResultat
-            except:
-                difftemperature = ''
-            try:
-                plomb = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=24)[0].valeurResultat
-            except:
-                plomb = ''
-            try:
-                indiceoctane = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=18)[0].valeurResultat
-            except:
-                indiceoctane = ''
-            try:
-                massevolumique15 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=20)[
-                    0].valeurResultat
-            except:
-                massevolumique15 = ''
-
-            data = {
-                'laboratoire': laboratoire,
-                'cargaison': cargaison,
-                'echantillon': echantillon,
-                'annee': annee,
-                'mois': mois,
-                'province': province,
-                'aspect': aspect,
-                'odeur': odeur,
-                'couleursaybolt': couleursaybolt,
-                'soufre': soufre,
-                'distillation': distillation,
-                'pointfinal': pointfinal,
-                'residu': residu,
-                'corrosion': corrosion,
-                'pourcent10': pourcent10,
-                'pourcent20': pourcent20,
-                'pourcent50': pourcent50,
-                'pourcent70': pourcent70,
-                'pourcent90': pourcent90,
-                'tensionvapeur': tensionvapeur,
-                'difftemperature': difftemperature,
-                'plomb': plomb,
-                'indiceoctane': indiceoctane,
-                'massevolumique15': massevolumique15,
-                'signGauche': signGauche,
-                'signDroite': signDroite,
-                'impressionData': impressionData,
-                'laboratoireData': laboratoireData,
-            }
-
-            # Rendered PDF report
-            pdf = render_to_pdf(template, data)
-            pdf_cq = base64.b64encode(pdf.getvalue()).decode('utf-8')
-
-        if produit == 'JET A1':
-            template = 'documents/cq/jeta1report.html'
-
-            # Resultat Gasoil Fetching data into Database
-            try:
-                aspect = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=2)[
-                    0].valeurResultatChar
-            except:
-                aspect = ''
-            try:
-                couleursaybolt = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=8)[
-                    0].valeurResultatChar
-            except:
-                couleursaybolt = ''
-            try:
-                aciditetotal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=1)[
-                    0].valeurResultat
-            except:
-                aciditetotal = ''
-            try:
-                soufre = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=34)[
-                    0].valeurResultat
-            except:
-                soufre = ''
-            try:
-                soufremercaptan = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=33)[
-                    0].valeurResultat
-            except:
-                soufremercaptan = ''
-            try:
-                docteurtest = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=16)[
-                    0].valeurResultat
-            except:
-                docteurtest = ''
-            try:
-                distillation = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                distillation = ''
-            try:
-                pointinitial = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=30)[
-                    0].valeurResultat
-            except:
-                pointinitial = ''
-            try:
-                pointfinal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=29)[
-                    0].valeurResultat
-            except:
-                pointfinal = ''
-
-            try:
-                pointfumee = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=28)[
-                    0].valeurResultat
-            except:
-                pointfumee = ''
-
-            try:
-                pointeclair = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=25)[
-                    0].valeurResultat
-            except:
-                pointeclair = ''
-
-            try:
-                freezingpoint = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=17)[
-                    0].valeurResultat
-            except:
-                freezingpoint = ''
-
-            try:
-                residu = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=31)[
-                    0].valeurResultat
-            except:
-                residu = ''
-
-            try:
-                perte = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=23)[
-                    0].valeurResultat
-            except:
-                perte = ''
-
-            try:
-                massevolumique15 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=20)[
-                    0].valeurResultat
-            except:
-                massevolumique15 = ''
-
-            try:
-                viscosite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=37)[
-                    0].valeurResultat
-            except:
-                viscosite = ''
-
-            try:
-                pointinflammabilite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=27)[
-                    0].valeurResultat
-            except:
-                pointinflammabilite = ''
-
-            try:
-                teneureau = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=35)[
-                    0].valeurResultat
-            except:
-                teneureau = ''
-
-            try:
-                corrosion_str = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=5)[
-                    0].valeurResultat
-                corrosion = int(corrosion_str)
-            except:
-                corrosion = ''
-
-            try:
-                conductivite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=4)[
-                    0].valeurResultat
-            except:
-                conductivite = ''
-
-            try:
-                vol10 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=11)[
-                    0].valeurResultat
-            except:
-                vol10 = ''
-
-            try:
-                vol20 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=12)[
-                    0].valeurResultat
-            except:
-                vol20 = ''
-            try:
-                vol30 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol30 = ''
-            try:
-                vol40 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol40 = ''
-            try:
-                vol50 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=13)[
-                    0].valeurResultat
-            except:
-                vol50 = ''
-            try:
-                vol60 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol60 = ''
-            try:
-                vol70 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=14)[
-                    0].valeurResultat
-            except:
-                vol70 = ''
-            try:
-                vol80 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol80 = ''
-            try:
-                vol90 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=15)[
-                    0].valeurResultat
-            except:
-                vol90 = ''
-
-            data = {
-                'laboratoire': laboratoire,
-                'cargaison': cargaison,
-                'echantillon': echantillon,
-                'annee': annee,
-                'mois': mois,
-                'province': province,
-                'aspect': aspect,
-                'couleursaybolt': couleursaybolt,
-                'aciditetotal': aciditetotal,
-                'soufre': soufre,
-                'soufremercaptan': soufremercaptan,
-                'docteurtest': docteurtest,
-                'distillation': distillation,
-                'pointinitial': pointinitial,
-                'pointfinal': pointfinal,
-                'pointfumee': pointfumee,
-                'freezingpoint': freezingpoint,
-                'residu': residu,
-                'perte': perte,
-                'pointeclair': pointeclair,
-                'massevolumique15': massevolumique15,
-                'viscosite': viscosite,
-                'pointinflammabilite': pointinflammabilite,
-                'teneureau': teneureau,
-                'corrosion': corrosion,
-                'conductivite': conductivite,
-                'vol10': vol10,
-                'vol20': vol20,
-                'vol30': vol30,
-                'vol40': vol40,
-                'vol50': vol50,
-                'vol60': vol60,
-                'vol70': vol70,
-                'vol80': vol80,
-                'vol90': vol90,
-                'signGauche': signGauche,
-                'signDroite': signDroite,
-                'impressionData': impressionData,
-                'laboratoireData': laboratoireData,
-            }
-            # Rendered PDF report
-            pdf = render_to_pdf(template, data)
-            pdf_cq = base64.b64encode(pdf.getvalue()).decode('utf-8')
-
-        if produit == 'PETROLE LAMPANT':
-            template = 'documents/cq/petrolereport.html'
-
-            # Resultat Gasoil Fetching data into Database
-            try:
-                aspect = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=2)[
-                    0].valeurResultatChar
-            except:
-                aspect = ''
-            try:
-                couleursaybolt = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=8)[
-                    0].valeurResultatChar
-            except:
-                couleursaybolt = ''
-            try:
-                aciditetotal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=5)[
-                    0].valeurResultat
-            except:
-                aciditetotal = ''
-            try:
-                soufre = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=34)[
-                    0].valeurResultat
-            except:
-                soufre = ''
-            try:
-                soufremercaptan = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=33)[
-                    0].valeurResultat
-            except:
-                soufremercaptan = ''
-            try:
-                docteurtest = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=16)[
-                    0].valeurResultat
-            except:
-                docteurtest = ''
-            try:
-                distillation = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                distillation = ''
-            try:
-                pointinitial = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=30)[
-                    0].valeurResultat
-            except:
-                pointinitial = ''
-            try:
-                pointfinal = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=29)[
-                    0].valeurResultat
-            except:
-                pointfinal = ''
-
-            try:
-                pointfumee = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=28)[
-                    0].valeurResultat
-            except:
-                pointfumee = ''
-
-            try:
-                pointeclair = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=25)[
-                    0].valeurResultat
-            except:
-                pointeclair = ''
-
-            try:
-                freezingpoint = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=17)[
-                    0].valeurResultat
-            except:
-                freezingpoint = ''
-
-            try:
-                residu = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=31)[
-                    0].valeurResultat
-            except:
-                residu = ''
-
-            try:
-                perte = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=23)[
-                    0].valeurResultat
-            except:
-                perte = ''
-
-            try:
-                massevolumique15 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=20)[
-                    0].valeurResultat
-            except:
-                massevolumique15 = ''
-
-            try:
-                viscosite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=37)[
-                    0].valeurResultat
-            except:
-                viscosite = ''
-
-            try:
-                pointinflammabilite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=27)[
-                    0].valeurResultat
-            except:
-                pointinflammabilite = ''
-
-            try:
-                teneureau = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=35)[
-                    0].valeurResultat
-            except:
-                teneureau = ''
-
-            try:
-                corrosion_str = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=5)[
-                    0].valeurResultat
-                corrosion = int(corrosion_str)
-
-            except:
-                corrosion = ''
-
-            try:
-                conductivite = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=4)[
-                    0].valeurResultat
-            except:
-                conductivite = ''
-
-            try:
-                vol10 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=11)[
-                    0].valeurResultat
-            except:
-                vol10 = ''
-
-            try:
-                vol20 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=12)[
-                    0].valeurResultat
-            except:
-                vol20 = ''
-            try:
-                vol30 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol30 = ''
-            try:
-                vol40 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol40 = ''
-            try:
-                vol50 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=13)[
-                    0].valeurResultat
-            except:
-                vol50 = ''
-            try:
-                vol60 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=44)[
-                    0].valeurResultat
-            except:
-                vol60 = ''
-            try:
-                vol70 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol70 = ''
-            try:
-                vol80 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=100)[
-                    0].valeurResultat
-            except:
-                vol80 = ''
-            try:
-                vol90 = ResultatAnalyse.objects.filter(idcargaison=pk, idParametre=15)[
-                    0].valeurResultat
-            except:
-                vol90 = ''
-
-            data = {
-                'laboratoire': laboratoire,
-                'cargaison': cargaison,
-                'echantillon': echantillon,
-                'annee': annee,
-                'mois': mois,
-                'province': province,
-                'aspect': aspect,
-                'couleursaybolt': couleursaybolt,
-                'aciditetotal': aciditetotal,
-                'soufre': soufre,
-                'soufremercaptan': soufremercaptan,
-                'docteurtest': docteurtest,
-                'distillation': distillation,
-                'pointinitial': pointinitial,
-                'pointfinal': pointfinal,
-                'pointfumee': pointfumee,
-                'freezingpoint': freezingpoint,
-                'residu': residu,
-                'perte': perte,
-                'pointeclair': pointeclair,
-                'massevolumique15': massevolumique15,
-                'viscosite': viscosite,
-                'pointinflammabilite': pointinflammabilite,
-                'teneureau': teneureau,
-                'corrosion': corrosion,
-                'conductivite': conductivite,
-                'vol10': vol10,
-                'vol20': vol20,
-                'vol30': vol30,
-                'vol40': vol40,
-                'vol50': vol50,
-                'vol60': vol60,
-                'vol70': vol70,
-                'vol80': vol80,
-                'vol90': vol90,
-                'signGauche': signGauche,
-                'signDroite': signDroite,
-                'impressionData': impressionData,
-                'laboratoireData': laboratoireData,
-            }
-
-            # Rendered PDF report
-            pdf = render_to_pdf(template, data)
-            pdf_cq = base64.b64encode(pdf.getvalue()).decode('utf-8')
+        pdf_cq, _produit = render_certificate_pdf_base64(
+            cargaison=cargaison,
+            province=province,
+            sign_gauche=signGauche,
+            sign_droite=signDroite,
+            laboratoire_data=laboratoireData,
+            impression_data=impressionData,
+            date_impression_document=timezone.localdate(),
+        )
     else:
         pdf_cq = {}
 

@@ -17,6 +17,7 @@ urlpatterns = [
     path('c2/', views.GestionEchantillonage.c2, name='c2'),
 
     path('echantillonage/', views.echantillonage, name='echantillonage'),  # Echantillonnage nouveau formulaire
+    path('sampling-status/<str:task_id>/', views.sampling_task_status, name='sampling_task_status'),
     path('sampling-form/<int:pk>/', views.get_sampling_form, name='get_sampling_form'),
     # path('decharger/<int:pk>', views.dechargement, name='decharger'),  # Echantillonnage nouveau formulaire
 

@@ -1,23 +1,26 @@
-import datetime
+"""Allocate the annual sampling report number for a warehouse city."""
 
-from django.db.models import *
+from datetime import datetime, time
 
-from enreg.models import *
+from django.db.models import Max
+from django.utils import timezone
+
+from enreg.models import Cargaison, Entrepot_echantillon, Ville
 
 
-# Numero de Dossier Annuel et unique
-def numRappEch(pk, ville):
-    d = Cargaison.objects.get(idcargaison=pk)
-    d = d.dateheurecargaison
-    d = datetime.datetime.date(d)
-    d = d.year
-    # c = Cargaison.objects.filter(dateheurecargaison__year=d, entrepot__ville=ville).aggregate(Max('numdos'))
-    c = Entrepot_echantillon.objects.filter(idcargaison__dateheurecargaison__year=d,
-                                            idcargaison__entrepot__ville=ville).aggregate(Max('numrappechauto'))
-
-    if c.get('numrappechauto__max') == None:
-        numrappechauto = 1
-    else:
-        numrappechauto = c.get('numrappechauto__max')
-        numrappechauto = numrappechauto + 1
-    return numrappechauto
+def numRappEch(cargo, ville):
+    """Call inside a transaction; the city row serializes number allocation."""
+    if not isinstance(cargo, Cargaison):
+        cargo = Cargaison.objects.get(pk=cargo)
+    city_id = ville.pk if isinstance(ville, Ville) else ville
+    Ville.objects.select_for_update().get(pk=city_id)
+    year = timezone.localtime(cargo.dateheurecargaison).year
+    tz = timezone.get_current_timezone()
+    start = timezone.make_aware(datetime.combine(datetime(year, 1, 1), time.min), tz)
+    end = timezone.make_aware(datetime.combine(datetime(year + 1, 1, 1), time.min), tz)
+    last = Entrepot_echantillon.objects.filter(
+        idcargaison__dateheurecargaison__gte=start,
+        idcargaison__dateheurecargaison__lt=end,
+        idcargaison__entrepot__ville_id=city_id,
+    ).aggregate(number=Max('numrappechauto'))['number']
+    return (last or 0) + 1

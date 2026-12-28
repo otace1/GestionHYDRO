@@ -1,0 +1,22 @@
+{% extends "django_tables2/bootstrap4.html" %}
+{% load django_tables2 i18n %}
+
+{% block pagination %}
+    {% if table.page %}
+    <nav class="cargo-pagination" aria-label="{% trans 'Pagination des cargaisons' %}">
+        <span class="cargo-pagination-current">{% trans "Page" %} {{ table.page.number }}</span>
+        <div class="cargo-pagination-actions">
+            {% if table.page.has_previous %}
+                <a href="{% querystring table.prefixed_page_field=table.page.previous_page_number %}" class="cargo-page-link">{% trans "Précédent" %}</a>
+            {% else %}
+                <span class="cargo-page-link is-disabled" aria-disabled="true">{% trans "Précédent" %}</span>
+            {% endif %}
+            {% if table.page.has_next %}
+                <a href="{% querystring table.prefixed_page_field=table.page.next_page_number %}" class="cargo-page-link">{% trans "Suivant" %}</a>
+            {% else %}
+                <span class="cargo-page-link is-disabled" aria-disabled="true">{% trans "Suivant" %}</span>
+            {% endif %}
+        </div>
+    </nav>
+    {% endif %}
+{% endblock pagination %}

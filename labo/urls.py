@@ -32,9 +32,13 @@ urlpatterns = [
     path('recherchecqr/', views.GestionImpressionLabo.recherchecqr, name='recherchecqr'),
 
     path('impression/', views.GestionImpressionLabo.affichagetableauimpression, name='impression'),
+    path('impression/archives/', views.GestionImpressionLabo.archivesImpression, name='impressionArchives'),
+    path('impression/filter-options/', views.GestionImpressionLabo.impressionFilterOptions, name='impressionFilterOptions'),
     path('impression/response/', views.responseAffichagetableauimpression, name='responseAffichagetableauimpression'),
     path('archives/response/', views.responseArchivesTableau, name='responseArchivesTableau'),
     path('impression/report/', views.responseImpressionReport, name='impressionReport'),
+    path('impression/report/status/<str:task_id>/', views.impressionReportStatus, name='impressionReportStatus'),
+    path('impression/report/download/<str:task_id>/', views.impressionReportDownload, name='impressionReportDownload'),
     # path('impression/<int:pk>', views.GestionImpressionLabo.impressioncertificat, name='print'),
     path('impression/cq/', views.impressioncertificat, name='print'),
     path('impression/confirm/', views.confirm_print, name='confirm_print'),

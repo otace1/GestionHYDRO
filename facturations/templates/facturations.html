@@ -1,417 +1,184 @@
 {% extends 'base_template/base_template.html' %}
-{% load crispy_forms_tags %}
-{% load django_tables2 %}
+{% load static crispy_forms_tags %}
 
 {% block extra_css %}
-    <style>
-        #data-table-wrapper {
-            position: relative;
-        }
-
-        .loading-spinner {
-            display: none;
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            border: 4px solid rgba(0, 0, 0, .15);
-            border-top-color: #3498db;
-            animation: spin .9s linear infinite;
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            margin: -17px 0 0 -17px;
-            z-index: 10;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg)
-            }
-        }
-
-        .action-tiles {
-            display: flex;
-            gap: .8rem;
-            flex-wrap: wrap;
-            margin-bottom: 20px;
-        }
-
-        .action-tile {
-            border: 0;
-            border-radius: 12px;
-            background: #fff;
-            padding: 12px 16px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, .05);
-            cursor: pointer;
-            transition: all .2s ease;
-            min-width: 240px;
-            border: 1px solid rgba(0, 0, 0, .05);
-        }
-
-        .action-tile:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, .1);
-            border-color: rgba(0, 123, 255, .2);
-        }
-
-        .action-tile .icon {
-            width: 42px;
-            height: 42px;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #fff;
-            font-size: 1.2rem;
-            flex-shrink: 0;
-        }
-
-        .action-tile .title {
-            font-weight: 700;
-            color: #1f2937;
-            line-height: 1.2;
-        }
-
-        .action-tile .sub {
-            font-size: .8rem;
-            color: #6b7280;
-        }
-
-        .bg-info-gradient {
-            background: linear-gradient(135deg, #0dcaf0, #0aa2c0);
-        }
-
-        .result-modal {
-            border: 0;
-            border-radius: 16px;
-            overflow: hidden;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, .2);
-        }
-
-        .result-modal__header {
-            border: 0;
-            padding: 24px 24px 16px;
-            display: flex;
-            align-items: flex-start;
-            gap: 16px;
-            background: #fff;
-        }
-
-        .result-modal__icon {
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-
-        .result-modal__icon i {
-            font-size: 22px;
-        }
-
-        .result-modal__titles {
-            flex: 1;
-        }
-
-        .result-modal__titles .modal-title {
-            font-weight: 800;
-            color: #111827;
-            margin-bottom: 2px;
-            font-size: 1.25rem;
-        }
-
-        .result-modal__subtitle {
-            color: #6b7280;
-            font-size: .9rem;
-        }
-
-        .rm-primary .result-modal__icon {
-            background: rgba(0, 123, 255, .1);
-            color: #007bff;
-        }
-
-        .rm-success .result-modal__icon {
-            background: rgba(40, 167, 69, .1);
-            color: #28a745;
-        }
-
-        .table-card {
-            border: 0;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0,0,0,.05);
-        }
-        
-        .table thead th {
-            background-color: #f8f9fa;
-            text-transform: uppercase;
-            font-size: 0.75rem;
-            letter-spacing: 0.05em;
-            font-weight: 700;
-            border-top: 0;
-            color: #4b5563;
-        }
-    </style>
+<link rel="stylesheet" href="{% static 'facturations/paiements.css' %}">
 {% endblock %}
 
 {% block content %}
-    <div class="content-header">
-        <div class="container-fluid">
-            <div class="row mb-2">
-                <div class="col-sm-6">
-                    <h1 class="m-0 page-title">PAIEMENTS</h1>
-                    <div class="text-muted small">Suivi et appurement des cargaisons</div>
-                </div>
-                <div class="col-sm-6">
-                    <ol class="breadcrumb float-sm-right">
-                        <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-                        <li class="breadcrumb-item active">Paiements</li>
-                    </ol>
-                </div>
-            </div>
+<section class="content payment-page">
+  <div class="container-fluid">
+    <header class="payment-page-header">
+      <h1>Paiements</h1>
+      <p>Suivez les cargaisons en attente d’appurement.</p>
+    </header>
+
+    <div class="payment-card">
+      <div class="payment-card-header">
+        <div>
+          <h2>Cargaisons à appurer</h2>
+          <p>Sélectionnez une cargaison pour enregistrer son BL et son paiement.</p>
         </div>
+      </div>
+      <div class="payment-card-body">
+        <div id="payment-status" class="payment-status" role="status" aria-live="polite" hidden></div>
+        <div class="payment-table-scroll">
+          <table id="data-table" class="table payment-table" style="width:100%">
+            <thead>
+              <tr>
+                <th scope="col">Date entrée</th>
+                <th scope="col">Frontière</th>
+                <th scope="col">Déclaration / T1</th>
+                <th scope="col">Importateur</th>
+                <th scope="col">Entrepôt</th>
+                <th scope="col">Produit</th>
+                <th scope="col" class="payment-number">Volume décl.</th>
+                <th scope="col">Date décharg.</th>
+                <th scope="col" class="payment-number">GSV (m³)</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+          </table>
+        </div>
+      </div>
     </div>
+  </div>
 
-    <section class="content">
-        <div class="container-fluid">
-
-            {# ===== ACTIONS ===== #}
-            <div class="action-tiles">
-                <div class="action-tile" data-toggle="modal" data-target="#upload-modal">
-                    <div class="icon bg-info-gradient"><i class="fas fa-file-upload"></i></div>
-                    <div>
-                        <div class="title">Chargement Paiements</div>
-                        <div class="sub">Importer un fichier Excel</div>
-                    </div>
-                </div>
-            </div>
-
-            {# ===== TABLE CARD ===== #}
-            <div class="card table-card">
-                <div class="card-body p-0">
-                    <div id="data-table-wrapper" class="p-3">
-                        <div class="loading-spinner"></div>
-                        <div class="table-responsive">
-                            <table id="data-table" class="table table-hover table-striped w-100 mb-0">
-                                <thead>
-                                <tr>
-                                    <th>DATE D'ENTRÉE</th>
-                                    <th>FRONTIÈRE</th>
-                                    <th>#DECL. T1E</th>
-                                    <th>IMPORTATEUR</th>
-                                    <th>ENTREPÔT</th>
-                                    <th>PRODUIT</th>
-                                    <th>VOL. DECL</th>
-                                    <th>DATE DECH.</th>
-                                    <th>VOL. À 15 (GSV)</th>
-                                    <th class="text-center">ACTION</th>
-                                </tr>
-                                </thead>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
+  <div class="modal fade payment-modal" id="appurement-modal" tabindex="-1" role="dialog" aria-labelledby="appurement-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title" id="appurement-title">Appurer une cargaison</h3>
+            <p>Renseignez le bordereau de liquidation et le paiement.</p>
+          </div>
+          <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
         </div>
-    </section>
-
-    {# ===== MODAL: APPUREMENT ===== #}
-    <div class="modal fade" id="appurement-modal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content result-modal rm-success">
-                <div class="modal-header result-modal__header">
-                    <div class="result-modal__icon">
-                        <i class="fas fa-file-invoice-dollar"></i>
-                    </div>
-                    <div class="result-modal__titles">
-                        <h5 class="modal-title">Appurement du BL</h5>
-                        <div class="result-modal__subtitle">Saisir les informations de liquidation et paiement.</div>
-                    </div>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body px-4 pb-4">
-                    {% crispy form %}
-                </div>
-            </div>
+        <div class="modal-body">
+          <div class="payment-selected"><span>Cargaison sélectionnée</span><strong id="selected-cargo">—</strong></div>
+          <div id="payment-form-error" class="payment-form-error" role="alert" hidden></div>
+          {% crispy form %}
         </div>
+      </div>
     </div>
-
-    {# ===== MODAL: UPLOAD ===== #}
-    <div class="modal fade" id="upload-modal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content result-modal rm-primary">
-                <div class="modal-header result-modal__header">
-                    <div class="result-modal__icon">
-                        <i class="fas fa-cloud-upload-alt"></i>
-                    </div>
-                    <div class="result-modal__titles">
-                        <h5 class="modal-title">Chargement Paiements</h5>
-                        <div class="result-modal__subtitle">Sélectionner le fichier des paiements (Excel).</div>
-                    </div>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body px-4">
-                    <form method="post" action="" id="upload-form" enctype="multipart/form-data">
-                        {% csrf_token %}
-                        <div class="form-group mb-4">
-                            <label for="id_excel_file" class="font-weight-bold">Fichier des paiements</label>
-                            <div class="custom-file">
-                                <input type="file" class="custom-file-input" id="id_excel_file" name="excel_file" required>
-                                <label class="custom-file-label" for="id_excel_file">Choisir le fichier...</label>
-                            </div>
-                        </div>
-                        
-                        <div class="alert alert-info py-2 small mb-4">
-                            <i class="fas fa-info-circle mr-2"></i> 
-                            Utilisez le modèle officiel pour garantir l'importation.
-                        </div>
-
-                        <div class="text-center mb-4">
-                            <a href="#" class="btn btn-outline-primary btn-sm rounded-pill px-4">
-                                <i class="fas fa-download mr-1"></i> Télécharger le modèle
-                            </a>
-                        </div>
-                        
-                        <div class="d-flex justify-content-between pb-3">
-                            <button type="button" class="btn btn-light rounded-pill px-4" data-dismiss="modal">Annuler</button>
-                            <button type="submit" class="btn btn-primary rounded-pill px-5 font-weight-bold">
-                                <i class="fas fa-upload mr-1"></i> ENREGISTRER
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-
+  </div>
+</section>
 {% endblock %}
 
 {% block extra_js %}
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@10"></script>
+<script>
+(function () {
+  const csrfToken = '{{ csrf_token }}';
+  let selectedCargoId = null;
+  const numberFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  const escapeHtml = value => $('<span>').text(value == null ? '' : String(value)).html();
 
-    <script>
-        var dataRow;
-        const csrfToken = '{{ csrf_token }}';
+  function textCell(value, type) {
+    if (type !== 'display') return value || '';
+    return value ? escapeHtml(value) : '<span class="payment-empty">—</span>';
+  }
+  function dateCell(value, type) {
+    if (type !== 'display') return value || '';
+    if (!value) return '<span class="payment-empty">—</span>';
+    const date = String(value).slice(0, 10);
+    const parts = date.split('-');
+    return parts.length === 3 ? escapeHtml(`${parts[2]}/${parts[1]}/${parts[0]}`) : escapeHtml(value);
+  }
+  function numberCell(value, type) {
+    if (type !== 'display') return value == null ? '' : value;
+    const n = Number(value);
+    return value == null || !Number.isFinite(n) ? '<span class="payment-empty">—</span>' : numberFormat.format(n);
+  }
+  function showStatus(message, error) {
+    const box = $('#payment-status');
+    box.text(message).toggleClass('is-error', !!error).prop('hidden', !message);
+  }
 
-        $(document).ready(function () {
-            // Initialize the DataTable
-            const table = $('#data-table').DataTable({
-                lengthChange: false,
-                searching: true,
-                ordering: false,
-                processing: true,
-                serverSide: true,
-                responsive: true,
-                paging: true,
-                info: true,
-                ajax: {
-                    url: "{% url 'facturationsResponse' %}",
-                    type: 'GET',
-                    beforeSend: function () {
-                        $('.loading-spinner').show();
-                    },
-                    complete: function () {
-                        $('.loading-spinner').hide();
-                    }
-                },
-                columns: [
-                    {data: 'dateheurecargaison'},
-                    {data: 'frontiere__nomville'},
-                    {data: 'declaration'},
-                    {data: 'importateur__nomimportateur'},
-                    {data: 'entrepot__nomentrepot'},
-                    {data: 'produit__nomproduit'},
-                    {data: 'volume'},
-                    {data: 'dateDechargement'},
-                    {data: 'gsvTotal'},
-                    {
-                        data: 'idcargaison',
-                        className: 'text-center',
-                        render: function (data, type, row) {
-                            return '<button class="btn btn-sm btn-info appurement-btn rounded-pill px-3" data-row-id="' + data + '"><i class="fas fa-check-circle mr-1"></i> APPURER</button>';
-                        }
-                    }
-                ],
-                language: {
-                    search: "_INPUT_",
-                    searchPlaceholder: "Rechercher...",
-                    paginate: {
-                        previous: '<i class="fas fa-chevron-left"></i>',
-                        next: '<i class="fas fa-chevron-right"></i>'
-                    }
-                }
-            });
+  $(function () {
+    $.fn.dataTable.ext.errMode = 'none';
+    const table = $('#data-table').DataTable({
+      processing: true,
+      serverSide: true,
+      deferRender: true,
+      ordering: false,
+      autoWidth: false,
+      pageLength: 20,
+      lengthMenu: [[20, 50, 100], [20, 50, 100]],
+      searchDelay: 350,
+      ajax: { url: '{% url "facturationsResponse" %}', type: 'GET' },
+      columns: [
+        { data: 'dateheurecargaison', render: dateCell },
+        { data: 'frontiere__nomville', render: textCell },
+        { data: 'declaration', render: textCell },
+        { data: 'importateur__nomimportateur', render: textCell },
+        { data: 'entrepot__nomentrepot', render: textCell },
+        { data: 'produit__nomproduit', render: textCell },
+        { data: 'volume', className: 'payment-number', render: numberCell },
+        { data: 'dateDechargement', render: dateCell },
+        { data: 'gsvTotal', className: 'payment-number', render: numberCell },
+        { data: 'idcargaison', searchable: false, render: function (value, type) {
+          if (type !== 'display') return value;
+          const id = Number(value);
+          return Number.isSafeInteger(id) && id > 0
+            ? `<button type="button" class="payment-action" data-row-id="${id}"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> Appurer</button>`
+            : '';
+        } }
+      ],
+      language: {
+        lengthMenu: 'Afficher _MENU_ lignes',
+        search: 'Rechercher :',
+        searchPlaceholder: 'Déclaration, camion, importateur…',
+        info: '_START_–_END_ sur _TOTAL_ cargaisons',
+        infoFiltered: '(sur _MAX_ au total)',
+        infoEmpty: 'Aucune cargaison',
+        emptyTable: 'Aucune cargaison à appurer',
+        zeroRecords: 'Aucune cargaison pour cette recherche',
+        processing: 'Chargement des cargaisons…',
+        paginate: { previous: 'Précédent', next: 'Suivant' }
+      },
+      dom: "<'payment-table-tools'<'payment-table-length'l><'payment-table-search'f>>" +
+           "<'payment-table-scroll-inner't>" +
+           "<'payment-table-footer'<'payment-table-info'i><'payment-table-pages'p>>"
+    });
 
-            // Handle custom file input label
-            $('.custom-file-input').on('change', function() {
-                let fileName = $(this).val().split('\\').pop();
-                $(this).next('.custom-file-label').addClass("selected").html(fileName);
-            });
-
-            // Event listener for opening the modal
-            $('#data-table').on('click', '.appurement-btn', function () {
-                dataRow = $(this).data('row-id');
-                $('#appurement-modal').modal('show');
-            });
-
-            // Submit appurement form via AJAX
-            $('#post-form').submit(function (e) {
-                e.preventDefault();
-                var pk = dataRow;
-                var APIurl = "{% url 'saisiebl' %}";
-                
-                // Ensure hidden PK is added if not present
-                if ($(this).find('input[name="pk"]').length === 0) {
-                    $(this).append($('<input type="hidden" name="pk">').val(pk));
-                } else {
-                    $(this).find('input[name="pk"]').val(pk);
-                }
-
-                var SerializedData = $(this).serialize();
-                
-                Swal.fire({
-                    title: 'Traitement en cours...',
-                    allowOutsideClick: false,
-                    showConfirmButton: false,
-                    onBeforeOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
-
-                $.ajax({
-                    url: APIurl,
-                    type: "POST",
-                    data: SerializedData,
-                    headers: {
-                        'X-CSRFToken': csrfToken,
-                    },
-                    success: function (response) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Succès',
-                            text: 'L\'opération a été effectuée avec succès !',
-                        }).then((result) => {
-                            $('#appurement-modal').modal('hide');
-                            table.ajax.reload();
-                        });
-                    },
-                    error: function (error) {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Erreur',
-                            text: 'Une erreur est survenue lors du traitement !',
-                        });
-                    }
-                });
-            });
-        });
-    </script>
+    $('#data-table').on('error.dt', function (_event, _settings, _code, message) {
+      const data = table.ajax.json();
+      showStatus((data && data.error) || 'Le registre ne peut pas être chargé. Réessayez.', true);
+      if (!data || !data.error) console.error('Paiements:', message);
+    });
+    $('#data-table').on('click', '.payment-action', function () {
+      const row = table.row($(this).closest('tr')).data();
+      if (!row) return;
+      selectedCargoId = row.idcargaison;
+      const label = row.declaration || row.idcargaison;
+      $('#selected-cargo').text(`${label} · ${row.importateur__nomimportateur || 'Importateur non renseigné'}`);
+      $('#payment-form-error').prop('hidden', true).text('');
+      $('#post-form')[0].reset();
+      $('#appurement-modal').modal('show');
+    });
+    $('#appurement-modal').on('hidden.bs.modal', function () { selectedCargoId = null; });
+    $('#post-form').on('submit', function (event) {
+      event.preventDefault();
+      if (!selectedCargoId) return;
+      const form = $(this);
+      const submit = form.find('[type="submit"]');
+      submit.prop('disabled', true);
+      $('#payment-form-error').prop('hidden', true).text('');
+      $.ajax({
+        url: '{% url "saisiebl" %}', type: 'POST',
+        data: form.serialize() + '&pk=' + encodeURIComponent(selectedCargoId),
+        headers: { 'X-CSRFToken': csrfToken }
+      }).done(function () {
+        $('#appurement-modal').modal('hide');
+        showStatus('Appurement enregistré.', false);
+        table.ajax.reload(null, false);
+      }).fail(function (xhr) {
+        const payload = xhr.responseJSON || {};
+        const fieldMessages = payload.fields ? Object.values(payload.fields).flat().join(' ') : '';
+        $('#payment-form-error').text([payload.error || 'L’appurement a échoué.', fieldMessages].filter(Boolean).join(' ')).prop('hidden', false);
+      }).always(function () { submit.prop('disabled', false); });
+    });
+  });
+})();
+</script>
 {% endblock %}

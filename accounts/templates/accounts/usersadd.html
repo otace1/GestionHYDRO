@@ -1,22 +1,29 @@
-{% extends 'base_useradd_layout.html' %}
-{% load crispy_forms_tags %}
-
-
-{% block content %}
-    <form method="post">
-        <div class="card-body">
-            <form method="post">
-                {% csrf_token %}
-
-                {{ form | crispy }}
-
-        </div>
-        <div class="card-footer">
-            <button type="submit" class="btn btn-primary">Enregistrer</button>
-        </div>
-    </form>
+{% extends 'base_template/base_template.html' %}
+{% load crispy_forms_tags i18n %}
+{% block extra_css %}
+<style>
+.user-create { color:#19364b; }
+.user-create-head { background:#183c59; border-left:5px solid #3fa4bd; color:#fff; padding:18px 22px; border-radius:7px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.user-create-head h1 { font-size:1.35rem; font-weight:700; margin:0; }
+.user-create-head p { color:#d6e7f0; font-size:.83rem; margin:3px 0 0; }
+.user-create-head a { border-color:#b7d0df; color:#fff; }
+.user-create .card { border:1px solid #dce5ec; border-radius:7px; box-shadow:none; }
+.user-create .card-header { background:#edf3f7; border-bottom:1px solid #dce5ec; padding:10px 14px; font-size:.95rem; font-weight:700; }
+.user-create .card-body { padding:18px; }
+.user-create label { font-size:.82rem; font-weight:600; }
+.user-create .form-control { height:36px; font-size:.85rem; border-color:#cfdae3; }
+@media(max-width:575px) { .user-create-head { flex-direction:column; align-items:stretch; } }
+</style>
 {% endblock %}
-
-
-
-
+{% block content %}
+<section class="content user-create"><div class="container-fluid">
+  <div class="user-create-head"><div><h1>{% trans "Ajouter un utilisateur" %}</h1><p>{% trans "Identité, fonction et droits d’accès" %}</p></div><a href="{% url 'userslist' %}" class="btn btn-sm btn-outline-light"><i class="fas fa-arrow-left mr-1"></i>{% trans "Tous les utilisateurs" %}</a></div>
+  <div class="card">
+    <div class="card-header">{% trans "Nouveau compte" %}</div>
+    <div class="card-body">
+      <p class="small text-muted">{% trans "Renseignez les informations du compte. Vous pourrez ajouter les affectations après sa création." %}</p>
+      <form method="post">{% csrf_token %}{{ form|crispy }}<button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-user-plus mr-1"></i>{% trans "Créer l’utilisateur" %}</button></form>
+    </div>
+  </div>
+</div></section>
+{% endblock %}

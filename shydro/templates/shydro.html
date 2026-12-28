@@ -1,202 +1,107 @@
-{# templates/shydro/gestionRequisitions.html (REDESIGN - Bootstrap 4 / AdminLTE) #}
 {% extends 'base_template/base_template.html' %}
 
 {% block content %}
-  <!-- PAGE HEADER -->
-  <div class="content-header">
-    <div class="container-fluid">
-      <div class="d-flex align-items-center justify-content-between flex-wrap">
-        <div class="mb-2">
-          <h1 class="m-0 text-dark page-title font-weight-bold">Gestion des réquisitions</h1>
-          <div class="text-muted small">Contrôle des Hydrocarbures • Suivi opérationnel</div>
+  <section class="content hydro-page">
+    <div class="hydro-shell">
+      <header class="hydro-header">
+        <div>
+          <h1>Gestion des réquisitions</h1>
+          <p>Suivez les cargaisons et préparez les réquisitions Hydro.</p>
         </div>
-        <ol class="breadcrumb mb-2 bg-transparent p-0">
-          <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-          <li class="breadcrumb-item active">Contrôle des Hydrocarbures</li>
-          <li class="breadcrumb-item active">Réquisitions</li>
-        </ol>
-      </div>
-    </div>
-  </div>
-
-  <section class="content">
-    <div class="container-fluid">
+      </header>
 
       <style>
-        /* =========================
-           KPI (display-only)
-           ========================= */
-        .kpi-grid .col { margin-bottom: 12px; }
-
-        /* Not clickable / no hover affordance */
-        .kpi-card,
-        .kpi-card * {
-          cursor: default !important;
-        }
-        .kpi-card {
-          border-radius: 16px;
-          overflow: hidden;
-          border: 1px solid rgba(0,0,0,.06);
-          box-shadow: 0 10px 26px rgba(0,0,0,.06);
-          background: #fff;
-          height: 100%;
-          user-select: none;
-        }
-
-        .kpi-card__body{
-          display:flex;
-          align-items:center;
-          gap:12px;
-          padding: 14px 14px 12px 14px;
-        }
-
-        .kpi-icon{
-          width:46px;height:46px;border-radius:14px;
-          display:flex;align-items:center;justify-content:center;
-          color:#fff;
-          flex:0 0 auto;
-        }
-
-        .kpi-meta{ min-width:0; flex:1; }
-        .kpi-title{
-          font-size:.84rem;
-          color:#6c757d;
-          margin:0;
-          line-height:1.1;
-          white-space:nowrap;
-          overflow:hidden;
-          text-overflow:ellipsis;
-        }
-
-        /* ✅ Stylish number (big + badge-like) */
-        .kpi-value{
-          margin-top:6px;
-          display:flex;
-          align-items:baseline;
-          gap:8px;
-        }
-        .kpi-number{
-          font-weight: 900;
-          font-size: 1.55rem;
-          line-height: 1;
-          letter-spacing: .2px;
-          color:#111827;
-        }
-        .kpi-pill{
-          display:inline-flex;
-          align-items:center;
-          height: 22px;
-          padding: 0 10px;
-          border-radius: 999px;
-          font-size: .75rem;
-          font-weight: 800;
-          letter-spacing: .4px;
-          text-transform: uppercase;
-          border: 1px solid rgba(0,0,0,.06);
-          background: rgba(0,0,0,.03);
-          color:#374151;
-          white-space:nowrap;
-        }
-
-        /* Soft backgrounds */
-        .bg-soft-info    { background: rgba(23,162,184,.10); }
-        .bg-soft-success { background: rgba(40,167,69,.10); }
-        .bg-soft-warning { background: rgba(255,193,7,.18); }
-        .bg-soft-danger  { background: rgba(220,53,69,.12); }
-        .bg-soft-dark    { background: rgba(52,58,64,.10); }
-
-        .ico-info    { background:#17a2b8; }
-        .ico-success { background:#28a745; }
-        .ico-warning { background:#ffc107; color:#212529; }
-        .ico-danger  { background:#dc3545; }
-        .ico-dark    { background:#343a40; }
-
-        /* =========================
-           Toolbar / Filters
-           ========================= */
-        .action-bar{
-          position: sticky;
-          top: 0;
-          z-index: 100;
-          background: #f4f6f9;
-          padding: 10px 0;
-          border-bottom: 1px solid rgba(0,0,0,.06);
-          margin-bottom: 10px;
-        }
-        .action-bar .card{
-          border-radius: 14px;
-          border: 1px solid rgba(0,0,0,.06);
-          box-shadow: 0 10px 26px rgba(0,0,0,.05);
-        }
-        .action-bar .card-body{ padding: 10px; }
-        .btn-pill{ border-radius: 999px; padding-left: 14px; padding-right: 14px; }
-
-        .filters-bar { display:flex; gap:.5rem; flex-wrap:wrap; }
-        .chip{
-          background:#eef6ff;
-          border:1px solid #cfe6ff;
-          border-radius:999px;
-          padding:6px 10px;
-          font-size:.86rem;
-          display:inline-flex;
-          align-items:center;
-          gap:8px;
-        }
-        .chip b{ font-weight:900; }
-        .chip button{
-          border:0; background:none;
-          font-weight:900; cursor:pointer; opacity:.75;
-        }
-        .chip button:hover{ opacity:1; }
-
-        /* =========================
-           Table / Spinner / Empty
-           ========================= */
+        .hydro-page { width: 100%; padding: 20px 22px 28px; color: #173844; }
+        .hydro-shell { width: 100%; }
+        .hydro-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+        .hydro-header h1 { margin: 0; color: #173844; font-size: 1.55rem; font-weight: 700; line-height: 1.2; }
+        .hydro-header p { margin: 4px 0 0; color: #60767f; font-size: .9rem; }
+        .hydro-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 16px; border: 1px solid #d9e3e6; border-radius: 8px; background: #fff; overflow: hidden; }
+        .hydro-stat { min-width: 0; padding: 13px 15px; }
+        .hydro-stat + .hydro-stat { border-left: 1px solid #d9e3e6; }
+        .hydro-stat strong { display: block; margin-bottom: 3px; color: #173844; font-size: 1.45rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+        .hydro-stat span { display: block; color: #60767f; font-size: .8rem; line-height: 1.25; }
+        .hydro-stat--total { background: #edf5f5; }
+        .hydro-stat--total strong { color: #165c63; }
+        .hydro-register { border: 1px solid #d9e3e6; border-radius: 8px; background: #fff; overflow: hidden; }
+        .hydro-register-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-bottom: 1px solid #d9e3e6; }
+        .hydro-register-head h2 { margin: 0; color: #173844; font-size: 1.05rem; font-weight: 700; }
+        .hydro-register-head p { margin: 3px 0 0; color: #60767f; font-size: .82rem; }
+        .hydro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .hydro-actions .btn { min-height: 36px; padding: 6px 12px; border-radius: 5px; font-size: .86rem; font-weight: 600; white-space: nowrap; }
+        .hydro-actions .btn-primary, .hydro-filter-modal .btn-primary { border-color: #147d83; background: #147d83; }
+        .hydro-actions .btn-primary:hover, .hydro-filter-modal .btn-primary:hover { border-color: #0f6469; background: #0f6469; }
+        #filters-count { padding: 4px 7px; border: 1px solid #cce2e4; border-radius: 5px; background: #e9f3f4; color: #165c63; font-size: .78rem; font-weight: 600; }
+        .filters-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 11px 16px; border-bottom: 1px solid #d9e3e6; background: #f8fafb; }
+        .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 7px; border: 1px solid #d9e3e6; border-radius: 5px; background: #fff; color: #425d66; font-size: .79rem; }
+        .chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #173844; font-weight: 600; }
+        .chip button { border: 0; background: transparent; color: #60767f; cursor: pointer; font-size: 1rem; line-height: 1; }
+        .chip button:hover { color: #173844; }
+        .hydro-register-body { padding: 0 16px 12px; }
+        .empty-state { margin: 18px 0 4px; padding: 22px; border: 1px dashed #cbd9dd; border-radius: 6px; background: #f8fafb; text-align: center; }
+        .empty-state h6 { margin: 0 0 5px; color: #173844; font-size: .99rem; font-weight: 700; }
+        .empty-state p { margin: 0; color: #60767f; font-size: .86rem; }
         #data-table-wrapper { position: relative; }
-        .loading-spinner{
-          display:none;
-          width:34px;height:34px;border-radius:50%;
-          border:4px solid rgba(0,0,0,.15);
-          border-top-color:#3498db;
-          animation: spin .9s linear infinite;
-          position:absolute; top:50%; left:50%;
-          margin:-17px 0 0 -17px;
-          z-index:10;
-        }
-        @keyframes spin { to { transform: rotate(360deg) } }
-        .table-scroll { overflow-x:auto; }
-
-        .empty-state{
-          border:1px dashed rgba(0,0,0,.25);
-          border-radius:14px;
-          padding:18px;
-          background:#fff;
-        }
-        .empty-state h6{ font-weight:900; color:#111827; }
-        .empty-state p{ margin:0; color:#6c757d; }
-
-        /* =========================
-           Result modal (kept)
-           ========================= */
-        .result-modal{ border:0; border-radius:16px; overflow:hidden; box-shadow: 0 18px 60px rgba(0,0,0,.22); }
-        .result-modal__header{ border:0; padding:18px 18px 12px 18px; display:flex; align-items:flex-start; gap:14px; background:#fff; }
-        .result-modal__icon{ width:44px;height:44px; border-radius:14px; display:flex;align-items:center;justify-content:center; background: rgba(0,123,255,.10); color:#0b5ed7; flex:0 0 auto; }
-        .result-modal__icon i{ font-size:20px; }
+        .hydro-table-scroll { overflow-x: auto; }
+        .loading-spinner { display: none; position: absolute; z-index: 10; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 3px solid #d9e3e6; border-top-color: #147d83; border-radius: 50%; animation: hydro-spin .9s linear infinite; }
+        @keyframes hydro-spin { to { transform: rotate(360deg); } }
+        .hydro-page #data-table { width: 100% !important; min-width: 1200px; margin: 0; table-layout: fixed; color: #173844; font-size: .83rem; }
+        .hydro-page #data-table th { padding: 9px 11px; border-top: 0; border-bottom: 1px solid #cbd9dd; background: #f4f7f8; color: #425d66; font-size: .77rem; font-weight: 700; white-space: nowrap; }
+        .hydro-page #data-table td { padding: 7px 10px; border-top: 1px solid #e7eef0; vertical-align: middle; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hydro-page #data-table tbody tr:nth-child(even) { background: #fbfcfc; }
+        .hydro-page #data-table tbody tr:hover { background: #eef6f6; }
+        .hydro-page #data-table td:nth-child(7), .hydro-page #data-table th:nth-child(7) { text-align: right; }
+        .hydro-page #data-table .cell-date, .hydro-page #data-table .cell-volume { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .hydro-page #data-table .req-control { display: flex; align-items: center; gap: 6px; }
+        .hydro-page #data-table .req-control .form-control { min-width: 0; height: 34px; padding: 5px 8px; border: 1px solid #cbd9dd; border-radius: 5px; font-size: .82rem; }
+        .hydro-page #data-table .req-control .form-control:focus { border-color: #147d83; box-shadow: 0 0 0 2px rgba(20,125,131,.18); }
+        .hydro-page #data-table .req-control .btn { flex: none; min-height: 34px; padding: 5px 9px; border: 1px solid #147d83; border-radius: 5px; background: #147d83; color: #fff; font-size: .8rem; font-weight: 600; }
+        .hydro-page #data-table .req-control .btn:hover { border-color: #0f6469; background: #0f6469; }
+        .hydro-page #data-table .req-complete { display: inline-block; max-width: 100%; padding: 5px 8px; border: 1px solid #cce2e4; border-radius: 5px; background: #e9f3f4; color: #165c63; font-size: .8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+        .hydro-page .hydro-table-tools { display: flex; justify-content: flex-end; padding: 12px 0 10px; }
+        .hydro-page .dataTables_filter { float: none; text-align: right; }
+        .hydro-page .dataTables_filter label { margin: 0; color: #425d66; font-size: .82rem; font-weight: 600; }
+        .hydro-page .dataTables_filter input { min-height: 34px; margin-left: 7px; padding: 5px 9px; border: 1px solid #cbd9dd; border-radius: 5px; font-size: .84rem; }
+        .hydro-page .hydro-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 0; }
+        .hydro-page .dataTables_info { padding: 0 !important; color: #60767f; font-size: .8rem; }
+        .hydro-page .dataTables_paginate { margin: 0; padding: 0; }
+        .hydro-page .pagination { margin: 0; padding: 0; }
+        .hydro-page .dataTables_paginate .paginate_button .page-link { min-height: 33px; margin: 0 0 0 7px; padding: 5px 11px; border: 1px solid #cbd9dd; border-radius: 5px !important; background: #fff; color: #173844; font-size: .82rem; font-weight: 600; box-shadow: none; }
+        .hydro-page .dataTables_paginate .paginate_button .page-link:hover { background: #f4f7f8; color: #173844; }
+        .hydro-page .dataTables_paginate .paginate_button.disabled .page-link { border-color: #e7eef0 !important; background: #f8fafb !important; color: #94a4aa !important; }
+        .hydro-table-scroll-cue { display: none; margin: 10px 0 0; color: #60767f; font-size: .78rem; }
+        .hydro-filter-modal .modal-content { border: 1px solid #d9e3e6; border-radius: 8px; overflow: hidden; }
+        .hydro-filter-modal .modal-header, .hydro-filter-modal .modal-footer { border-color: #d9e3e6; background: #fff; }
+        .hydro-filter-modal .modal-title { color: #173844; font-size: 1.13rem; font-weight: 700; }
+        .hydro-filter-modal .modal-body { background: #f8fafb; }
+        .hydro-filter-modal .form-group label { margin-bottom: 4px; color: #425d66; font-size: .82rem; font-weight: 600; }
+        .hydro-filter-modal .form-control { min-height: 37px; height: 37px; border: 1px solid #cbd9dd; border-radius: 5px; background-color: #fff; color: #173844; font-size: .87rem; }
+        .hydro-filter-modal .form-control:focus { border-color: #147d83; box-shadow: 0 0 0 2px rgba(20,125,131,.18); }
+        .hydro-filter-modal .btn { border-radius: 5px; font-size: .86rem; font-weight: 600; }
+        .hydro-page :focus-visible, .hydro-filter-modal :focus-visible { outline: 2px solid #147d83; outline-offset: 2px; }
+        @media (max-width: 1100px) { .hydro-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hydro-stat:nth-child(4) { border-left: 0; } .hydro-stat:nth-child(n+4) { border-top: 1px solid #d9e3e6; } }
+        @media (max-width: 767px) { .hydro-page { padding: 14px 12px 24px; } .hydro-register-head { align-items: stretch; flex-direction: column; } .hydro-actions .btn-primary { flex: 1; } .hydro-table-scroll-cue.is-visible { display: block; } .hydro-page .hydro-table-footer { align-items: stretch; flex-direction: column; } .hydro-page .dataTables_filter { width: 100%; text-align: left; } }
+        @media (max-width: 500px) { .hydro-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hydro-stat:nth-child(odd) { border-left: 0; } .hydro-stat:nth-child(even) { border-left: 1px solid #d9e3e6; } .hydro-stat:nth-child(n+3) { border-top: 1px solid #d9e3e6; } }
+        @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; } }
+        .result-modal{ border:1px solid #d9e3e6; border-radius:8px; overflow:hidden; box-shadow: 0 20px 55px rgba(15,43,54,.18); }
+        .result-modal__header{ border-bottom:1px solid #d9e3e6; padding:15px 18px; display:flex; align-items:flex-start; gap:12px; background:#fff; }
+        .result-modal__icon{ width:36px;height:36px; border-radius:6px; display:flex;align-items:center;justify-content:center; background:#e9f3f4; color:#165c63; flex:0 0 auto; }
+        .result-modal__icon i{ font-size:16px; }
         .result-modal__titles{ flex:1; min-width:0; }
-        .result-modal__titles .modal-title{ font-weight:900; color:#111827; line-height:1.1; }
-        .result-modal__subtitle{ margin-top:4px; color:#6b7280; font-size:.9rem; }
+        .result-modal__titles .modal-title{ font-weight:700; color:#173844; line-height:1.2; font-size:1.1rem; }
+        .result-modal__subtitle{ margin-top:3px; color:#60767f; font-size:.84rem; }
         .result-modal__close{ margin:-2px -2px 0 auto; opacity:.7; }
         .result-modal__close:hover{ opacity:1; }
-        .result-modal__footer{ border:0; padding:12px 18px 18px 18px; background:#fff; }
+        .result-modal__footer{ border-top:1px solid #d9e3e6; padding:10px 18px; background:#fff; }
 
-        .success-card{ border:1px solid rgba(25,135,84,.18); background: rgba(25,135,84,.06); border-radius:14px; padding:14px; }
-        .success-card__title{ font-weight:800; color:#0f5132; margin-bottom:6px; }
-        .success-card__text{ color:#1f2937; margin:0; }
+        .success-card{ border:1px solid #cce2e4; background:#f4f9f9; border-radius:6px; padding:13px; }
+        .success-card__title{ font-weight:700; color:#165c63; margin-bottom:5px; }
+        .success-card__text{ color:#173844; margin:0; }
 
         .dossier-box{
           margin-top:12px;
-          border-radius:14px;
-          border:1px solid rgba(25,135,84,.22);
+          border-radius:6px;
+          border:1px solid #d9e3e6;
           background:#fff;
           padding:12px;
           display:flex;
@@ -205,16 +110,15 @@
           gap:10px;
           flex-wrap:wrap;
         }
-        .dossier-label{ font-size:.78rem; color:#6b7280; margin-bottom:4px; }
+        .dossier-label{ font-size:.78rem; color:#60767f; margin-bottom:4px; }
         .dossier-badge{
           display:inline-block;
           padding:.45rem .7rem;
-          border-radius:999px;
-          background: rgba(25,135,84,.10);
-          border: 1px solid rgba(25,135,84,.22);
-          color:#0f5132;
-          font-weight:900;
-          letter-spacing:.3px;
+          border-radius:5px;
+          background:#e9f3f4;
+          border: 1px solid #cce2e4;
+          color:#165c63;
+          font-weight:700;
           font-size:.95rem;
         }
 
@@ -223,167 +127,57 @@
         .rm-warning .result-modal__icon{ background: rgba(255,193,7,.18); color:#b45309; }
       </style>
 
-      <!-- KPI GRID (display-only) -->
-      <div class="row kpi-grid">
-        <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-          <div class="kpi-card">
-            <div class="kpi-card__body bg-soft-info">
-              <div class="kpi-icon ico-info"><i class="fas fa-vial"></i></div>
-              <div class="kpi-meta">
-                <p class="kpi-title">En attente d’échantillonnage</p>
-                <div class="kpi-value">
-                  <span class="kpi-number">{{ e }}</span>
-                  <span class="kpi-pill"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+      <section class="hydro-summary" aria-label="Vue d’ensemble des cargaisons">
+        <div class="hydro-stat hydro-stat--total"><strong>{{ c|default:0 }}</strong><span>Total des cargaisons</span></div>
+        <div class="hydro-stat"><strong>{{ e|default:0 }}</strong><span>À échantillonner</span></div>
+        <div class="hydro-stat"><strong>{{ p|default:0 }}</strong><span>Réception labo</span></div>
+        <div class="hydro-stat"><strong>{{ l|default:0 }}</strong><span>Résultats labo</span></div>
+        <div class="hydro-stat"><strong>{{ i|default:0 }}</strong><span>Inspection</span></div>
+        <div class="hydro-stat"><strong>{{ d|default:0 }}</strong><span>Déchargement</span></div>
+      </section>
 
-        <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-          <div class="kpi-card">
-            <div class="kpi-card__body bg-soft-success">
-              <div class="kpi-icon ico-success"><i class="fas fa-flask"></i></div>
-              <div class="kpi-meta">
-                <p class="kpi-title">En attente réception labo</p>
-                <div class="kpi-value">
-                  <span class="kpi-number">{{ p }}</span>
-                  <span class="kpi-pill"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-          <div class="kpi-card">
-            <div class="kpi-card__body bg-soft-warning">
-              <div class="kpi-icon ico-warning"><i class="fas fa-clipboard-check"></i></div>
-              <div class="kpi-meta">
-                <p class="kpi-title">En attente résultats</p>
-                <div class="kpi-value">
-                  <span class="kpi-number">{{ l }}</span>
-                  <span class="kpi-pill"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-          <div class="kpi-card">
-            <div class="kpi-card__body bg-soft-danger">
-              <div class="kpi-icon ico-danger"><i class="fas fa-search"></i></div>
-              <div class="kpi-meta">
-                <p class="kpi-title">En attente inspection</p>
-                <div class="kpi-value">
-                  <span class="kpi-number">{{ i }}</span>
-                  <span class="kpi-pill"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-          <div class="kpi-card">
-            <div class="kpi-card__body bg-soft-danger">
-              <div class="kpi-icon ico-danger"><i class="fas fa-truck-loading"></i></div>
-              <div class="kpi-meta">
-                <p class="kpi-title">En attente déchargement</p>
-                <div class="kpi-value">
-                  <span class="kpi-number">{{ d }}</span>
-                  <span class="kpi-pill"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-md-4 col-lg-2">
-          <div class="kpi-card">
-            <div class="kpi-card__body bg-soft-dark">
-              <div class="kpi-icon ico-dark"><i class="fas fa-layer-group"></i></div>
-              <div class="kpi-meta">
-                <p class="kpi-title">Total des cargaisons</p>
-                <div class="kpi-value">
-                  <span class="kpi-number">{{ c }}</span>
-                  <span class="kpi-pill">Total</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-
-      <!-- ACTION BAR -->
-      <div class="action-bar">
-        <div class="card">
-          <div class="card-body d-flex align-items-center justify-content-between flex-wrap" style="gap:8px;">
-            <div class="d-flex align-items-center flex-wrap" style="gap:8px;">
-              <button class="btn btn-primary btn-pill" data-toggle="modal" data-target="#filtersModal">
-                <i class="fas fa-filter"></i> Filtres
-              </button>
-
-              <button class="btn btn-outline-secondary btn-pill" id="btn-clear" type="button">
-                <i class="fas fa-undo"></i> Effacer
-              </button>
-
-              <span class="badge badge-light" id="filters-count" style="display:none;">
-                <i class="fas fa-tag"></i> <span id="filters-count-val">0</span> filtre(s)
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- ACTIVE FILTERS -->
-        <div id="active-filters" class="filters-bar mt-2" style="display:none"></div>
-      </div>
-
-      <!-- MAIN TABLE CARD -->
-      <div class="card" style="border-radius:14px; box-shadow:0 10px 26px rgba(0,0,0,.05); border:1px solid rgba(0,0,0,.06);">
-        <div class="card-header d-flex align-items-center justify-content-between flex-wrap" style="gap:8px;">
+      <section class="hydro-register" aria-labelledby="hydro-register-title">
+        <div class="hydro-register-head">
           <div>
-            <h5 class="mb-0 font-weight-bold">En attente de réquisition</h5>
-            <small class="text-muted">Le tableau charge uniquement les données filtrées (performance optimale)</small>
+            <h2 id="hydro-register-title">En attente de réquisition</h2>
+            <p>Consultez les cargaisons par date, frontière, fournisseur ou dossier.</p>
           </div>
-          <div class="text-muted small">
-            <i class="fas fa-info-circle"></i> Applique un filtre pour afficher les données
+          <div class="hydro-actions">
+            <span id="filters-count" style="display:none;"><span id="filters-count-val">0</span> filtre(s)</span>
+            <button class="btn btn-primary" type="button" data-toggle="modal" data-target="#filtersModal">
+              <i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtres
+            </button>
+            <button class="btn btn-outline-secondary" id="btn-clear" type="button">Effacer les filtres</button>
           </div>
         </div>
-
-        <div class="card-body">
-          <!-- EMPTY STATE -->
+        <div id="active-filters" class="filters-bar" style="display:none"></div>
+        <div class="hydro-register-body">
           <div id="empty-state" class="empty-state">
-            <h6 class="mb-1">Aucune donnée chargée</h6>
-            <p>
-              Cliquez sur <b>Filtres</b>, sélectionnez au moins un filtre, puis cliquez sur <b>Appliquer</b>.
-              <br>Le système évite volontairement le chargement total pour prévenir les lenteurs.
-            </p>
+            <h6>Aucune cargaison affichée</h6>
+            <p>Choisissez au moins un filtre pour consulter les réquisitions.</p>
           </div>
-
-          <!-- TABLE -->
-          <div id="data-table-wrapper" class="table-scroll mt-3">
-            <div class="loading-spinner"></div>
-
-            <table id="data-table" class="table table-hover table-bordered" style="display:none;width:100%">
+          <div id="hydro-table-error" class="alert alert-danger mt-3 mb-0" role="alert" style="display:none"></div>
+          <p class="hydro-table-scroll-cue">Faites défiler le tableau pour voir toutes les colonnes.</p>
+          <div id="data-table-wrapper">
+            <div class="loading-spinner" aria-hidden="true"></div>
+            <table id="data-table" class="table table-hover" style="display:none;width:100%">
+              <caption class="sr-only">Cargaisons en attente de réquisition</caption>
               <thead>
                 <tr>
-                  <th>Date entrée</th>
+                  <th>Date</th>
+                  <th>Immatriculation</th>
+                  <th>Déclaration</th>
                   <th>Fournisseur</th>
                   <th>Entrepôt</th>
                   <th>Produit</th>
                   <th>Volume</th>
-                  <th>Immatriculation</th>
-                  <th>Déclaration</th>
                   <th>Réquisition</th>
                 </tr>
               </thead>
             </table>
           </div>
         </div>
-      </div>
+      </section>
 
       <!-- RESULT MODAL (kept) -->
       <div class="modal fade" id="result-modal" tabindex="-1" role="dialog" aria-hidden="true">
@@ -410,97 +204,90 @@
       </div>
 
       <!-- FILTER MODAL -->
-      <div class="modal fade" id="filtersModal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal fade hydro-filter-modal" id="filtersModal" tabindex="-1" role="dialog" aria-labelledby="hydro-filter-title" aria-hidden="true">
         <div class="modal-dialog modal-lg" role="document">
-          <div class="modal-content" style="border-radius:14px; overflow:hidden;">
+          <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title"><i class="fas fa-filter"></i> Filtres avancés</h5>
+              <h5 class="modal-title" id="hydro-filter-title">Filtrer les cargaisons</h5>
               <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
                 <span aria-hidden="true">&times;</span>
               </button>
             </div>
 
             <div class="modal-body">
-              <div class="alert alert-light border mb-3" style="border-radius:12px;">
-                <div class="d-flex align-items-center" style="gap:10px;">
-                  <i class="fas fa-bolt text-primary"></i>
-                  <div class="small text-muted">
-                    Pour la performance, <b>au moins un filtre</b> est requis pour charger les données.
-                  </div>
-                </div>
-              </div>
+              <p class="small text-muted mb-3">Sélectionnez au moins un critère pour afficher les cargaisons.</p>
 
               <div class="row">
-                <div class="col-md-3">
-                  <label>Date début</label>
+                <div class="form-group col-md-3">
+                  <label for="flt_date_from">Date début</label>
                   <input type="date" id="flt_date_from" class="form-control">
                 </div>
-                <div class="col-md-3">
-                  <label>Date fin</label>
+                <div class="form-group col-md-3">
+                  <label for="flt_date_to">Date fin</label>
                   <input type="date" id="flt_date_to" class="form-control">
                 </div>
 
-                <div class="col-md-6">
-                  <label>Frontière</label>
+                <div class="form-group col-md-6">
+                  <label for="flt_frontiere">Frontière</label>
                   <select id="flt_frontiere" class="form-control">
                     <option value="">Toutes</option>
                     {% for f in frontieres %}
-                      <option value="{{ f.nomville }}">{{ f.nomville }}</option>
+                      <option value="{{ f.pk }}">{{ f.nomville }}</option>
                     {% endfor %}
                   </select>
                 </div>
 
-                <div class="col-md-6 mt-3">
-                  <label>Fournisseur</label>
+                <div class="form-group col-md-6">
+                  <label for="flt_importateur">Fournisseur</label>
                   <select id="flt_importateur" class="form-control">
                     <option value="">Tous</option>
                     {% for f in fournisseurs %}
-                      <option value="{{ f.nomimportateur }}">{{ f.nomimportateur }}</option>
+                      <option value="{{ f.pk }}">{{ f.nomimportateur }}</option>
                     {% endfor %}
                   </select>
                 </div>
 
-                <div class="col-md-6 mt-3">
-                  <label>Entrepôt</label>
+                <div class="form-group col-md-6">
+                  <label for="flt_entrepot">Entrepôt</label>
                   <select id="flt_entrepot" class="form-control">
                     <option value="">Tous</option>
                     {% for e in entrepots %}
-                      <option value="{{ e.nomentrepot }}">{{ e.nomentrepot }}</option>
+                      <option value="{{ e.pk }}">{{ e.nomentrepot }}</option>
                     {% endfor %}
                   </select>
                 </div>
 
-                <div class="col-md-6 mt-3">
-                  <label>Produit</label>
+                <div class="form-group col-md-6">
+                  <label for="flt_produit">Produit</label>
                   <select id="flt_produit" class="form-control">
                     <option value="">Tous</option>
                     {% for p in produits %}
-                      <option value="{{ p.nomproduit }}">{{ p.nomproduit }}</option>
+                      <option value="{{ p.pk }}">{{ p.nomproduit }}</option>
                     {% endfor %}
                   </select>
                 </div>
 
-                <div class="col-md-6 mt-3">
-                  <label>Immatriculation</label>
-                  <input id="flt_immat" class="form-control" placeholder="Ex: 1234ABC">
+                <div class="form-group col-md-6">
+                  <label for="flt_immat">Immatriculation</label>
+                  <input id="flt_immat" class="form-control" minlength="2" maxlength="200" placeholder="Ex: 1234ABC">
                 </div>
 
-                <div class="col-md-6 mt-3">
-                  <label>Déclaration</label>
-                  <input id="flt_declaration" class="form-control" placeholder="Ex: IM7 / TR8 ...">
+                <div class="form-group col-md-6">
+                  <label for="flt_declaration">Déclaration</label>
+                  <input id="flt_declaration" class="form-control" minlength="2" maxlength="255" placeholder="Ex: IM7 / TR8 ...">
                 </div>
 
-                <div class="col-md-6 mt-3">
-                  <label>Dossier</label>
-                  <input id="flt_numdos" class="form-control" placeholder="Numéro dossier">
+                <div class="form-group col-md-6">
+                  <label for="flt_numdos">Dossier</label>
+                  <input id="flt_numdos" class="form-control" minlength="2" maxlength="100" placeholder="Numéro dossier">
                 </div>
               </div>
             </div>
 
             <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary" id="btn-reset">Réinitialiser</button>
+              <button type="button" class="btn btn-outline-secondary" id="btn-reset">Effacer les filtres</button>
               <button type="button" class="btn btn-primary" id="btn-apply">
-                <i class="fas fa-check"></i> Appliquer
+                Afficher les cargaisons
               </button>
             </div>
           </div>
@@ -508,9 +295,16 @@
       </div>
 
       <script>
-        const STORAGE_KEY = 'carg_filters_v1';
+        const STORAGE_KEY = 'carg_filters_v2_{{ request.user.pk }}';
         const csrfToken = '{{ csrf_token }}';
+        const EMPTY_FILTERS = {
+          flt_date_from:'', flt_date_to:'', flt_frontiere:'',
+          flt_importateur:'', flt_entrepot:'', flt_produit:'',
+          flt_immat:'', flt_declaration:'', flt_numdos:''
+        };
         let table = null;
+        let appliedFilters = {...EMPTY_FILTERS};
+        const pendingTableRequests = new Set();
 
         function showSpinner(){ $('#data-table-wrapper .loading-spinner').show(); }
         function hideSpinner(){ $('#data-table-wrapper .loading-spinner').hide(); }
@@ -531,6 +325,17 @@
 
         function hasFilters(f){
           return Object.values(f).some(v => String(v || '').trim() !== '');
+        }
+
+        function filterError(f, globalSearch = ''){
+          if(f.flt_date_from && f.flt_date_to && f.flt_date_from > f.flt_date_to){
+            return 'La date de fin doit suivre la date de début.';
+          }
+          if([f.flt_immat, f.flt_declaration, f.flt_numdos, globalSearch]
+              .some(v => v && String(v).trim().length < 2)){
+            return 'Saisissez au moins deux caractères pour une recherche textuelle.';
+          }
+          return '';
         }
 
         function applyFiltersToUI(f){
@@ -560,6 +365,15 @@
           return map[k] || k;
         }
 
+        function displayFilterValue(k, v){
+          if(['flt_frontiere', 'flt_importateur', 'flt_entrepot', 'flt_produit'].includes(k)){
+            const select = document.getElementById(k);
+            const option = select && Array.from(select.options).find(o => o.value === String(v));
+            return option ? option.textContent.trim() : String(v);
+          }
+          return String(v);
+        }
+
         function renderActiveFilters(f){
           const box = document.getElementById('active-filters');
           box.innerHTML = '';
@@ -578,23 +392,29 @@
           entries.forEach(([k,v])=>{
             const chip = document.createElement('span');
             chip.className = 'chip';
-            chip.innerHTML = `${humanLabel(k)} : <b>${String(v)}</b>`;
+            chip.appendChild(document.createTextNode(`${humanLabel(k)} : `));
+            const value = document.createElement('b');
+            value.textContent = displayFilterValue(k, v);
+            chip.appendChild(value);
 
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.innerHTML = '&times;';
-            btn.title = 'Retirer ce filtre';
+            btn.textContent = '×';
+            btn.setAttribute('aria-label', `Retirer le filtre ${humanLabel(k)}`);
             btn.addEventListener('click', ()=>{
-              const current = filters();
+              const current = {...appliedFilters};
               current[k] = '';
               applyFiltersToUI(current);
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-              renderActiveFilters(current);
+              setAppliedFilters(current);
 
-              if(!hasFilters(current)){
+              if(!hasFilters(current) && !(table && table.search().trim())){
                 destroyTableAndShowEmpty();
               }else{
-                initTable().ajax.reload(null, true);
+                if (table){
+                  abortPendingTableRequests();
+                  table.ajax.reload(null, true);
+                }
+                else initTable();
               }
             });
 
@@ -605,12 +425,37 @@
           box.style.display = 'flex';
         }
 
+        function setAppliedFilters(f){
+          appliedFilters = {...EMPTY_FILTERS, ...f};
+          try{
+            if(hasFilters(appliedFilters)) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(appliedFilters));
+            else sessionStorage.removeItem(STORAGE_KEY);
+          }catch(e){}
+          renderActiveFilters(appliedFilters);
+        }
+
+        function clearAllFilters(){
+          applyFiltersToUI(EMPTY_FILTERS);
+          setAppliedFilters(EMPTY_FILTERS);
+          destroyTableAndShowEmpty();
+        }
+
+        function abortPendingTableRequests(){
+          for(const request of pendingTableRequests) request.abort();
+          pendingTableRequests.clear();
+          hideSpinner();
+        }
+
         function destroyTableAndShowEmpty(){
+          abortPendingTableRequests();
           if(table){
-            table.destroy(true);
+            table.search('');
+            table.destroy();
             table = null;
           }
           $('#data-table').hide();
+          $('.hydro-table-scroll-cue').removeClass('is-visible');
+          $('#hydro-table-error').hide();
           $('#empty-state').show();
         }
 
@@ -619,16 +464,36 @@
 
           $('#empty-state').hide();
           $('#data-table').show();
+          $('.hydro-table-scroll-cue').addClass('is-visible');
+          $('#hydro-table-error').hide();
 
           table = $('#data-table').DataTable({
             serverSide: true,
             processing: true,
+            autoWidth: false,
+            ordering: false,
+            pagingType: 'simple',
             pageLength: 20,
-            lengthMenu: [20],
             searchDelay: 350,
+            dom: '<"hydro-table-tools"f><"hydro-table-scroll"t><"hydro-table-footer"ip>',
+            language: {
+              search: 'Rechercher :',
+              searchPlaceholder: 'Dans les résultats',
+              info: '_START_–_END_ sur _TOTAL_ cargaisons',
+              infoEmpty: 'Aucune cargaison',
+              zeroRecords: 'Aucune cargaison trouvée',
+              emptyTable: 'Aucune cargaison',
+              processing: 'Chargement…',
+              paginate: {previous: 'Précédent', next: 'Suivant'}
+            },
+            createdRow: function(row) {
+              $(row).children('td').slice(0, 7).each(function() {
+                this.title = this.textContent.trim();
+              });
+            },
 
             ajax: function(d, cb){
-              const f = filters();
+              const f = appliedFilters;
               const globalSearch = (d.search && String(d.search.value || '').trim()) || '';
 
               if(!hasFilters(f) && !globalSearch){
@@ -636,55 +501,78 @@
                 return;
               }
 
+              const validationError = filterError(f, globalSearch);
+              if(validationError){
+                $('#hydro-table-error').text(validationError).show();
+                cb({ data: [], draw: d.draw || 1, recordsTotal: 0, recordsFiltered: 0 });
+                return;
+              }
+
               showSpinner();
-              $.ajax({
+              $('#hydro-table-error').hide();
+              const request = $.ajax({
                 url: '{% url "responseAffichageTableau" %}',
                 type: 'POST',
                 headers: { 'X-CSRFToken': csrfToken },
                 data: Object.assign({}, d, f),
+              });
+              pendingTableRequests.add(request);
+              request.done(resp => cb(resp))
+              .fail((xhr, status) => {
+                if(status === 'abort') return;
+                const message = xhr.responseJSON && xhr.responseJSON.error;
+                $('#hydro-table-error').text(message || 'Impossible de charger les cargaisons. Vérifiez votre connexion puis réessayez.').show();
+                cb({ data: [], draw: d.draw || 1, recordsTotal: 0, recordsFiltered: 0 });
               })
-              .done(resp => cb(resp))
-              .fail(() => cb({ data: [], draw: d.draw || 1, recordsTotal: 0, recordsFiltered: 0 }))
-              .always(() => hideSpinner());
+              .always(() => {
+                pendingTableRequests.delete(request);
+                if(pendingTableRequests.size === 0) hideSpinner();
+              });
             },
 
             columns: [
-              { data: 'date_entree_display', defaultContent: '' },
-              { data: 'importateur__nomimportateur', defaultContent: '' },
-              { data: 'entrepot__nomentrepot', defaultContent: '' },
-              { data: 'produit__nomproduit', defaultContent: '' },
-              { data: 'volume', defaultContent: '' },
-              { data: 'immatriculation', defaultContent: '' },
-              { data: 'declaration', defaultContent: '' },
+              { data: 'date_entree_display', width: '10%', defaultContent: '', render: function(value, type) {
+                return type === 'display' ? `<span class="cell-date">${escapeHtml(value || '—')}</span>` : value;
+              } },
+              { data: 'immatriculation', width: '12%', defaultContent: '', render: $.fn.dataTable.render.text() },
+              { data: 'declaration', width: '10%', defaultContent: '', render: $.fn.dataTable.render.text() },
+              { data: 'importateur__nomimportateur', width: '15%', defaultContent: '', render: $.fn.dataTable.render.text() },
+              { data: 'entrepot__nomentrepot', width: '13%', defaultContent: '', render: $.fn.dataTable.render.text() },
+              { data: 'produit__nomproduit', width: '9%', defaultContent: '', render: $.fn.dataTable.render.text() },
+              { data: 'volume', width: '8%', defaultContent: '', render: function(value, type) {
+                if (type !== 'display') return value;
+                const number = Number(value);
+                return `<span class="cell-volume">${value !== '' && value !== null && Number.isFinite(number) ? new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(number) + ' m³' : '—'}</span>`;
+              } },
               {
                 data: null,
+                width: '23%',
                 orderable: false,
                 searchable: false,
                 render: function(_data, _type, row){
-                  const id = row.idcargaison || '';
-                  const existing = (row.numreq || '').trim();
+                  const id = Number(row.idcargaison);
+                  const existing = String(row.numreq || '').trim();
 
                   if(existing){
-                    return `<span class="badge badge-success">${existing}</span>`;
+                    return `<span class="req-complete" title="Réquisition enregistrée">${escapeHtml(existing)}</span>`;
                   }
 
+                  if (!Number.isInteger(id) || id <= 0) return '';
                   const inputId = `req-${id}`;
                   return `
-                    <div class="input-group input-group-sm" style="min-width:260px">
-                      <input type="text" id="${inputId}" class="form-control"
-                             placeholder="Référence"
-                             oninput="this.value=this.value.toUpperCase()" />
-                      <div class="input-group-append">
-                        <button class="btn btn-primary" type="button"
-                                onclick="envoyerNumreq('${id}','${inputId}',this, this.getAttribute('data-importateur'))" data-importateur="${escapeHtml(row.importateur__nomimportateur)}">Envoyer</button>
-                      </div>
+                    <div class="req-control">
+                      <input type="text" id="${inputId}" class="form-control req-input" maxlength="255"
+                             aria-label="Réquisition pour ${escapeHtml(row.immatriculation || 'cargaison')}" placeholder="N° de réquisition" />
+                      <button class="btn btn-primary btn-send-req" type="button" data-id="${id}"
+                              data-importateur="${escapeHtml(row.importateur__nomimportateur)}">Enregistrer</button>
                     </div>
                   `;
                 }
               }
-            ],
-            order: [[0,'desc']]
+            ]
           });
+
+          $('#data-table_filter input').attr('maxlength', 100);
 
           return table;
         }
@@ -697,6 +585,20 @@
             .replaceAll('"','&quot;')
             .replaceAll("'","&#039;");
         }
+
+        $('#data-table').on('input', '.req-input', function(){
+          this.value = this.value.toUpperCase();
+        });
+        $('#data-table').on('click', '.btn-send-req', function(){
+          const id = this.dataset.id;
+          envoyerNumreq(id, `req-${id}`, this, this.dataset.importateur);
+        });
+        $('#data-table').on('keydown', '.req-input', function(event){
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            $(this).closest('.req-control').find('.btn-send-req').trigger('click');
+          }
+        });
 
         function showResultModal(title, htmlBody){
           const $m = $('#result-modal');
@@ -818,37 +720,26 @@
             return;
           }
 
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(f));
-          renderActiveFilters(f);
+          const validationError = filterError(f);
+          if(validationError){
+            alert(validationError);
+            return;
+          }
 
-          if (!table) initTable();
-          table.ajax.reload(null, true);
+          setAppliedFilters(f);
+
+          if (table){
+            abortPendingTableRequests();
+            table.ajax.reload(null, true);
+          }
+          else initTable();
 
           $('#filtersModal').modal('hide');
-          $('#filtersModal').one('hidden.bs.modal', function () {
-            $('.modal-backdrop').remove();
-            $('body').removeClass('modal-open').css('padding-right', '');
-          });
         });
 
-        // Reset (modal)
-        $('#btn-reset').on('click', function(){
-          applyFiltersToUI({
-            flt_date_from:'', flt_date_to:'', flt_frontiere:'',
-            flt_importateur:'', flt_entrepot:'', flt_produit:'',
-            flt_immat:'', flt_declaration:'', flt_numdos:''
-          });
-        });
-
-        // Clear all
-        $('#btn-clear').on('click', function(){
-          localStorage.removeItem(STORAGE_KEY);
-          applyFiltersToUI({
-            flt_date_from:'', flt_date_to:'', flt_frontiere:'',
-            flt_importateur:'', flt_entrepot:'', flt_produit:'',
-            flt_immat:'', flt_declaration:'', flt_numdos:''
-          });
-          window.location.reload();
+        $('#btn-reset, #btn-clear').on('click', clearAllFilters);
+        $('#filtersModal').on('hidden.bs.modal', function(){
+          applyFiltersToUI(appliedFilters);
         });
 
         async function envoyerNumreq(rowId, inputId, btn, importateur){
@@ -901,17 +792,24 @@
         }
 
         $(document).ready(function(){
-          // Restore saved filters (no auto-load)
+          // Restore the last applied filters and their matching table.
           try{
-            const raw = localStorage.getItem(STORAGE_KEY);
+            localStorage.removeItem('carg_filters_v1');
+            const raw = sessionStorage.getItem(STORAGE_KEY);
             if(raw){
               const f = JSON.parse(raw);
-              if(f && typeof f === 'object'){
+              if(f && typeof f === 'object' && !Array.isArray(f)){
                 applyFiltersToUI(f);
-                renderActiveFilters(f);
+                const restored = filters();
+                if(hasFilters(restored) && !filterError(restored)){
+                  setAppliedFilters(restored);
+                  initTable();
+                }else{
+                  clearAllFilters();
+                }
               }
             }
-          }catch(e){}
+          }catch(e){ clearAllFilters(); }
         });
       </script>
 

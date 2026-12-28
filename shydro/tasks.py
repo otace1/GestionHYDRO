@@ -449,19 +449,24 @@ def export_kpi_details_to_excel(self, user_id: int, kpi: str, year: int = None):
     Columns: DATE/HEURE, FRONTIÈRE, IMPORTATEUR, ENTREPÔT, PRODUIT, VOLUME, #.DOSSIER and
     one KPI-specific date column label.
 
-    Returns { file_url, file_name, expires_in_hours } on success.
+    Returns a private storage key, file name, and assignment scope on success.
     """
-    from django.core.files.base import ContentFile
+    from django.core.files import File
     from django.core.files.storage import default_storage
     from openpyxl import Workbook
-    from enreg.models import Cargaison
+    from enreg.models import Cargaison, Entrepot
+    from accounts.models import AffectationVille
     from django.db.models import Q
 
     # Base queryset within user scope
     # Note: Removed mandatory year filter to match dashboard real-time counts
-    filters = Q(entrepot__ville__affectationville__username_id=user_id)
+    city_ids = AffectationVille.objects.filter(username_id=user_id).values('ville_id')
+    scope_entrepot_ids = list(Entrepot.objects.filter(ville_id__in=city_ids)
+                              .order_by('identrepot').values_list('identrepot', flat=True))
+    filters = Q(entrepot__ville_id__in=city_ids)
     if year:
-        filters &= Q(dateheurecargaison__year=year)
+        filters &= Q(dateheurecargaison__gte=timezone.make_aware(datetime.datetime(year, 1, 1)),
+                     dateheurecargaison__lt=timezone.make_aware(datetime.datetime(year + 1, 1, 1)))
 
     base_qs = Cargaison.objects.filter(filters).values(
         'dateheurecargaison',
@@ -511,9 +516,8 @@ def export_kpi_details_to_excel(self, user_id: int, kpi: str, year: int = None):
         date_key = 'dateheurecargaison'
 
     # Build workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.title = 'KPI'
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet('KPI')
 
     headers = [
         'DATE/HEURE', 'FRONTIÈRE', 'IMPORTATEUR', 'ENTREPÔT', 'PRODUIT', 'VOLUME', '#.DOSSIER', date_label
@@ -533,6 +537,10 @@ def export_kpi_details_to_excel(self, user_id: int, kpi: str, year: int = None):
         except Exception:
             return str(v)
 
+    def _excel_text(value):
+        text = str(value or '')
+        return "'" + text if text.lstrip().startswith(('=', '+', '-', '@')) else text
+
     total = qs.count()
     done = 0
 
@@ -540,12 +548,12 @@ def export_kpi_details_to_excel(self, user_id: int, kpi: str, year: int = None):
     for row in qs.iterator(chunk_size=2000):
         ws.append([
             _fmt_dt(row.get('dateheurecargaison')),
-            row.get('frontiere__nomville') or '',
-            row.get('importateur__nomimportateur') or '',
-            row.get('entrepot__nomentrepot') or '',
-            row.get('produit__nomproduit') or '',
+            _excel_text(row.get('frontiere__nomville')),
+            _excel_text(row.get('importateur__nomimportateur')),
+            _excel_text(row.get('entrepot__nomentrepot')),
+            _excel_text(row.get('produit__nomproduit')),
             row.get('volume') if row.get('volume') is not None else '',
-            row.get('numdos') or '',
+            _excel_text(row.get('numdos')),
             _fmt_dt(row.get(date_key)),
         ])
 
@@ -568,10 +576,193 @@ def export_kpi_details_to_excel(self, user_id: int, kpi: str, year: int = None):
     content = _io.BytesIO()
     wb.save(content)
     content.seek(0)
-    default_storage.save(file_path, ContentFile(content.read()))
-    file_url = default_storage.url(file_path)
+    storage_key = default_storage.save(file_path, File(content))
+    content.close()
 
-    return {'file_url': file_url, 'file_name': file_name, 'expires_in_hours': 24}
+    return {'storage_key': storage_key, 'file_name': file_name,
+            'scope_entrepot_ids': scope_entrepot_ids, 'expires_in_hours': 24}
 
 
 
+
+
+@app.task(bind=True)
+def export_rapport_activite_xlsx(self, params: dict, user_id: int):
+    """
+    Excel export of the Rapport d'activités page.
+
+    Uses the same filters and perimeter as the table (shydro.rapport_activite), so the
+    file holds exactly the rows the user sees. Errors are raised so Celery marks the
+    task FAILURE and the page shows the failure instead of an empty "Export prêt".
+    Returns a storage key consumed by the authenticated download view.
+    """
+    import tempfile
+    import time
+    from django.core.files import File
+    from django.db.models import OuterRef, Subquery, Max
+    from shydro import rapport_activite
+    from openpyxl.cell import WriteOnlyCell
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from enreg.models import ImpressionResultat
+    params = {k: str(params.get(k, '') or '').strip() for k in (*rapport_activite.FILTER_KEYS, 'search')}
+    if not rapport_activite.has_any_filter(params):
+        raise ValueError('Sélectionnez au moins un filtre avant d’exporter.')
+    allowed_entrepots = rapport_activite.allowed_entrepots_for(user_id)
+    base_qs = rapport_activite.filter_queryset(
+        user_id, params, max_days=None, allowed_entrepots=allowed_entrepots,
+    )
+    if base_qs is None:
+        raise ValueError("Aucun entrepôt n'est affecté à votre compte.")
+
+    total = base_qs.count()
+    if total == 0:
+        raise ValueError('Aucune cargaison ne correspond aux filtres.')
+    if total > 1048574:
+        raise ValueError('Export trop volumineux pour un fichier Excel. Réduisez la période.')
+    self.update_state(state='PROGRESS', meta={
+        'phase': 'preparing', 'total': total, 'done': 0, 'percent': 5,
+        'scope_entrepot_ids': allowed_entrepots,
+    })
+
+    # Latest certificate print date, as a subquery: a join would repeat cargaisons printed twice
+    last_print = (ImpressionResultat.objects.filter(idcargaison=OuterRef('pk'))
+                  .values('idcargaison').annotate(d=Max('printDate')).values('d')[:1])
+    qs = base_qs.annotate(last_print=Subquery(last_print)).values(
+        'dateheurecargaison', 'nom_frontiere', 'nom_importateur', 'nom_entrepot', 'nom_produit',
+        'volume', 'immatriculation', 'declaration', 'numdos', 'etat', 'conformite',
+        'requisitiondackdate', 'date_echantillon', 'date_reception_labo', 'dateHeureAnalyseLabo',
+        'last_print', 'date_inspection', 'dateDechargement',
+        'gov_total', 'densite_inspection', 'temperature_inspection', 'mta_total', 'mtv_total', 'gsv_total',
+    )
+
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet('Rapport')
+
+    # (header, width, number format)
+    columns = [
+        ('DATE ENTRÉE', 17, 'dd/mm/yyyy hh:mm'), ('FRONTIÈRE', 16, None), ('FOURNISSEUR', 28, None),
+        ('ENTREPÔT', 22, None), ('PRODUIT', 12, None), ('VOL. DÉCL. (m³)', 14, '#,##0.000'),
+        ('IMMATRICULATION', 22, None), ('N° DÉCLARATION', 15, None), ('N° DOSSIER', 11, '0'),
+        ('STATUT', 22, None), ('DÉCISION LABO', 20, None),
+        ('DATE RÉQUISITION', 17, 'dd/mm/yyyy hh:mm'), ('DATE ÉCHANTILLONNAGE', 17, 'dd/mm/yyyy hh:mm'),
+        ('DATE RÉCEPTION LABO', 17, 'dd/mm/yyyy hh:mm'), ("DATE D'ANALYSE", 17, 'dd/mm/yyyy hh:mm'),
+        ('DATE IMPRESSION CERTIFICAT', 15, 'dd/mm/yyyy'), ("DATE D'INSPECTION", 17, 'dd/mm/yyyy hh:mm'),
+        ('DATE DÉCHARGEMENT', 17, 'dd/mm/yyyy hh:mm'),
+        ('GOV (m³)', 12, '#,##0.000'), ('DENSITÉ OBS. (kg/m³)', 13, '0.0'), ('TEMPÉRATURE (°C)', 12, '0.0'),
+        ('VCF', 9, '0.0000'), ('MTA (t)', 11, '#,##0.000'), ('MTV (t)', 11, '#,##0.000'), ('GSV (m³)', 12, '#,##0.000'),
+    ]
+    for i, (_h, width, _f) in enumerate(columns, start=1):
+        ws.column_dimensions[_col_letter(i)].width = width
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = f"A1:{_col_letter(len(columns))}{total + 1}"
+
+    header_font = Font(bold=True, color='FFFFFF')
+    header_fill = PatternFill('solid', fgColor='0B5E2A')
+    header = []
+    for h, _w, _f in columns:
+        c = WriteOnlyCell(ws, value=h)
+        c.font = header_font
+        c.fill = header_fill
+        c.alignment = Alignment(wrap_text=True, vertical='center')
+        header.append(c)
+    ws.append(header)
+
+    formats = [f for _h, _w, f in columns]
+
+    def _local(value):
+        # Excel has no time zones: write local, naive datetimes so they sort and filter as dates
+        if value is None:
+            return None
+        if isinstance(value, datetime.datetime):
+            return timezone.localtime(value).replace(tzinfo=None) if timezone.is_aware(value) else value
+        return value
+
+    def _cell(value, fmt):
+        c = WriteOnlyCell(ws, value=value)
+        # Cargo references are user supplied. Keep them as text even when they
+        # begin with '=' so the exported workbook cannot execute a formula.
+        if isinstance(value, str):
+            c.data_type = 's'
+        if fmt and value is not None:
+            c.number_format = fmt
+        return c
+
+    sums = {'volume': 0.0, 'gov': 0.0, 'mta': 0.0, 'mtv': 0.0, 'gsv': 0.0}
+    done = 0
+    last_progress_at = time.monotonic()
+    for r in qs.iterator(chunk_size=2000):
+        # Volumes only once the cargo has been inspected (gov_total defaults to 0)
+        inspected = r['date_inspection'] is not None and (r['gov_total'] or 0) > 0
+        gov = r['gov_total'] if inspected else None
+        gsv_v = r['gsv_total'] if inspected else None
+        mta_v = r['mta_total'] if inspected else None
+        mtv_v = r['mtv_total'] if inspected else None
+        vcf_v = round(gsv_v / gov, 4) if inspected and gsv_v else None
+
+        sums['volume'] += r['volume'] or 0
+        if inspected:
+            sums['gov'] += gov or 0
+            sums['mta'] += mta_v or 0
+            sums['mtv'] += mtv_v or 0
+            sums['gsv'] += gsv_v or 0
+
+        values = [
+            _local(r['dateheurecargaison']), r['nom_frontiere'], r['nom_importateur'], r['nom_entrepot'],
+            r['nom_produit'], r['volume'], r['immatriculation'], r['declaration'], r['numdos'],
+            r['etat'], r['conformite'],
+            _local(r['requisitiondackdate']), _local(r['date_echantillon']), _local(r['date_reception_labo']),
+            _local(r['dateHeureAnalyseLabo']), r['last_print'], _local(r['date_inspection']),
+            _local(r['dateDechargement']),
+            gov, rapport_activite.density_kg_m3(r['densite_inspection']), r['temperature_inspection'],
+            vcf_v, mta_v, mtv_v, gsv_v,
+        ]
+        ws.append([_cell(v, f) for v, f in zip(values, formats)])
+
+        done += 1
+        now = time.monotonic()
+        if done == total or (done % 1000 == 0 and now - last_progress_at >= 1.5):
+            self.update_state(state='PROGRESS', meta={
+                'phase': 'rendering', 'total': total, 'done': done,
+                'percent': round(5 + done * 80 / total, 1),
+                'scope_entrepot_ids': allowed_entrepots,
+            })
+            last_progress_at = now
+
+    # Totals row
+    bold = Font(bold=True)
+    totals = [None] * len(columns)
+    totals[0] = f'TOTAL ({done} cargaisons)'
+    for idx, key in ((5, 'volume'), (18, 'gov'), (22, 'mta'), (23, 'mtv'), (24, 'gsv')):
+        totals[idx] = round(sums[key], 3)
+    row = []
+    for v, f in zip(totals, formats):
+        c = _cell(v, f if isinstance(v, float) else None)
+        c.font = bold
+        row.append(c)
+    ws.append(row)
+
+    # File name says what is inside
+    period = '_'.join(p for p in (params.get('date_from'), params.get('date_to')) if p) or 'toutes_dates'
+    now_dt = timezone.localtime()
+    file_name = f"rapport_activite_{period}_{now_dt.strftime('%Y%m%d%H%M%S')}.xlsx"
+    file_path = f"xlsx/rapport_activite/{now_dt.strftime('%Y/%m')}/{file_name}"
+    self.update_state(state='PROGRESS', meta={
+        'phase': 'saving', 'total': total, 'done': done, 'percent': 92,
+        'scope_entrepot_ids': allowed_entrepots,
+    })
+
+    # Write to a temporary file rather than holding a second copy of the workbook in memory
+    with tempfile.NamedTemporaryFile(suffix='.xlsx') as tmp:
+        wb.save(tmp.name)
+        tmp.seek(0)
+        saved_path = default_storage.save(file_path, File(tmp, name=file_name))
+
+    return {
+        'storage_key': saved_path, 'file_name': file_name, 'rows': done,
+        'scope_entrepot_ids': allowed_entrepots,
+    }
+
+
+def _col_letter(index):
+    from openpyxl.utils import get_column_letter
+    return get_column_letter(index)

@@ -1,107 +1,151 @@
-{#{% extends 'base_user_layout.html' %}#}
-{% load crispy_forms_tags %}
-{% load render_table from django_tables2 %}
-{% load querystring from django_tables2 %}
-
-
-<div class="col-md-12">
-    <div class="card">
-        <div class="card-header"><h2 class="m-0 text-dark"></h2></div>
-        <div class="card-body">
-            <form method="post" action="">
-            {% csrf_token %}
-            {{ form | crispy }}
-            <button type="submit" class="btn btn-primary">Enregistrer</button>
-            </form>
+{% extends 'base_template/base_template.html' %}
+{% load crispy_forms_tags i18n %}
+{% block extra_css %}
+<style>
+.account-page { color:#19364b; }
+.account-head { background:#183c59; color:#fff; border-left:5px solid #3fa4bd; padding:18px 22px; border-radius:7px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.account-head h1 { font-size:1.35rem; font-weight:700; margin:0; }
+.account-head p { color:#d6e7f0; font-size:.83rem; margin:3px 0 0; }
+.account-head a { color:#fff; border-color:#b7d0df; }
+.account-panel { border:1px solid #dce5ec; border-radius:7px; box-shadow:none; margin-bottom:13px; }
+.account-panel .card-header { background:#edf3f7; border-bottom:1px solid #dce5ec; padding:10px 14px; }
+.account-panel .card-header h2 { font-size:.96rem; font-weight:700; margin:0; }
+.account-panel .card-body { padding:14px; }
+.account-meta { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+.account-meta div { background:#f1f6f9; border:1px solid #dce5ec; padding:9px 12px; border-radius:5px; min-width:0; }
+.account-meta small { display:block; color:#5f778a; font-size:.71rem; }
+.account-meta strong { font-size:.86rem; overflow-wrap:anywhere; }
+.account-page .form-control { height:36px; font-size:.84rem; border-color:#cfdae3; }
+.account-page label { font-size:.81rem; font-weight:600; }
+.account-page .table { margin-bottom:0; }
+.account-page .table th,.account-page .table td { padding:7px 9px; font-size:.81rem; vertical-align:middle; }
+.account-page .table th { color:#4b667a; border-top:0; background:#f1f6f9; }
+.assignment-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.assignment-box { border:1px solid #dce5ec; border-radius:5px; padding:12px; }
+.assignment-box h3 { font-size:.88rem; font-weight:700; margin:0 0 9px; }
+.assignment-box ul { list-style:none; padding:0; margin:0 0 10px; }
+.assignment-box li { border-bottom:1px solid #e6edf2; padding:5px 0; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.82rem; }
+.assignment-box li:last-child { border-bottom:0; }
+.account-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#signature-pad { display:block; width:100%; height:175px; background:#fff; border:1px dashed #a8bdcb; border-radius:5px; touch-action:none; }
+.account-page .alert { font-size:.83rem; }
+@media(max-width:850px) { .account-meta { grid-template-columns:repeat(2,minmax(0,1fr)); } .assignment-grid { grid-template-columns:1fr; } }
+@media(max-width:575px) { .account-head { align-items:flex-start; flex-direction:column; } .account-meta { grid-template-columns:1fr 1fr; } }
+</style>
+{% endblock %}
+{% block content %}
+<section class="content account-page"><div class="container-fluid">
+  <div class="account-head"><div><h1>{{ user_instance.first_name }} {{ user_instance.last_name }}</h1><p>{% trans "Gestion du compte" %} · {{ user_instance.username }}</p></div><a href="{% url 'userslist' %}" class="btn btn-sm btn-outline-light"><i class="fas fa-arrow-left mr-1"></i>{% trans "Tous les utilisateurs" %}</a></div>
+  <div class="account-meta">
+    <div><small>{% trans "Identifiant" %}</small><strong>{{ user_instance.username }}</strong></div>
+    <div><small>{% trans "Rôle" %}</small><strong>{{ user_instance.role|default:"—" }}</strong></div>
+    <div><small>{% trans "Statut" %}</small><strong>{% if user_instance.is_active %}{% trans "Actif" %}{% else %}{% trans "Inactif" %}{% endif %}</strong></div>
+    <div><small>{% trans "Dernière connexion" %}</small><strong>{{ user_instance.last_login|date:"d/m/Y H:i"|default:"—" }}</strong></div>
+  </div>
+  <div id="action-message" class="alert d-none" role="status"></div>
+  <div class="row">
+    <div class="col-xl-7">
+      <div class="card account-panel"><div class="card-header"><h2>{% trans "Informations du compte" %}</h2></div><div class="card-body">
+        <form method="post" action="{% url 'edit' user_instance.pk %}">{% csrf_token %}{{ form|crispy }}<button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save mr-1"></i>{% trans "Enregistrer les modifications" %}</button></form>
+      </div></div>
+      <div class="card account-panel"><div class="card-header"><h2>{% trans "Affectations" %}</h2></div><div class="card-body">
+        <div class="assignment-grid">
+          <div class="assignment-box"><h3>{% trans "Rôle" %}</h3>
+            <ul>{% if role_assignment %}<li>{{ role_assignment.role }}{% if user_instance.pk != request.user.pk %}<button class="btn btn-outline-danger btn-sm remove-assignment" data-url="{% url 'retireraffectationRole' user_instance.pk %}" title="{% trans 'Retirer le rôle' %}"><i class="fas fa-times"></i></button>{% endif %}</li>{% else %}<li class="text-muted">{% trans "Aucun rôle" %}</li>{% endif %}</ul>
+            {% if user_instance.pk != request.user.pk %}<form class="assignment-form" data-url="{% url 'affectationrole' %}">{% csrf_token %}{{ affectationRol|crispy }}<button type="submit" class="btn btn-outline-primary btn-sm">{% trans "Modifier le rôle" %}</button></form>{% endif %}
+          </div>
+          <div class="assignment-box"><h3>{% trans "Ville" %}</h3>
+            <ul>{% for item in ville_assignments %}<li>{{ item.ville.nomville }}<button class="btn btn-outline-danger btn-sm remove-assignment" data-url="{% url 'retireraffectationville' item.pk %}" title="{% trans 'Retirer la ville' %}"><i class="fas fa-times"></i></button></li>{% empty %}<li class="text-muted">{% trans "Aucune ville" %}</li>{% endfor %}</ul>
+            <form class="assignment-form" data-url="{% url 'affectationville' %}">{% csrf_token %}{{ affectationVil|crispy }}<button type="submit" class="btn btn-outline-primary btn-sm">{% trans "Affecter à une ville" %}</button></form>
+          </div>
+          <div class="assignment-box"><h3>{% trans "Entrepôt" %}</h3>
+            <ul>{% for item in entrepot_assignments %}<li>{{ item.entrepot.nomentrepot }}<button class="btn btn-outline-danger btn-sm remove-assignment" data-url="{% url 'retireraffectationEntrepot' item.pk %}" title="{% trans 'Retirer l’entrepôt' %}"><i class="fas fa-times"></i></button></li>{% empty %}<li class="text-muted">{% trans "Aucun entrepôt" %}</li>{% endfor %}</ul>
+            <form class="assignment-form" data-url="{% url 'affectationentreprot' %}">{% csrf_token %}{{ affectationEntr|crispy }}<button type="submit" class="btn btn-outline-primary btn-sm">{% trans "Affecter à un entrepôt" %}</button></form>
+          </div>
+          <div class="assignment-box"><h3>{% trans "Laboratoire" %}</h3>
+            <ul>{% for item in labo_assignments %}<li>{{ item.idLaboratoire.denominationLaboratoire }}<button class="btn btn-outline-danger btn-sm remove-assignment" data-url="{% url 'retireraffectationLabo' item.pk %}" title="{% trans 'Retirer le laboratoire' %}"><i class="fas fa-times"></i></button></li>{% empty %}<li class="text-muted">{% trans "Aucun laboratoire" %}</li>{% endfor %}</ul>
+            <form class="assignment-form" data-url="{% url 'affectationlabo' %}">{% csrf_token %}{{ affectationLab|crispy }}<button type="submit" class="btn btn-outline-primary btn-sm">{% trans "Affecter à un laboratoire" %}</button></form>
+          </div>
         </div>
+      </div></div>
     </div>
-</div>
-
-
-<div class="col-md-12">
-    <div class="card">
-        <div class="card-header"><h2 class="m-0 text-dark"></h2></div>
-        <div class="card-body">
-            <form method="post" action="{% url 'affectationentreprot' %}">
-                {% csrf_token %}
-                {{ form1 | crispy }}
-                <button type="submit" class="btn btn-primary">Enregistrer</button>
-            </form>
-        </div>
+    <div class="col-xl-5">
+      <div class="card account-panel"><div class="card-header"><h2>{% trans "Sécurité" %}</h2></div><div class="card-body">
+        <p class="small text-muted">{% trans "Les nouveaux identifiants ne s’affichent qu’une fois. Copiez-les avant de quitter la page." %}</p>
+        <div class="account-actions"><button id="reset-password" type="button" class="btn btn-outline-warning btn-sm"><i class="fas fa-key mr-1"></i>{% trans "Réinitialiser le mot de passe" %}</button><button id="create-token" type="button" class="btn btn-outline-primary btn-sm"><i class="fas fa-shield-alt mr-1"></i>{% trans "Générer un jeton mobile" %}</button></div>
+        <div id="secret-result" class="mt-3 d-none"><label for="secret-value">{% trans "Nouvel identifiant" %}</label><textarea id="secret-value" class="form-control" rows="4" readonly></textarea><button id="copy-secret" type="button" class="btn btn-outline-secondary btn-sm mt-2">{% trans "Copier" %}</button></div>
+        {% if user_instance.pk != request.user.pk %}<hr><button id="delete-user" type="button" class="btn btn-outline-danger btn-sm"><i class="fas fa-trash mr-1"></i>{% trans "Supprimer l’utilisateur" %}</button>{% endif %}
+      </div></div>
+      <div class="card account-panel"><div class="card-header"><h2>{% trans "Signature" %}</h2></div><div class="card-body">
+        <div id="signature-preview" class="mb-3 text-muted small">{% trans "Chargement de la signature…" %}</div>
+        <div class="mb-3"><label for="signature-pad">{% trans "Dessiner une signature" %}</label><canvas id="signature-pad"></canvas><button id="clear-signature" type="button" class="btn btn-outline-secondary btn-sm mt-2">{% trans "Effacer le dessin" %}</button></div>
+        <div class="form-group"><label for="signature-file">{% trans "Ou importer un fichier PNG" %}</label><input type="file" id="signature-file" class="form-control-file" accept="image/png"></div>
+        <button id="save-signature" type="button" class="btn btn-primary btn-sm"><i class="fas fa-save mr-1"></i>{% trans "Enregistrer la signature" %}</button>
+      </div></div>
     </div>
-</div>
-
-
-<div class="col-md-12">
-    <div class="card">
-        <div class="card-header"><h2 class="m-0 text-dark"></h2></div>
-        <div class="card-body">
-            <form method="post" action="{% url 'affectationville' %}">
-                {% csrf_token %}
-                {{ form2 | crispy }}
-                <button type="submit" class="btn btn-primary">Enregistrer</button>
-            </form>
-        </div>
-    </div>
-</div>
-
-
-
-<div class="col-md-12">
-    <div class="card">
-        <div class="card-header"><h2 class="m-0 text-dark"></h2></div>
-        <div class="card-body">
-            {% render_table table1 %}
-        </div>
-    </div>
-</div>
-
-
-
-<div class="col-md-12">
-    <div class="card">
-        <div class="card-header"><h2 class="m-0 text-dark"></h2></div>
-        <div class="card-body">
-            {% render_table table %}
-        </div>
-    </div>
-</div>
-
-
-{##}
-{##}
-{#{% block content %}#}
-{#    <form method="post" action="">#}
-{#        {% csrf_token %}#}
-{#        {{ form | crispy }}#}
-{#        <button type="submit" class="btn btn-primary">Enregistrer</button>#}
-{#    </form>#}
-{#{% endblock %}#}
-{##}
-{##}
-{#{% block content2 %}#}
-{#    <form method="post" action="{% url 'affectationentreprot' %}">#}
-{#        {% csrf_token %}#}
-{#        {{ form1 | crispy }}#}
-{#        <button type="submit" class="btn btn-primary">Enregistrer</button>#}
-{#    </form>#}
-{#{% endblock %}#}
-{##}
-{##}
-{#{% block affectationville %}#}
-{#    <form method="post" action="{% url 'affectationville' %}">#}
-{#        {% csrf_token %}#}
-{#        {{ form2 | crispy }}#}
-{#        <button type="submit" class="btn btn-primary">Enregistrer</button>#}
-{#    </form>#}
-{#{% endblock %}#}
-{##}
-{##}
-{#{% block affectationvilletable %}#}
-{#    {% render_table table1 %}#}
-{#{% endblock %}#}
-{##}
-{##}
-{#{% block content1 %}#}
-{#    {% render_table table %}#}
-{#{% endblock %}#}
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
+<script>
+$(function(){
+  const userId={{ user_instance.pk }};
+  const token='{{ csrf_token }}';
+  const message=$('#action-message');
+  function notice(text,success){message.removeClass('d-none alert-danger alert-success').addClass(success?'alert-success':'alert-danger').text(text);window.scrollTo({top:0,behavior:'smooth'});}
+  function post(url,data){return $.ajax({url:url,type:'POST',data:data,headers:{'X-CSRFToken':token}});}
+  $('.assignment-form').on('submit',function(e){
+    e.preventDefault(); const form=$(this),btn=form.find('[type=submit]');btn.prop('disabled',true);
+    post(form.data('url'),form.serialize()+'&dataRow='+userId).done(function(resp){if(resp.status===200) location.reload();else notice('{% trans "Affectation impossible." %}',false);})
+      .fail(function(xhr){notice(xhr.responseJSON && xhr.responseJSON.error || '{% trans "Affectation impossible." %}',false);}).always(function(){btn.prop('disabled',false);});
+  });
+  $('.remove-assignment').on('click',function(){
+    if(!confirm('{% trans "Retirer cette affectation ?" %}'))return;
+    const btn=$(this);btn.prop('disabled',true);
+    post(btn.data('url'),{}).done(function(){location.reload();}).fail(function(){notice('{% trans "Suppression impossible." %}',false);btn.prop('disabled',false);});
+  });
+  $('#reset-password').on('click',function(){
+    if(!confirm('{% trans "Réinitialiser le mot de passe de cet utilisateur ?" %}'))return;
+    const btn=$(this);btn.prop('disabled',true);
+    post('{% url "reset_password" user_instance.pk %}',{}).done(function(resp){$('#secret-value').val(resp.password);$('#secret-result').removeClass('d-none');notice('{% trans "Mot de passe réinitialisé." %}',true);})
+      .fail(function(){notice('{% trans "Réinitialisation impossible." %}',false);}).always(function(){btn.prop('disabled',false);});
+  });
+  $('#create-token').on('click',function(){
+    const btn=$(this);btn.prop('disabled',true);
+    post('{% url "createToken" user_instance.pk %}',{}).done(function(resp){$('#secret-value').val(resp.token);$('#secret-result').removeClass('d-none');notice('{% trans "Jeton généré." %}',true);})
+      .fail(function(){notice('{% trans "Génération impossible." %}',false);}).always(function(){btn.prop('disabled',false);});
+  });
+  $('#copy-secret').on('click',function(){ const value=$('#secret-value').val();if(navigator.clipboard)navigator.clipboard.writeText(value);else{const field=$('#secret-value')[0];field.select();document.execCommand('copy');} });
+  $('#delete-user').on('click',function(){
+    if(!confirm('{% trans "Supprimer définitivement cet utilisateur ?" %}'))return;
+    const btn=$(this);btn.prop('disabled',true);
+    post('{% url "delete_user" user_instance.pk %}',{}).done(function(){location.href='{% url "userslist" %}';}).fail(function(xhr){notice(xhr.responseJSON && xhr.responseJSON.error || '{% trans "Suppression impossible." %}',false);btn.prop('disabled',false);});
+  });
+  const canvas=document.getElementById('signature-pad');
+  let pad=null;
+  if(window.SignaturePad){
+    const ratio=Math.max(window.devicePixelRatio||1,1);canvas.width=canvas.offsetWidth*ratio;canvas.height=canvas.offsetHeight*ratio;canvas.getContext('2d').scale(ratio,ratio);
+    pad=new SignaturePad(canvas,{backgroundColor:'rgb(255,255,255)'});
+  }
+  $('#clear-signature').on('click',function(){if(pad)pad.clear();});
+  function loadSignature(){
+    $.get('{% url "getSignature" user_instance.pk %}').done(function(resp){
+      const preview=$('#signature-preview').empty();
+      if(resp.success && resp.signature && resp.signature.image_url){$('<img>').attr({src:resp.signature.image_url+'?t='+Date.now(),alt:'{% trans "Signature actuelle" %}'}).css({maxWidth:'100%',maxHeight:'130px'}).appendTo(preview);}
+      else preview.text('{% trans "Aucune signature enregistrée." %}');
+    }).fail(function(){$('#signature-preview').text('{% trans "Signature indisponible." %}');});
+  }
+  loadSignature();
+  $('#save-signature').on('click',function(){
+    const file=$('#signature-file')[0].files[0], data=new FormData();data.append('dataRow',userId);
+    if(file)data.append('image',file);else if(pad && !pad.isEmpty())data.append('signature_image_data',pad.toDataURL('image/png'));else{notice('{% trans "Dessinez ou importez une signature." %}',false);return;}
+    const btn=$(this);btn.prop('disabled',true);
+    $.ajax({url:'{% url "ajoutSignature" %}',type:'POST',data:data,processData:false,contentType:false,headers:{'X-CSRFToken':token}})
+      .done(function(){notice('{% trans "Signature enregistrée." %}',true);$('#signature-file').val('');if(pad)pad.clear();loadSignature();})
+      .fail(function(xhr){notice(xhr.responseJSON && xhr.responseJSON.error || '{% trans "Enregistrement impossible." %}',false);})
+      .always(function(){btn.prop('disabled',false);});
+  });
+});
+</script>
+{% endblock %}

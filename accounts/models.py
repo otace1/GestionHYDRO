@@ -159,11 +159,42 @@ class AffectationVille(models.Model):
     ville = models.ForeignKey(Ville, on_delete=models.PROTECT)
 
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['username', 'ville']),
+        ]
+
 class SignaturesModel(models.Model):
+    SOURCE_DRAW = 'draw'
+    SOURCE_UPLOAD = 'upload'
+    SOURCE_LEGACY = 'legacy'
+    SOURCE_CHOICES = [
+        (SOURCE_DRAW, 'Drawn on screen'),
+        (SOURCE_UPLOAD, 'Uploaded PNG'),
+        (SOURCE_LEGACY, 'Legacy import'),
+    ]
+
     idSignature = models.AutoField(primary_key=True, auto_created=True)
     userId = models.OneToOneField(MyUser, on_delete=models.CASCADE, related_name='signature')
     signatureData = models.BinaryField()
+    content_type = models.CharField(max_length=64, default='image/png')
+    file_name = models.CharField(max_length=255, null=True, blank=True)
+    sha256 = models.CharField(max_length=64, blank=True, db_index=True)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_DRAW)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    byte_size = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['userId', 'updated_at']),
+            models.Index(fields=['sha256']),
+        ]
+
+    def __str__(self):
+        return f"Signature<{self.userId.username}>"
 
 
 # # Gestion des signatures electroniques
@@ -228,6 +259,7 @@ class UserActivityLog(models.Model):
             models.Index(fields=['user']),
             models.Index(fields=['action']),
             models.Index(fields=['module']),
+            models.Index(fields=['object_id', 'timestamp'], name='actlog_obj_time_idx'),
         ]
 
     def __str__(self):

@@ -353,7 +353,7 @@ class FiltresDate(forms.Form):
 
 # Formulaire de recherche statistique
 class CorrectionProduit(forms.Form):
-    produit = forms.ModelChoiceField(queryset=Produit.objects.all(), label='NATURE PRODUIT')
+    produit = forms.ModelChoiceField(queryset=Produit.objects.all(), label='Nouveau produit')
     def __init__(self, *args, **kwargs):
         super(CorrectionProduit, self).__init__(*args, **kwargs)
         self.helper = FormHelper()

@@ -1,362 +1,136 @@
 {% extends 'base_template/base_template.html' %}
 {% load static %}
 {% load i18n %}
-
 {% block content %}
 <style>
-  :root{
-    --tf-primary:#0d6efd;
-    --tf-success:#198754;
-    --tf-warning:#ffc107;
-    --tf-danger:#dc3545;
-    --tf-muted:#6c757d;
-    --tf-card:#ffffff;
-    --tf-bg:#f6f8fb;
-    --tf-border:rgba(0,0,0,.08);
-  }
-
-  html{ scroll-behavior:smooth; }
-  .content-wrapper{ background: var(--tf-bg); }
-
-  /* Hero */
-  .help-hero{
-    background: radial-gradient(1200px 400px at 10% 0%, rgba(13,110,253,.14), transparent 60%),
-                radial-gradient(900px 300px at 90% 20%, rgba(32,201,151,.10), transparent 55%),
-                linear-gradient(180deg, #ffffff, #f6f8fb);
-    border-bottom: 1px solid var(--tf-border);
-  }
-  .help-hero .title{ font-weight: 800; letter-spacing: .2px; }
-  .help-hero .subtitle{ color: var(--tf-muted); }
-
-  /* Cards */
-  .help-card{
-    border: 1px solid var(--tf-border);
-    border-radius: 16px;
-    overflow: hidden;
-    background: var(--tf-card);
-  }
-  .help-card .card-header{
-    background: #fff;
-    border-bottom: 1px solid var(--tf-border);
-  }
-
-  /* Mobile TOC bar */
-  .toc-mobile{
-    position: sticky;
-    top: 0;
-    z-index: 1030;
-    background: rgba(246,248,251,.92);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--tf-border);
-  }
-
-  /* Desktop TOC */
-  .toc-desktop{ position: sticky; top: 16px; }
-  .toc-box{
-    border: 1px solid var(--tf-border);
-    border-radius: 16px;
-    overflow: hidden;
-    background: #fff;
-  }
-  .toc-box .toc-head{
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--tf-border);
-    font-weight: 800;
-  }
-  .toc-search{ padding: 12px 16px; border-bottom: 1px solid var(--tf-border); }
-  .toc-search input{ border-radius: 12px; }
-  .toc-list{ max-height: calc(100vh - 220px); overflow: auto; padding: 10px; }
-  .toc-link{
-    display:flex; align-items:center; gap:10px;
-    padding: 10px 12px; border-radius: 12px;
-    color:#1f2937; text-decoration:none;
-    border: 1px solid transparent;
-  }
-  .toc-link:hover{ background: rgba(13,110,253,.06); border-color: rgba(13,110,253,.16); color:#0d6efd; }
-  .toc-link.active{ background: rgba(13,110,253,.10); border-color: rgba(13,110,253,.25); color:#0d6efd; font-weight: 700; }
-  .toc-icon{
-    width: 30px; height: 30px; border-radius: 10px;
-    display:flex; align-items:center; justify-content:center;
-    background: rgba(13,110,253,.10); color:#0d6efd;
-    flex: 0 0 30px;
-  }
-
-  /* Section anchors spacing */
-  .help-section{ scroll-margin-top: 90px; }
-  .help-section .section-title{ font-weight: 800; }
-
-  /* Section helper blocks */
-  .hint{
-    border: 1px dashed rgba(13,110,253,.35);
-    background: rgba(13,110,253,.06);
-    border-radius: 14px;
-    padding: 12px 14px;
-  }
-  .hint .hint-title{ font-weight: 800; margin-bottom: 6px; }
-  .kbd{
-    display:inline-block;
-    padding: 2px 8px;
-    border-radius: 10px;
-    border: 1px solid var(--tf-border);
-    background: #fff;
-    font-size: .85rem;
-    font-weight: 700;
-  }
-
-  /* Quick Cards */
-  .quick-grid .quick-item{
-    border: 1px solid var(--tf-border);
-    border-radius: 16px;
-    padding: 14px;
-    background: #fff;
-    height: 100%;
-  }
-  .quick-item h6{ font-weight: 800; margin: 0 0 6px; }
-  .quick-item p{ margin: 0; color: var(--tf-muted); font-size: .92rem; }
-  .quick-badge{
-    font-size: .75rem;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(13,110,253,.10);
-    color:#0d6efd;
-    font-weight: 700;
-  }
-
-  /* Workflow steps */
-  .wf-step{
-    display:flex; gap:12px;
-    padding: 12px;
-    border: 1px solid var(--tf-border);
-    border-radius: 16px;
-    background:#fff;
-    height: 100%;
-  }
-  .wf-dot{
-    width: 36px; height: 36px;
-    border-radius: 14px;
-    display:flex; align-items:center; justify-content:center;
-    background: rgba(25,135,84,.12);
-    color: var(--tf-success);
-    flex: 0 0 36px;
-  }
-
-  /* Mini checklists */
-  .mini-list{ padding-left: 18px; margin-bottom: 0; }
-  .mini-list li{ margin-bottom: 6px; }
-  .mini-list li:last-child{ margin-bottom: 0; }
-
-  /* Back to top */
-  .back-top{
-    position: fixed; right: 16px; bottom: 16px;
-    z-index: 1040;
-    display:none;
-  }
-
-  @media print{
-    .toc-desktop, .toc-mobile, .back-top, #btn-print-help{ display:none !important; }
-    .help-card{ break-inside: avoid; }
-  }
+:root{--help-navy:#183c59;--help-ink:#19364b;--help-aqua:#3fa4bd;--help-mist:#eaf2f7;--help-line:#dce5ec;--help-muted:#5b7384;--tf-border:#dce5ec}
+html{scroll-behavior:smooth}
+.help-guide{color:var(--help-ink)}
+.help-guide .container-fluid{max-width:none}
+.help-hero{background:var(--help-navy);border-left:5px solid var(--help-aqua);border-radius:7px;color:#fff;padding:18px 22px;margin:13px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.help-hero h1{font-size:1.45rem;font-weight:700;margin:0 0 4px}
+.help-hero p{font-size:.84rem;color:#d6e7f0;margin:0;max-width:68ch;line-height:1.45}
+.help-hero-actions{display:flex;gap:7px;flex-wrap:wrap}
+.help-hero .btn{font-size:.8rem;font-weight:600;white-space:nowrap}
+.help-hero .btn-outline-light{border-color:#adc8d7}
+.help-toolbar{border:1px solid var(--help-line);border-radius:7px;background:#fff;padding:12px 15px;margin-bottom:12px}
+.help-toolbar label{display:block;color:#466176;font-size:.79rem;font-weight:700;margin-bottom:5px}
+.help-toolbar .input-group{max-width:670px}
+.help-toolbar .form-control,.help-toolbar .input-group-text{height:36px;font-size:.84rem;border-color:#cfdae3;background:#fff}
+.help-toolbar .input-group-text{color:#5d7889}
+.help-toolbar small{display:block;color:var(--help-muted);margin-top:5px;font-size:.76rem}
+.help-nav{display:flex;flex-wrap:wrap;gap:5px;border:1px solid var(--help-line);border-radius:7px;background:#fff;padding:8px;margin-bottom:13px}
+.help-nav .toc-link{display:inline-flex;align-items:center;gap:6px;border-radius:4px;padding:5px 9px;color:#31566c;text-decoration:none;font-size:.79rem;font-weight:600;border:1px solid transparent}
+.help-nav .toc-link:hover,.help-nav .toc-link:focus-visible{background:#eaf2f7;color:#183c59}
+.help-nav .toc-link.active{background:#e4f2f6;border-color:#7dbdd0;color:#154963}
+.help-nav .toc-icon{display:inline-flex;color:#22839e;font-size:.75rem;width:15px;justify-content:center}
+.help-nav [hidden],.help-content [hidden]{display:none!important}
+.help-section{scroll-margin-top:15px}
+.help-card{border:1px solid var(--help-line);border-radius:7px;background:#fff;overflow:hidden;box-shadow:none!important;margin-bottom:12px!important}
+.help-card>.card-header{background:var(--help-mist);border-bottom:1px solid #cad8e1;padding:10px 16px!important}
+.help-card>.card-header .section-title{font-size:1rem;font-weight:700;color:#244b64;margin:0;line-height:1.4}
+.help-card>.card-header .section-title i{color:#2584a1!important}
+.help-card>.card-body{padding:14px 17px}
+.help-card p{font-size:.86rem;line-height:1.5;max-width:100ch}
+.help-card .row{margin-bottom:-6px}
+.help-card .row>[class*="col-"]{margin-bottom:10px!important}
+.help-card .row .border,.help-card .hint,.help-card .wf-step{border:1px solid var(--help-line)!important;border-radius:5px!important;background:#fbfdfe!important;padding:11px 13px!important;box-shadow:none}
+.help-card h3{font-size:.86rem;font-weight:700;color:#244b64}
+.help-card .mini-list{padding-left:19px;margin-bottom:0;font-size:.82rem;line-height:1.48}
+.help-card .mini-list li{margin-bottom:4px}
+.help-card .hint{border-left:3px solid var(--help-aqua)!important}
+.help-card .hint-title{font-size:.82rem;font-weight:700;color:#24556b;margin-bottom:4px}
+.help-card .wf-step{display:flex;align-items:center;gap:10px;height:100%}
+.help-card .wf-dot{width:30px;height:30px;border-radius:4px;background:#e4f2f6;color:#207b95;display:flex;align-items:center;justify-content:center;flex:0 0 30px}
+.help-card .kbd{display:inline-block;border:1px solid #cddde7;border-radius:3px;padding:1px 5px;background:#fff;font-size:.76rem}
+.help-card .accordion .card-header{border-bottom:1px solid var(--help-line);padding:7px 0}
+.help-card .accordion .btn-link{color:#205b76;font-size:.84rem;text-align:left;white-space:normal}
+.help-route-links{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 13px}
+.help-route-links a{display:inline-flex;align-items:center;border:1px solid #bad3df;border-radius:4px;padding:5px 9px;color:#205b76;background:#f4fafc;font-size:.79rem;font-weight:600;text-decoration:none}
+.help-route-links a:hover{background:#e4f2f6}
+.help-empty{border:1px dashed #aec5d3;border-radius:6px;padding:20px;color:var(--help-muted);background:#f8fbfd;margin-bottom:16px}
+.back-top{position:fixed;right:16px;bottom:16px;z-index:1040;display:none;background:#183c59;border-color:#183c59}
+.help-guide :focus-visible,.back-top:focus-visible{outline:2px solid #1280a6;outline-offset:2px}
+@media(max-width:800px){.help-hero{align-items:flex-start;flex-direction:column}.help-nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.help-nav .toc-link{white-space:nowrap}.help-card>.card-body{padding:12px}.help-toolbar{padding:10px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.help-toolbar,.help-nav,.back-top,.help-hero-actions{display:none!important}.help-hero{color:#111;background:#fff;border:0;padding:0}.help-hero p{color:#444}.help-card{break-inside:avoid}}
 </style>
-
-<!-- ================= HERO / HEADER ================= -->
-<div class="help-hero py-4" id="top">
-  <div class="container-fluid">
-    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-      <div>
-        <div class="d-flex align-items-center gap-2">
-          <span class="badge badge-primary" style="border-radius:999px; padding:6px 10px;">
-            TrackFlow+
-          </span>
-          <span class="text-muted small">Documentation & Aide</span>
-        </div>
-        <h1 class="h4 mb-1 title">Guide d’utilisation</h1>
-        <div class="subtitle small">
-          Guide complet et cohérent par module : <strong>Frontière</strong> → <strong>Entrepôt</strong> → <strong>Labo</strong> → <strong>HYDRO</strong> → <strong>ADS</strong>.
-        </div>
-      </div>
-
-      <div class="d-flex flex-wrap gap-2">
-        <a href="#support" class="btn btn-primary">
-          <i class="fas fa-headset mr-2"></i> Support
-        </a>
-        <button type="button" class="btn btn-outline-secondary" id="btn-print-help">
-          <i class="fas fa-print mr-2"></i> Imprimer
-        </button>
-      </div>
-    </div>
-
-    <!-- Mobile TOC / search bar -->
-    <div class="toc-mobile d-md-none mt-3 rounded-lg px-2 py-2">
-      <div class="d-flex gap-2">
-        <div class="input-group">
-          <div class="input-group-prepend">
-            <span class="input-group-text bg-white">
-              <i class="fas fa-search"></i>
-            </span>
-          </div>
-          <input id="helpSearchMobile" type="text" class="form-control" placeholder="Rechercher dans le guide… (ex: QR, inspection, certificat)">
-        </div>
-        <button class="btn btn-outline-primary" type="button" data-toggle="modal" data-target="#modal-toc">
-          <i class="fas fa-list"></i>
-        </button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<section class="content py-3">
-  <div class="container-fluid">
-
-    <!-- ================= QUICK LINKS ================= -->
-    <div class="row mb-3 quick-grid">
-      <div class="col-lg-3 col-md-6 mb-3">
-        <a class="text-decoration-none" href="#cargaison">
-          <div class="quick-item">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-              <div class="quick-badge"><i class="fas fa-truck-moving mr-1"></i> Frontière</div>
-              <i class="fas fa-chevron-right text-muted"></i>
-            </div>
-            <h6>Créer & retrouver une cargaison</h6>
-            <p>Enregistrement, recherche, détails, QR Code.</p>
-          </div>
-        </a>
-      </div>
-
-      <div class="col-lg-3 col-md-6 mb-3">
-        <a class="text-decoration-none" href="#entrepot">
-          <div class="quick-item">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-              <div class="quick-badge"><i class="fas fa-warehouse mr-1"></i> Entrepôt</div>
-              <i class="fas fa-chevron-right text-muted"></i>
-            </div>
-            <h6>Échantillonnage & inspection</h6>
-            <p>Wizard, scellés, mesures, rapport RE/RI.</p>
-          </div>
-        </a>
-      </div>
-
-      <div class="col-lg-3 col-md-6 mb-3">
-        <a class="text-decoration-none" href="#labo">
-          <div class="quick-item">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-              <div class="quick-badge"><i class="fas fa-flask mr-1"></i> Labo</div>
-              <i class="fas fa-chevron-right text-muted"></i>
-            </div>
-            <h6>Analyse & certificat</h6>
-            <p>Réception, saisie, validations N1/N2.</p>
-          </div>
-        </a>
-      </div>
-
-      <div class="col-lg-3 col-md-6 mb-3">
-        <a class="text-decoration-none" href="#workflow">
-          <div class="quick-item">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-              <div class="quick-badge"><i class="fas fa-project-diagram mr-1"></i> Process</div>
-              <i class="fas fa-chevron-right text-muted"></i>
-            </div>
-            <h6>Flux complet</h6>
-            <p>De l’entrée à la clôture du dossier.</p>
-          </div>
-        </a>
-      </div>
-    </div>
-
-    <div class="row">
-
-      <!-- ================= DESKTOP TOC ================= -->
-      <div class="col-lg-3 d-none d-md-block">
-        <div class="toc-desktop">
-          <div class="toc-box shadow-sm">
-            <div class="toc-head">
-              <i class="fas fa-book mr-2 text-primary"></i> Sommaire
-            </div>
-            <div class="toc-search">
-              <div class="input-group">
-                <div class="input-group-prepend">
-                  <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
-                </div>
-                <input id="helpSearchDesktop" type="text" class="form-control" placeholder="Rechercher…">
-              </div>
-              <small class="text-muted d-block mt-2">Exemples : <span class="kbd">QR</span> <span class="kbd">inspection</span> <span class="kbd"></span></small>
-            </div>
-
-            <div class="toc-list" id="tocList">
+<div class="help-guide"><div class="container-fluid" id="top">
+<header class="help-hero"><div><h1>Guide d’utilisation</h1><p>Retrouvez les étapes du suivi d’une cargaison, de l’enregistrement à la régularisation et aux rapports. Les actions disponibles dépendent de votre rôle.</p></div><div class="help-hero-actions"><a href="#support" class="btn btn-outline-light btn-sm"><i class="fas fa-headset mr-1" aria-hidden="true"></i> Contacter le support</a><button type="button" class="btn btn-light btn-sm" id="btn-print-help"><i class="fas fa-print mr-1" aria-hidden="true"></i> Imprimer le guide</button></div></header>
+<div class="help-toolbar"><label for="helpSearchDesktop">Rechercher dans le guide</label><div class="input-group"><div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-search" aria-hidden="true"></i></span></div><input id="helpSearchDesktop" type="search" class="form-control" maxlength="80" placeholder="Ex. : certificat, QR code, réquisition" autocomplete="off"></div><small>Saisissez au moins deux caractères pour filtrer les rubriques.</small></div>
+<nav class="help-nav" id="tocList" aria-label="Sommaire du guide">
               <a href="#intro" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-info-circle"></i></span>
-                1. Introduction
+                Introduction
               </a>
               <a href="#getting-started" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-rocket"></i></span>
-                2. Prise en main
+                Prise en main
               </a>
               <a href="#features" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-list-ul"></i></span>
-                3. Modules & rôles
+                Modules & rôles
               </a>
               <a href="#cargaison" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-truck-moving"></i></span>
-                4. Frontière (Cargaisons)
+                Frontière (Cargaisons)
               </a>
               <a href="#entrepot" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-warehouse"></i></span>
-                5. Entrepôt
+                Entrepôt
               </a>
               <a href="#labo" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-flask"></i></span>
-                6. Laboratoire
+                Laboratoire
               </a>
               <a href="#shydro" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-building"></i></span>
-                7. Cellule HYDRO
+                Cellule HYDRO
               </a>
               <a href="#ads" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-chart-line"></i></span>
-                8. ADS (Dashboard)
+                ADS (Dashboard)
               </a>
+              <a href="#facturation" class="toc-link" data-toc><span class="toc-icon"><i class="fas fa-file-invoice"></i></span> Paiements</a>
               <a href="#workflow" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-project-diagram"></i></span>
-                9. Flux opérationnel
+                Flux opérationnel
               </a>
               <a href="#forms" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-edit"></i></span>
-                10. Formulaires & modals
+                Formulaires et fenêtres
               </a>
               <a href="#reports" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-file-pdf"></i></span>
-                11. Rapports & documents
+                Rapports & documents
               </a>
               <a href="#settings" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-user-cog"></i></span>
-                12. Profil & paramètres
+                Profil & paramètres
               </a>
+              <a href="#administration" class="toc-link" data-toc><span class="toc-icon"><i class="fas fa-users-cog"></i></span> Administration</a>
               <a href="#troubleshooting" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-tools"></i></span>
-                13. Dépannage
+                Dépannage
               </a>
               <a href="#best-practices" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-shield-alt"></i></span>
-                14. Bonnes pratiques
+                Bonnes pratiques
               </a>
               <a href="#support" class="toc-link" data-toc>
                 <span class="toc-icon"><i class="fas fa-headset"></i></span>
-                15. Support
+                Support
               </a>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= CONTENT ================= -->
-      <div class="col-lg-9 col-12">
-
-        <!-- 1. INTRO -->
+</nav>
+<div id="helpEmpty" class="help-empty d-none" role="status">Aucune rubrique trouvée. Essayez un autre mot-clé ou effacez la recherche.</div>
+<section class="content help-content" aria-label="Contenu du guide">
+        <!-- INTRO -->
         <div id="intro" class="help-card shadow-sm mb-3 help-section" data-section-title="Introduction">
           <div class="card-header py-3">
             <div class="d-flex align-items-center justify-content-between">
-              <h3 class="h6 mb-0 section-title">
-                <i class="fas fa-info-circle text-primary mr-2"></i> 1. Introduction
-              </h3>
+              <h2 class="section-title">
+                <i class="fas fa-info-circle text-primary mr-2"></i> Introduction
+              </h2>
               <a href="#top" class="text-muted small d-none d-md-inline"><i class="fas fa-arrow-up mr-1"></i> Haut</a>
             </div>
           </div>
@@ -368,9 +142,9 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 border rounded-lg" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Objectifs principaux</h6>
+                  <h3 class="font-weight-bold mb-2">Objectifs principaux</h3>
                   <ul class="mini-list small">
-                    <li>Tracer les mouvements (frontière → entrepôt → labo → hydro).</li>
+                    <li>Suivre l’enregistrement, la réquisition HYDRO, l’entrepôt, le laboratoire, le déchargement et l’appurement.</li>
                     <li>Garantir la conformité via analyses et validations.</li>
                     <li>Automatiser rapports, certificats et clôture.</li>
                   </ul>
@@ -388,18 +162,18 @@
           </div>
         </div>
 
-        <!-- 2. GETTING STARTED -->
+        <!-- GETTING STARTED -->
         <div id="getting-started" class="help-card shadow-sm mb-3 help-section" data-section-title="Prise en main">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-rocket text-primary mr-2"></i> 2. Prise en main
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-rocket text-primary mr-2"></i> Prise en main
+            </h2>
           </div>
           <div class="card-body">
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-right-to-bracket mr-2 text-primary"></i>Connexion</h6>
+                  <h3 class="font-weight-bold mb-2"><i class="fas fa-right-to-bracket mr-2 text-primary"></i>Connexion</h3>
                   <ul class="mini-list small">
                     <li>Saisissez vos identifiants fournis par l’administrateur.</li>
                     <li>En cas d’oubli ou blocage, contactez le support.</li>
@@ -409,9 +183,9 @@
               </div>
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-compass mr-2 text-primary"></i>Navigation</h6>
+                  <h3 class="font-weight-bold mb-2"><i class="fas fa-compass mr-2 text-primary"></i>Navigation</h3>
                   <ul class="mini-list small">
-                    <li><strong>Sidebar</strong> : modules visibles selon votre rôle.</li>
+                    <li><strong>Menu principal</strong> : modules visibles selon votre rôle.</li>
                     <li><strong>Listes</strong> : tableaux de dossiers avec actions.</li>
                     <li><strong>Recherche</strong> : immatriculation, dossier, déclaration, QR.</li>
                   </ul>
@@ -431,9 +205,9 @@
         <!-- 3. FEATURES / ROLES -->
         <div id="features" class="help-card shadow-sm mb-3 help-section" data-section-title="Modules & rôles">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-list-ul text-primary mr-2"></i> 3. Modules & rôles (vue d’ensemble)
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-list-ul text-primary mr-2"></i> Modules & rôles (vue d’ensemble)
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
@@ -443,7 +217,7 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 border rounded-lg h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-truck-moving mr-2 text-primary"></i>Frontière (Enregistrement)</h6>
+                  <h3 class="font-weight-bold mb-2"><i class="fas fa-truck-moving mr-2 text-primary"></i>Frontière (Enregistrement)</h3>
                   <ul class="mini-list small">
                     <li>Créer une nouvelle cargaison.</li>
                     <li>Générer et télécharger le QR Code.</li>
@@ -454,7 +228,7 @@
 
               <div class="col-md-6 mb-3">
                 <div class="p-3 border rounded-lg h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-warehouse mr-2 text-primary"></i>Entrepôt</h6>
+                  <h3 class="font-weight-bold mb-2"><i class="fas fa-warehouse mr-2 text-primary"></i>Entrepôt</h3>
                   <ul class="mini-list small">
                     <li>Échantillonnage (RE) et inspection (RI).</li>
                     <li>Validation déchargement selon conformité labo.</li>
@@ -465,7 +239,7 @@
 
               <div class="col-md-6 mb-3">
                 <div class="p-3 border rounded-lg h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-flask mr-2 text-primary"></i>Laboratoire</h6>
+                  <h3 class="font-weight-bold mb-2"><i class="fas fa-flask mr-2 text-primary"></i>Laboratoire</h3>
                   <ul class="mini-list small">
                     <li>Réception et anonymisation (Code Labo).</li>
                     <li>Saisie résultats et validations N1/N2.</li>
@@ -476,7 +250,7 @@
 
               <div class="col-md-6 mb-3">
                 <div class="p-3 border rounded-lg h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-building mr-2 text-primary"></i>Cellule HYDRO & ADS</h6>
+                  <h3 class="font-weight-bold mb-2"><i class="fas fa-building mr-2 text-primary"></i>Cellule HYDRO & ADS</h3>
                   <ul class="mini-list small">
                     <li>Codification, régularisation.</li>
                     <li>Dashboard, statistiques, exports et pilotage.</li>
@@ -494,22 +268,23 @@
           </div>
         </div>
 
-        <!-- 4. CARGAISON -->
+        <!-- CARGAISON -->
         <div id="cargaison" class="help-card shadow-sm mb-3 help-section" data-section-title="Frontière (Cargaisons)">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-truck-moving text-primary mr-2"></i> 4. Frontière – Gestion des cargaisons
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-truck-moving text-primary mr-2"></i> Frontière – Gestion des cargaisons
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
               Cette page est le point d’entrée du système. Elle sert à enregistrer une cargaison, vérifier les informations, et générer le QR Code qui suivra le dossier.
             </p>
+            <div class="help-route-links"><a href="{% url 'cargaison' %}">Ouvrir les cargaisons</a></div>
 
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">A. Vue d’ensemble</h6>
+                  <h3 class="font-weight-bold mb-2">Vue d’ensemble</h3>
                   <ul class="mini-list small">
                     <li><strong>KPI</strong> : volumes & nombre de dossiers selon période/statut.</li>
                     <li><strong>Recherche</strong> : immatriculation, dossier, déclaration, QR Code.</li>
@@ -519,11 +294,11 @@
               </div>
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">B. Ajouter une cargaison</h6>
+                  <h3 class="font-weight-bold mb-2">Ajouter une cargaison</h3>
                   <ol class="mini-list small">
                     <li>Cliquer <strong>Ajouter</strong> (bouton +).</li>
                     <li>Renseigner véhicule, importateur, entrepôt, produit.</li>
-                    <li>Valider → dossier créé + QR Code disponible.</li>
+                    <li>Valider → cargaison enregistrée et QR Code disponible. Le numéro de dossier est attribué lors de la réquisition.</li>
                   </ol>
                 </div>
               </div>
@@ -532,7 +307,7 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">C. Bonnes pratiques de saisie</h6>
+                  <h3 class="font-weight-bold mb-2">Bonnes pratiques de saisie</h3>
                   <ul class="mini-list small">
                     <li>Vérifier la <strong>déclaration</strong> et l’<strong>immatriculation</strong>.</li>
                     <li>Saisir le <strong>volume ambiant</strong> (obligatoire).</li>
@@ -542,7 +317,7 @@
               </div>
               <div class="col-md-6 mb-3">
                 <div class="hint h-100">
-                  <div class="hint-title"><i class="fas fa-qrcode mr-2"></i>D. QR Code</div>
+                  <div class="hint-title"><i class="fas fa-qrcode mr-2"></i>QR Code</div>
                   <div class="small text-muted">
                     Le QR Code sert d’identifiant universel :
                     <ul class="mini-list small mt-2">
@@ -557,12 +332,12 @@
           </div>
         </div>
 
-        <!-- 5. ENTREPOT -->
+        <!-- ENTREPOT -->
         <div id="entrepot" class="help-card shadow-sm mb-3 help-section" data-section-title="Entrepôt">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-warehouse text-primary mr-2"></i> 5. Entrepôt – Opérations & suivi
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-warehouse text-primary mr-2"></i> Entrepôt – Opérations & suivi
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
@@ -573,7 +348,7 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">A. Onglets & statuts</h6>
+                  <h3 class="font-weight-bold mb-2">Onglets & statuts</h3>
                   <ul class="mini-list small">
                     <li><strong>En attente d’échantillonnage</strong> : pas encore prélevé.</li>
                     <li><strong>En attente d’inspection</strong> : inspection requise.</li>
@@ -597,11 +372,11 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">B. Échantillonnage (RE)</h6>
+                  <h3 class="font-weight-bold mb-2">Échantillonnage (RE)</h3>
                   <ol class="mini-list small">
                     <li>Cliquer <strong>ÉCHANTILLONNER</strong>.</li>
                     <li>Renseigner opérateur, méthode, observation.</li>
-                    <li>Valider → génération du <strong>Rapport d’Échantillonnage (RE)</strong>.</li>
+                    <li>Valider, attendre la fin du traitement, puis consulter le <strong>Rapport d’Échantillonnage (RE)</strong>.</li>
                     <li>Le dossier est transmis au <strong>Laboratoire</strong>.</li>
                   </ol>
                 </div>
@@ -609,7 +384,7 @@
 
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">C. Inspection (Wizard) (RI)</h6>
+                  <h3 class="font-weight-bold mb-2">Inspection (Wizard) (RI)</h3>
                   <ul class="mini-list small">
                     <li><strong>Étape 1</strong> : sélectionner le type (Tanker/Meter ou Shore).</li>
                     <li><strong>Étape 2</strong> : scellés (numéros, intégrité).</li>
@@ -624,7 +399,7 @@
             <div class="row">
               <div class="col-md-12">
                 <div class="p-3 rounded-lg border" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">D. Déchargement final</h6>
+                  <h3 class="font-weight-bold mb-2">Déchargement final</h3>
                   <div class="row">
                     <div class="col-md-7">
                       <p class="text-muted small mb-2">
@@ -633,7 +408,7 @@
                       <ol class="mini-list small mb-0">
                         <li>Ouvrir <strong>DÉCHARGEMENT</strong>.</li>
                         <li>Saisir index compteur (début/fin), densité, température.</li>
-                        <li>Valider → dossier passe à l’état <strong>Terminé</strong>.</li>
+                        <li>Valider → dossier passe à l’état <strong>Cargaison déchargée</strong>.</li>
                       </ol>
                     </div>
                     <div class="col-md-5">
@@ -652,23 +427,24 @@
           </div>
         </div>
 
-        <!-- 6. LABO -->
+        <!-- LABO -->
         <div id="labo" class="help-card shadow-sm mb-3 help-section" data-section-title="Laboratoire">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-flask text-primary mr-2"></i> 6. Laboratoire – Analyse & certification
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-flask text-primary mr-2"></i> Laboratoire – Analyse & certification
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
               Le module Laboratoire garantit la conformité produit via réception, saisie des résultats, et validations hiérarchiques.
               Une fois validé, le certificat est imprimable (PDF).
             </p>
+            <div class="help-route-links"><a href="{% url 'receptionRapports' %}">Rapports reçus</a><a href="{% url 'analyse' %}">Analyses</a><a href="{% url 'validation1' %}">Validation 1</a><a href="{% url 'validation2' %}">Validation 2</a><a href="{% url 'impression' %}">Certificats</a><a href="{% url 'impressionArchives' %}">Archives</a></div>
 
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">A. Réception de l’échantillon</h6>
+                  <h3 class="font-weight-bold mb-2">Réception de l’échantillon</h3>
                   <ol class="mini-list small">
                     <li>Rechercher (QR, dossier, entrepôt).</li>
                     <li>Cliquer <strong>RÉCEPTIONNER</strong>.</li>
@@ -680,7 +456,7 @@
 
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">B. Saisie & analyse</h6>
+                  <h3 class="font-weight-bold mb-2">Saisie & analyse</h3>
                   <ul class="mini-list small">
                     <li>Ouvrir la grille paramètres (densité, point éclair, soufre…).</li>
                     <li>Si nécessaire : correction produit (selon procédure).</li>
@@ -693,7 +469,7 @@
             <div class="row">
               <div class="col-md-7 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">C. Validation multiniveaux</h6>
+                  <h3 class="font-weight-bold mb-2">Validation multiniveaux</h3>
                   <ul class="mini-list small">
                     <li><strong>Niveau 1</strong> : contrôle cohérence, peut demander reprise.</li>
                     <li><strong>Niveau 2</strong> : validation finale, verrouille les résultats.</li>
@@ -704,9 +480,9 @@
 
               <div class="col-md-5 mb-3">
                 <div class="hint h-100">
-                  <div class="hint-title"><i class="fas fa-file-pdf mr-2"></i>D. Certificat</div>
+                  <div class="hint-title"><i class="fas fa-file-pdf mr-2"></i>Certificat</div>
                   <div class="small text-muted mb-0">
-                    Après validation N2, le certificat est disponible en PDF et peut inclure un QR Code de vérification.
+                    Après validation N2, ouvrez « Impression des certificats ». La génération du PDF affiche une progression ; les certificats déjà imprimés sont accessibles dans les archives.
                   </div>
                 </div>
               </div>
@@ -714,32 +490,33 @@
           </div>
         </div>
 
-        <!-- 7. SHYDRO -->
+        <!-- SHYDRO -->
         <div id="shydro" class="help-card shadow-sm mb-3 help-section" data-section-title="Cellule HYDRO">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-building text-primary mr-2"></i> 7. Cellule HYDRO – Pilotage & clôture
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-building text-primary mr-2"></i> Cellule HYDRO – Pilotage & clôture
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
               HYDRO est le centre de pilotage : codification des dossiers, régularisation, et génération/gestion des documents de clôture.
             </p>
+            <div class="help-route-links"><a href="{% url 'codification' %}">Réquisitions</a><a href="{% url 'regularisation' %}">Régularisation</a><a href="{% url 'rapportActivite' %}">Rapport d’activités</a><a href="{% url 'tableaudeBordHydro' %}">Tableau de bord</a></div>
 
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">A. Codification (réquisition)</h6>
+                  <h3 class="font-weight-bold mb-2">Codification (réquisition)</h3>
                   <ol class="mini-list small">
-                    <li>Sélectionner la cargaison à codifier.</li>
-                    <li>Saisir le numéro de réquisition.</li>
-                    <li>Valider → numéro dossier TrackFlow+ attribué.</li>
+                    <li>Sélectionner une cargaison en attente de réquisition dans une ville à laquelle vous êtes affecté.</li>
+                    <li>Saisir la référence de réquisition puis valider.</li>
+                    <li>Le numéro de dossier est attribué automatiquement. Une cargaison déjà traitée ne peut pas être réquisitionnée une seconde fois.</li>
                   </ol>
                 </div>
               </div>
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">B. Régularisation</h6>
+                  <h3 class="font-weight-bold mb-2">Régularisation</h3>
                   <ul class="mini-list small">
                     <li>Correction importateur/fournisseur.</li>
                     <li>Correction nature produit.</li>
@@ -752,22 +529,23 @@
           </div>
         </div>
 
-        <!-- 8. ADS -->
+        <!-- ADS -->
         <div id="ads" class="help-card shadow-sm mb-3 help-section" data-section-title="ADS (Dashboard)">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-chart-line text-primary mr-2"></i> 8. ADS – Dashboard & reporting
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-chart-line text-primary mr-2"></i> ADS – Dashboard & reporting
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
               ADS centralise la visualisation des indicateurs et la production de rapports (exports).
             </p>
+            <div class="help-route-links"><a href="{% url 'dashboard' %}">Tableau de bord ADS</a><a href="{% url 'rapportBrut' %}">Rapports ADS</a></div>
 
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">A. KPI & états</h6>
+                  <h3 class="font-weight-bold mb-2">KPI & états</h3>
                   <ul class="mini-list small">
                     <li>Volumes par produit (m³) et répartition.</li>
                     <li>Nombre de dossiers par statut.</li>
@@ -778,11 +556,11 @@
 
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">B. Rapports & exports</h6>
+                  <h3 class="font-weight-bold mb-2">Rapports & exports</h3>
                   <ol class="mini-list small">
                     <li>Ouvrir “Rapports”.</li>
                     <li>Définir filtres (période, importateur, produit, entrepôt…).</li>
-                    <li>Générer → téléchargement une fois prêt.</li>
+                    <li>Lancer l’export puis télécharger le fichier lorsqu’il est prêt.</li>
                   </ol>
                 </div>
               </div>
@@ -790,12 +568,24 @@
           </div>
         </div>
 
-        <!-- 9. WORKFLOW -->
+        <div id="facturation" class="help-card help-section" data-section-title="Paiements et appurement">
+          <div class="card-header"><h2 class="section-title"><i class="fas fa-file-invoice text-primary mr-2"></i> Paiements et appurement</h2></div>
+          <div class="card-body">
+            <p class="text-muted">Le module Paiements présente les cargaisons à appurer. Il est réservé aux rôles autorisés à traiter la liquidation.</p>
+            <div class="help-route-links"><a href="{% url 'facturations' %}">Ouvrir les paiements</a></div>
+            <div class="row">
+              <div class="col-md-6"><div class="border h-100"><h3>Cargaisons à appurer</h3><p class="mb-0">Recherchez le dossier concerné et vérifiez la cargaison, le produit et le volume avant d’ouvrir l’action d’appurement.</p></div></div>
+              <div class="col-md-6"><div class="border h-100"><h3>Enregistrer le BL et le paiement</h3><p class="mb-0">Renseignez les références du bordereau de liquidation et du paiement, puis contrôlez les volumes saisis avant validation. Les erreurs du formulaire doivent être corrigées avant un nouvel envoi.</p></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WORKFLOW -->
         <div id="workflow" class="help-card shadow-sm mb-3 help-section" data-section-title="Flux opérationnel">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-project-diagram text-primary mr-2"></i> 9. Flux opérationnel type (résumé)
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-project-diagram text-primary mr-2"></i> Flux opérationnel type (résumé)
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
@@ -843,28 +633,29 @@
                 <div class="wf-step">
                   <div class="wf-dot"><i class="fas fa-check-double"></i></div>
                   <div>
-                    <div class="font-weight-bold">5) Clôture</div>
-                    <div class="text-muted small">Déchargement (si conforme) → archivage & rapports.</div>
+                    <div class="font-weight-bold">5) Déchargement</div>
+                    <div class="text-muted small">Enregistrer le déchargement si le dossier est conforme.</div>
                   </div>
                 </div>
               </div>
+              <div class="col-md-12"><div class="wf-step"><div class="wf-dot"><i class="fas fa-file-invoice"></i></div><div><div class="font-weight-bold">6) Paiements</div><div class="text-muted small">Renseigner le BL et le paiement pour appurer la cargaison, selon les droits du service.</div></div></div></div>
             </div>
 
           </div>
         </div>
 
-        <!-- 10. FORMS -->
-        <div id="forms" class="help-card shadow-sm mb-3 help-section" data-section-title="Formulaires & modals">
+        <!-- FORMS -->
+        <div id="forms" class="help-card shadow-sm mb-3 help-section" data-section-title="Formulaires et fenêtres">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-edit text-primary mr-2"></i> 10. Formulaires & modals (règles communes)
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-edit text-primary mr-2"></i> Formulaires et fenêtres (règles communes)
+            </h2>
           </div>
           <div class="card-body">
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Validation</h6>
+                  <h3 class="font-weight-bold mb-2">Validation</h3>
                   <ul class="mini-list small">
                     <li>Les champs obligatoires bloquent la validation si vides.</li>
                     <li>Les erreurs apparaissent sous les champs concernés.</li>
@@ -874,7 +665,7 @@
               </div>
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Modals</h6>
+                  <h3 class="font-weight-bold mb-2">Fenêtres</h3>
                   <ul class="mini-list small">
                     <li>Actions rapides sans quitter la page.</li>
                     <li>Éviter de fermer pendant un traitement (progress).</li>
@@ -886,12 +677,12 @@
           </div>
         </div>
 
-        <!-- 11. REPORTS -->
+        <!-- REPORTS -->
         <div id="reports" class="help-card shadow-sm mb-3 help-section" data-section-title="Rapports & documents">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-file-pdf text-primary mr-2"></i> 11. Rapports & documents
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-file-pdf text-primary mr-2"></i> Rapports & documents
+            </h2>
           </div>
           <div class="card-body">
             <p class="text-muted mb-3">
@@ -901,11 +692,13 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Documents courants</h6>
+                  <h3 class="font-weight-bold mb-2">Documents courants</h3>
                   <ul class="mini-list small">
                     <li>RE : Rapport d’échantillonnage.</li>
                     <li>RI : Rapport d’inspection.</li>
                     <li>Certificat labo (PDF).</li>
+                    <li>Rapport d’activités HYDRO et exports ADS.</li>
+                    <li>Rapport d’impressions et archives des certificats.</li>
                   </ul>
                 </div>
               </div>
@@ -921,22 +714,22 @@
           </div>
         </div>
 
-        <!-- 12. SETTINGS -->
+        <!-- SETTINGS -->
         <div id="settings" class="help-card shadow-sm mb-3 help-section" data-section-title="Profil & paramètres">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-user-cog text-primary mr-2"></i> 12. Profil & paramètres
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-user-cog text-primary mr-2"></i> Profil & paramètres
+            </h2>
           </div>
           <div class="card-body">
             <div class="row">
               <div class="col-md-7 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Ce que vous pouvez gérer</h6>
+                  <h3 class="font-weight-bold mb-2">Ce que vous pouvez gérer</h3>
                   <ul class="mini-list small">
                     <li>Mettre à jour certaines informations de profil (selon droits).</li>
                     <li>Changer le mot de passe via l’onglet sécurité.</li>
-                    <li>Préférences d’affichage si activées (langue, etc.).</li>
+                    <li>Les administrateurs peuvent gérer les référentiels et les configurations de rapports.</li>
                   </ul>
                 </div>
               </div>
@@ -952,12 +745,24 @@
           </div>
         </div>
 
-        <!-- 13. TROUBLESHOOT -->
+        <div id="administration" class="help-card help-section" data-section-title="Administration et journal d’activités">
+          <div class="card-header"><h2 class="section-title"><i class="fas fa-users-cog text-primary mr-2"></i> Administration et journal d’activités</h2></div>
+          <div class="card-body">
+            <p class="text-muted">Ces fonctions dépendent des droits du compte. Le journal conserve les événements nécessaires à la traçabilité.</p>
+            <div class="help-route-links"><a href="{% url 'userslist' %}">Utilisateurs</a><a href="{% url 'activityLog' %}">Journal d’activités</a><a href="{% url 'app_settings' %}">Paramètres</a></div>
+            <div class="row">
+              <div class="col-md-6"><div class="border h-100"><h3>Comptes et affectations</h3><p class="mb-0">Dans « Gestion des utilisateurs », recherchez un compte, vérifiez son rôle et ses affectations, puis ouvrez l’action nécessaire. La création et les modifications sont réservées aux administrateurs.</p></div></div>
+              <div class="col-md-6"><div class="border h-100"><h3>Consulter les événements</h3><p class="mb-0">Filtrez le journal par période, utilisateur, action ou module. Les exports reprennent les filtres appliqués. La purge des anciens journaux est réservée aux administrateurs et s’exécute en tâche de fond.</p></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TROUBLESHOOT -->
         <div id="troubleshooting" class="help-card shadow-sm mb-3 help-section" data-section-title="Dépannage">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-tools text-primary mr-2"></i> 13. Dépannage (FAQ)
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-tools text-primary mr-2"></i> Dépannage (FAQ)
+            </h2>
           </div>
           <div class="card-body">
             <div class="accordion" id="helpAcc">
@@ -1013,22 +818,40 @@
                 </div>
               </div>
 
+              <div class="card border-0">
+                <div class="card-header bg-white px-0" id="h5">
+                  <button class="btn btn-link px-0 font-weight-bold collapsed" type="button" data-toggle="collapse" data-target="#c5" aria-expanded="false" aria-controls="c5">Dossier absent du tableau</button>
+                </div>
+                <div id="c5" class="collapse" aria-labelledby="h5" data-parent="#helpAcc">
+                  <div class="card-body px-0 pt-0 text-muted small">Effacez les filtres puis vérifiez la référence ou l’immatriculation. Si le dossier reste absent, demandez à l’administrateur de vérifier votre rôle et votre affectation à la ville, au laboratoire ou à l’entrepôt concerné.</div>
+                </div>
+              </div>
+
+              <div class="card border-0">
+                <div class="card-header bg-white px-0" id="h6">
+                  <button class="btn btn-link px-0 font-weight-bold collapsed" type="button" data-toggle="collapse" data-target="#c6" aria-expanded="false" aria-controls="c6">Export ou certificat encore en préparation</button>
+                </div>
+                <div id="c6" class="collapse" aria-labelledby="h6" data-parent="#helpAcc">
+                  <div class="card-body px-0 pt-0 text-muted small">Suivez la progression affichée jusqu’à l’apparition du lien de téléchargement. Si le suivi échoue, actualisez la page et recherchez le dossier avant de relancer la génération. Signalez une erreur persistante avec la page et l’heure.</div>
+                </div>
+              </div>
+
             </div>
           </div>
         </div>
 
-        <!-- 14. BEST PRACTICES -->
+        <!-- BEST PRACTICES -->
         <div id="best-practices" class="help-card shadow-sm mb-3 help-section" data-section-title="Bonnes pratiques">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-shield-alt text-primary mr-2"></i> 14. Bonnes pratiques
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-shield-alt text-primary mr-2"></i> Bonnes pratiques
+            </h2>
           </div>
           <div class="card-body">
             <div class="row">
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Qualité des données</h6>
+                  <h3 class="font-weight-bold mb-2">Qualité des données</h3>
                   <ul class="mini-list small">
                     <li>Vérifier immatriculation & déclaration avant validation.</li>
                     <li>Éviter les abréviations non standard.</li>
@@ -1038,7 +861,7 @@
               </div>
               <div class="col-md-6 mb-3">
                 <div class="p-3 rounded-lg border h-100" style="border-color: var(--tf-border);">
-                  <h6 class="font-weight-bold mb-2">Sécurité</h6>
+                  <h3 class="font-weight-bold mb-2">Sécurité</h3>
                   <ul class="mini-list small">
                     <li>Ne jamais partager vos identifiants.</li>
                     <li>Se déconnecter en fin de poste.</li>
@@ -1050,17 +873,17 @@
           </div>
         </div>
 
-        <!-- 15. SUPPORT -->
+        <!-- SUPPORT -->
         <div id="support" class="help-card shadow-sm mb-5 help-section" data-section-title="Support">
           <div class="card-header py-3">
-            <h3 class="h6 mb-0 section-title">
-              <i class="fas fa-headset text-primary mr-2"></i> 15. Support & Contact
-            </h3>
+            <h2 class="section-title">
+              <i class="fas fa-headset text-primary mr-2"></i> Support & Contact
+            </h2>
           </div>
           <div class="card-body">
             <div class="row align-items-center">
               <div class="col-md-8 mb-3 mb-md-0">
-                <h6 class="font-weight-bold mb-1">Contacter le support technique</h6>
+                <h3 class="font-weight-bold mb-1">Contacter le support technique</h3>
                 <div class="text-muted small">
                   Merci d’indiquer : <strong>votre nom d’utilisateur</strong>, la <strong>page</strong>, l’<strong>action</strong> réalisée, et l’<strong>heure</strong> (pour faciliter le diagnostic).
                 </div>
@@ -1074,114 +897,35 @@
           </div>
         </div>
 
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Back to top -->
-<button class="btn btn-primary back-top" id="backTopBtn" type="button" title="Haut">
-  <i class="fas fa-arrow-up"></i>
-</button>
-
-<!-- Mobile TOC Modal -->
-<div class="modal fade" id="modal-toc" tabindex="-1" role="dialog" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered" role="document">
-    <div class="modal-content" style="border-radius: 16px; overflow:hidden;">
-      <div class="modal-header bg-primary text-white">
-        <h5 class="modal-title"><i class="fas fa-list mr-2"></i>Sommaire</h5>
-        <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
-      </div>
-      <div class="modal-body">
-        <div class="input-group mb-3">
-          <div class="input-group-prepend">
-            <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
-          </div>
-          <input id="helpSearchModal" type="text" class="form-control" placeholder="Rechercher…">
-        </div>
-
-        <div class="list-group" id="tocModalList">
-          <a class="list-group-item list-group-item-action" href="#intro" data-toc-modal><i class="fas fa-info-circle mr-2 text-primary"></i>1. Introduction</a>
-          <a class="list-group-item list-group-item-action" href="#getting-started" data-toc-modal><i class="fas fa-rocket mr-2 text-primary"></i>2. Prise en main</a>
-          <a class="list-group-item list-group-item-action" href="#features" data-toc-modal><i class="fas fa-list-ul mr-2 text-primary"></i>3. Modules & rôles</a>
-          <a class="list-group-item list-group-item-action" href="#cargaison" data-toc-modal><i class="fas fa-truck-moving mr-2 text-primary"></i>4. Frontière</a>
-          <a class="list-group-item list-group-item-action" href="#entrepot" data-toc-modal><i class="fas fa-warehouse mr-2 text-primary"></i>5. Entrepôt</a>
-          <a class="list-group-item list-group-item-action" href="#labo" data-toc-modal><i class="fas fa-flask mr-2 text-primary"></i>6. Laboratoire</a>
-          <a class="list-group-item list-group-item-action" href="#shydro" data-toc-modal><i class="fas fa-building mr-2 text-primary"></i>7. HYDRO</a>
-          <a class="list-group-item list-group-item-action" href="#ads" data-toc-modal><i class="fas fa-chart-line mr-2 text-primary"></i>8. ADS</a>
-          <a class="list-group-item list-group-item-action" href="#workflow" data-toc-modal><i class="fas fa-project-diagram mr-2 text-primary"></i>9. Flux</a>
-          <a class="list-group-item list-group-item-action" href="#forms" data-toc-modal><i class="fas fa-edit mr-2 text-primary"></i>10. Formulaires</a>
-          <a class="list-group-item list-group-item-action" href="#reports" data-toc-modal><i class="fas fa-file-pdf mr-2 text-primary"></i>11. Rapports</a>
-          <a class="list-group-item list-group-item-action" href="#settings" data-toc-modal><i class="fas fa-user-cog mr-2 text-primary"></i>12. Paramètres</a>
-          <a class="list-group-item list-group-item-action" href="#troubleshooting" data-toc-modal><i class="fas fa-tools mr-2 text-primary"></i>13. Dépannage</a>
-          <a class="list-group-item list-group-item-action" href="#best-practices" data-toc-modal><i class="fas fa-shield-alt mr-2 text-primary"></i>14. Bonnes pratiques</a>
-          <a class="list-group-item list-group-item-action" href="#support" data-toc-modal><i class="fas fa-headset mr-2 text-primary"></i>15. Support</a>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
+</section></div></div>
+<button class="btn btn-primary back-top" id="backTopBtn" type="button" aria-label="Revenir en haut de la page"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
 <script>
-  // Print
-  $('#btn-print-help').on('click', function(){ window.print(); });
-
-  // Back to top
-  const backBtn = document.getElementById('backTopBtn');
-  window.addEventListener('scroll', function(){
-    if (window.scrollY > 600) backBtn.style.display = 'inline-flex';
-    else backBtn.style.display = 'none';
-  });
-  backBtn.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
-
-  // Close modal on click
-  $(document).on('click', '[data-toc-modal]', function(){
-    $('#modal-toc').modal('hide');
-  });
-
-  // Active section highlighting (desktop toc)
-  function setActiveToc(){
-    const sections = document.querySelectorAll('.help-section');
-    const tocLinks = document.querySelectorAll('[data-toc]');
-    let index = 0;
-    const scrollPos = window.scrollY + 120;
-    sections.forEach((sec, i) => {
-      if (sec.offsetTop <= scrollPos) index = i;
-    });
-    tocLinks.forEach(l => l.classList.remove('active'));
-    if (tocLinks[index]) tocLinks[index].classList.add('active');
+(function(){
+  const search=document.getElementById('helpSearchDesktop');
+  const sections=Array.from(document.querySelectorAll('.help-section'));
+  const links=Array.from(document.querySelectorAll('#tocList [data-toc]'));
+  const empty=document.getElementById('helpEmpty');
+  const back=document.getElementById('backTopBtn');
+  document.getElementById('btn-print-help').addEventListener('click',function(){window.print();});
+  back.addEventListener('click',function(){window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
+  function activeSection(){
+    const visible=sections.filter(function(section){return !section.hidden;});
+    let current=visible[0];
+    visible.forEach(function(section){if(section.getBoundingClientRect().top<=120)current=section;});
+    links.forEach(function(link){const active=current&&link.getAttribute('href')==='#'+current.id;link.classList.toggle('active',!!active);if(active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
+    back.style.display=window.scrollY>600?'inline-flex':'none';
   }
-  window.addEventListener('scroll', setActiveToc);
-  setActiveToc();
-
-  // Search filter (desktop + mobile + modal) + optional section hide
-  function filterGuide(query){
-    query = (query || '').toLowerCase().trim();
-
-    // Filter TOC items
-    $('#tocList a[data-toc]').each(function(){
-      const t = $(this).text().toLowerCase();
-      $(this).toggle(t.includes(query));
-    });
-    $('#tocModalList a[data-toc-modal]').each(function(){
-      const t = $(this).text().toLowerCase();
-      $(this).toggle(t.includes(query));
-    });
-
-    // Filter sections when query >= 2 chars
-    if (query.length >= 2){
-      $('.help-section').each(function(){
-        const title = ($(this).data('section-title') || '').toLowerCase();
-        const content = $(this).text().toLowerCase();
-        $(this).toggle(title.includes(query) || content.includes(query));
-      });
-    } else {
-      $('.help-section').show();
-    }
-  }
-
-  $('#helpSearchDesktop').on('input', function(){ filterGuide(this.value); });
-  $('#helpSearchMobile').on('input', function(){ filterGuide(this.value); });
-  $('#helpSearchModal').on('input', function(){ filterGuide(this.value); });
+  let frame=0;
+  window.addEventListener('scroll',function(){if(frame)return;frame=requestAnimationFrame(function(){frame=0;activeSection();});},{passive:true});
+  search.addEventListener('input',function(){
+    const term=search.value.trim().toLocaleLowerCase('fr').slice(0,80);
+    let count=0;
+    sections.forEach(function(section){const found=term.length<2||section.textContent.toLocaleLowerCase('fr').includes(term);section.hidden=!found;if(found)count++;});
+    links.forEach(function(link){const id=link.getAttribute('href').slice(1);const target=document.getElementById(id);link.hidden=!!target&&target.hidden;});
+    empty.classList.toggle('d-none',count>0);
+    activeSection();
+  });
+  activeSection();
+})();
 </script>
 {% endblock %}

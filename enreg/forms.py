@@ -1,3 +1,5 @@
+import math
+
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Row, Column, HTML, Field
 from django import forms
@@ -45,15 +47,18 @@ class Ajoutcargaison(forms.Form):
     )
     immatriculation = forms.CharField(
         label=_("Immatriculation"),
+        max_length=200,
         widget=forms.TextInput(attrs={'placeholder': 'Ex: 1234AB/01', 'class': 'form-control'})
     )
     transitaire = forms.CharField(
         label=_("Transitaire"),
+        max_length=255,
         widget=forms.TextInput(attrs={'placeholder': 'Nom du transitaire', 'class': 'form-control'})
     )
     declaration = forms.CharField(
         label=_("N°. Déclaration / T1"), 
         required=False,
+        max_length=255,
         widget=forms.TextInput(attrs={'placeholder': 'Numéro de déclaration', 'class': 'form-control'})
     )
     volume = forms.FloatField(
@@ -87,11 +92,14 @@ class Ajoutcargaison(forms.Form):
         typeunitetransport = cleaned_data.get('typeunitetransport')
         volume = cleaned_data.get('volume')
 
-        if typeunitetransport and volume is not None:
+        for field_name in ('volume', 'volume15', 'volume20', 'tonnagevide', 'tonnageair'):
+            value = cleaned_data.get(field_name)
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                self.add_error(field_name, _("Saisissez une valeur supérieure à zéro."))
+
+        if typeunitetransport and volume is not None and math.isfinite(volume) and volume > 0:
             if typeunitetransport.unitetransport.strip().upper() == "CAMION CITERNE" and volume > 40:
-                raise forms.ValidationError(
-                    _("Pour un Camion citerne, le volume ne peut pas dépasser 40.")
-                )
+                self.add_error('volume', _("Pour un camion citerne, le volume ne peut pas dépasser 40 m³."))
         return cleaned_data
 
     def __init__(self, *args, **kwargs):
@@ -99,7 +107,7 @@ class Ajoutcargaison(forms.Form):
         self.helper = FormHelper()
         self.helper.form_tag = False
         self.helper.layout = Layout(
-            HTML('<div class="form-section-title mb-3"><i class="fas fa-shipping-fast text-primary mr-2"></i>' + "TRANSPORT & PROVENANCE" + '</div>'),
+            HTML('<section class="cargo-form-section" aria-labelledby="cargo-transport-title"><div class="cargo-form-section-head"><h6 id="cargo-transport-title">Transport et provenance</h6><p>Indiquez le point d’entrée et les informations du transport.</p></div>'),
             Row(
                 Column(Field('voie', css_class='form-control'), css_class='form-group col-md-4 col-12 mb-3'),
                 Column(Field('frontiere', css_class='form-control'), css_class='form-group col-md-4 col-12 mb-3'),
@@ -112,8 +120,9 @@ class Ajoutcargaison(forms.Form):
                 Column(Field('transitaire', css_class='form-control'), css_class='form-group col-md-4 col-12 mb-3'),
                 css_class='form-row'
             ),
+            HTML('</section>'),
             
-            HTML('<div class="form-section-title mb-3 mt-3"><i class="fas fa-file-invoice-dollar text-primary mr-2"></i>' + "DÉTAILS COMMERCIAUX" + '</div>'),
+            HTML('<section class="cargo-form-section" aria-labelledby="cargo-commercial-title"><div class="cargo-form-section-head"><h6 id="cargo-commercial-title">Détails commerciaux</h6><p>Renseignez les parties concernées et le produit.</p></div>'),
             Row(
                 Column(Field('importateur', css_class='form-control'), css_class='form-group col-md-6 col-12 mb-3'),
                 Column(Field('entrepot', css_class='form-control'), css_class='form-group col-md-6 col-12 mb-3'),
@@ -124,8 +133,9 @@ class Ajoutcargaison(forms.Form):
                 Column(Field('declaration', css_class='form-control'), css_class='form-group col-md-6 col-12 mb-3'),
                 css_class='form-row'
             ),
+            HTML('</section>'),
             
-            HTML('<div class="form-section-title mb-3 mt-3"><i class="fas fa-weight text-primary mr-2"></i>' + "MESURES & QUANTITÉS" + '</div>'),
+            HTML('<section class="cargo-form-section" aria-labelledby="cargo-measures-title"><div class="cargo-form-section-head"><h6 id="cargo-measures-title">Mesures et quantités</h6><p>Saisissez les volumes en m³ et les tonnages en tonnes.</p></div>'),
             Row(
                 Column(Field('volume', css_class='form-control'), css_class='form-group col-md-4 col-12 mb-3'),
                 Column(Field('volume15', css_class='form-control'), css_class='form-group col-md-4 col-12 mb-3'),
@@ -137,6 +147,7 @@ class Ajoutcargaison(forms.Form):
                 Column(Field('tonnageair', css_class='form-control'), css_class='form-group col-md-6 col-12 mb-3'),
                 css_class='form-row'
             ),
+            HTML('</section>'),
         )
 
 

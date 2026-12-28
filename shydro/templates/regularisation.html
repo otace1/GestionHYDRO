@@ -1,357 +1,216 @@
-{# templates/shydro/regularisation.html (FULL CODE - TRANSBORDEMENT CLOSES THEN SHOWS RESULT MODAL) #}
 {% extends 'base_template/base_template.html' %}
-{% load crispy_forms_tags %}
+{% load crispy_forms_tags static %}
+
+{% block extra_css %}
+<style>
+.reg-page {
+  width: 100%;
+  padding: 20px 22px 28px;
+  color: #173844;
+}
+.reg-shell { width: 100%; max-width: none; }
+.reg-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.reg-header h1 { margin: 0; color: #173844; font-size: 1.55rem; font-weight: 700; line-height: 1.2; }
+.reg-header p { margin: 4px 0 0; color: #60767f; font-size: .9rem; }
+.reg-header-create { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 7px 14px; border: 1px solid #147d83; border-radius: 6px; background: #147d83; color: #fff; font-weight: 600; white-space: nowrap; }
+.reg-header-create:hover, .reg-header-create:focus { border-color: #0f6469; background: #0f6469; color: #fff; }
+.reg-quick-actions { display: grid; grid-template-columns: minmax(260px, 1.45fr) repeat(2, minmax(205px, 1fr)); margin-bottom: 16px; border: 1px solid #d9e3e6; border-radius: 8px; background: #fff; overflow: hidden; }
+.reg-quick-intro, .reg-quick-action { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 13px 16px; text-align: left; }
+.reg-quick-intro { background: #edf5f5; }
+.reg-quick-action { border: 0; border-left: 1px solid #d9e3e6; background: #fff; color: #173844; cursor: pointer; }
+.reg-quick-action:hover { background: #f4f8f8; }
+.reg-quick-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 36px; height: 36px; border-radius: 6px; background: #e9f3f4; color: #165c63; font-size: .92rem; }
+.reg-quick-intro .reg-quick-icon { background: #d9edef; }
+.reg-quick-intro strong, .reg-quick-action strong { display: block; color: #173844; font-size: .91rem; font-weight: 700; line-height: 1.2; }
+.reg-quick-intro span:not(.reg-quick-icon), .reg-quick-action small { display: block; margin-top: 3px; color: #60767f; font-size: .8rem; line-height: 1.3; }
+.reg-quick-arrow { margin-left: auto; color: #7d969e; font-size: .74rem; }
+.reg-register-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.reg-page .btn, .reg-modal .btn { min-height: 36px; padding: 6px 12px; border-radius: 5px; font-size: .85rem; font-weight: 600; box-shadow: none; }
+.reg-page .btn-primary, .reg-modal .btn-primary { border-color: #147d83; background: #147d83; color: #fff; }
+.reg-page .btn-primary:hover, .reg-modal .btn-primary:hover { border-color: #0f6469; background: #0f6469; }
+.reg-page .btn-outline-secondary, .reg-modal .btn-outline-secondary, .reg-modal .btn-light { border-color: #cbd9dd; background: #fff; color: #425d66; }
+.reg-page .btn-outline-secondary:hover, .reg-modal .btn-outline-secondary:hover, .reg-modal .btn-light:hover { border-color: #aebfc5; background: #f4f7f8; color: #173844; }
+.reg-register { border: 1px solid #d9e3e6; border-radius: 8px; background: #fff; overflow: hidden; }
+.reg-register-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-bottom: 1px solid #d9e3e6; }
+.reg-register-head h2 { margin: 0; color: #173844; font-size: 1.05rem; font-weight: 700; }
+.reg-register-head p { margin: 3px 0 0; color: #60767f; font-size: .82rem; }
+.reg-filter-count { padding: 4px 8px; border: 1px solid #cce2e4; border-radius: 5px; background: #e9f3f4; color: #165c63; font-size: .78rem; font-weight: 600; }
+.reg-register-body { padding: 0 16px 12px; }
+.reg-page .filters-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; border-bottom: 1px solid #d9e3e6; background: #f8fafb; }
+.reg-page .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 7px; border: 1px solid #d9e3e6; border-radius: 5px; background: #fff; color: #425d66; font-size: .79rem; }
+.reg-page .chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #173844; font-weight: 600; }
+.reg-page .chip button { border: 0; background: transparent; color: #60767f; cursor: pointer; font-size: 1rem; line-height: 1; }
+.reg-page .chip button:hover { color: #173844; }
+.reg-page .empty-card { display: flex; align-items: center; gap: 15px; margin: 16px 0 4px; padding: 20px; border: 1px dashed #cbd9dd; border-radius: 6px; background: #f8fafb; text-align: left; }
+.reg-page .empty-card-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 42px; height: 42px; border-radius: 6px; background: #e9f3f4; color: #165c63; }
+.reg-page .empty-card > div { flex: 1; min-width: 0; }
+.reg-page .empty-card h3 { margin: 0 0 5px; font-size: .99rem; font-weight: 700; }
+.reg-page .empty-card p { margin: 0; color: #60767f; font-size: .86rem; }
+.reg-page #table-error { margin: 12px 0 0; font-size: .83rem; }
+.reg-page #data-table-wrapper { position: relative; }
+.reg-page .loading-spinner { display: none; position: absolute; z-index: 10; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 3px solid #d9e3e6; border-top-color: #147d83; border-radius: 50%; animation: reg-spin .9s linear infinite; }
+@keyframes reg-spin { to { transform: rotate(360deg); } }
+.reg-page .reg-table-scroll { overflow-x: auto; }
+.reg-page #data-table { width: 100% !important; min-width: 1600px; margin: 0; table-layout: fixed; color: #173844; font-size: .83rem; }
+.reg-page #data-table th { padding: 9px 11px; border-top: 0; border-bottom: 1px solid #cbd9dd; background: #f4f7f8; color: #425d66; font-size: .77rem; font-weight: 700; white-space: nowrap; }
+.reg-page #data-table td { padding: 7px 10px; border-top: 1px solid #e7eef0; vertical-align: middle; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reg-page #data-table tbody tr:nth-child(even) { background: #fbfcfc; }
+.reg-page #data-table tbody tr:hover { background: #eef6f6; }
+.reg-page #data-table td:nth-child(7), .reg-page #data-table th:nth-child(7) { text-align: right; }
+.reg-page #data-table td:first-child, .reg-page #data-table td:nth-child(7) { font-variant-numeric: tabular-nums; }
+.reg-page #data-table th:last-child, .reg-page #data-table td:last-child { text-align: right; }
+.reg-page #data-table td:last-child { overflow: visible; }
+.reg-page .tf-action-row { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; }
+.reg-page #data-table .reg-row-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 4px 7px; border: 1px solid #cce2e4; border-radius: 5px; background: #e9f3f4; color: #165c63; font-size: .75rem; font-weight: 600; line-height: 1.1; white-space: nowrap; box-shadow: none; }
+.reg-page #data-table .reg-row-action:hover { border-color: #a6cdd0; background: #d9edef; color: #124a50; }
+.reg-page #data-table .reg-row-action i { font-size: .73rem; }
+.reg-page #data-table .reg-row-action--danger { margin-left: 5px; border-color: #efcfd2; background: #fff5f5; color: #a8323d; }
+.reg-page #data-table .reg-row-action--danger:hover { border-color: #dfa7ad; background: #fdebed; color: #872531; }
+.reg-page .reg-table-tools { display: flex; justify-content: flex-end; padding: 12px 0 10px; }
+.reg-page .dataTables_filter { float: none; margin: 0; text-align: right; }
+.reg-page .dataTables_filter label { margin: 0; color: #425d66; font-size: .82rem; font-weight: 600; }
+.reg-page .dataTables_filter input { width: min(260px, 75vw); height: 34px; margin-left: 8px; padding: 5px 9px; border: 1px solid #cbd9dd; border-radius: 5px; font-size: .83rem; }
+.reg-page .reg-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 0; }
+.reg-page .dataTables_info { padding: 0 !important; color: #60767f; font-size: .8rem; }
+.reg-page .dataTables_paginate, .reg-page .pagination { margin: 0; padding: 0; }
+.reg-page .dataTables_paginate .paginate_button .page-link { min-height: 33px; margin: 0 0 0 7px; padding: 5px 11px; border: 1px solid #cbd9dd; border-radius: 5px !important; background: #fff; color: #173844; font-size: .82rem; font-weight: 600; box-shadow: none; }
+.reg-page .dataTables_paginate .paginate_button .page-link:hover { background: #f4f7f8; color: #173844; }
+.reg-page .dataTables_paginate .paginate_button.disabled .page-link { border-color: #e7eef0 !important; background: #f8fafb !important; color: #94a4aa !important; }
+.reg-page .reg-scroll-cue { display: none; margin: 10px 0 0; color: #60767f; font-size: .78rem; }
+.reg-modal .modal-dialog { max-width: 560px; }
+.reg-modal.reg-filter-modal .modal-dialog { max-width: 760px; }
+.reg-modal.reg-cargo-modal .modal-dialog { max-width: 980px; }
+.reg-modal .modal-content { border: 1px solid #d9e3e6; border-radius: 8px; overflow: hidden; color: #173844; box-shadow: 0 18px 48px rgba(15,43,54,.16); }
+.reg-modal .modal-header { align-items: flex-start; padding: 15px 18px; border-bottom: 1px solid #d9e3e6; background: #fff; }
+.reg-modal .modal-title { margin: 0; color: #173844; font-size: 1.08rem; line-height: 1.2; font-weight: 700; }
+.reg-modal .modal-subtitle, .reg-modal .result-modal__subtitle { margin: 4px 0 0; color: #60767f; font-size: .83rem; }
+.reg-modal .result-modal__icon { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 5px; background: #e9f3f4; color: #165c63; flex: 0 0 auto; }
+.reg-modal .result-modal__icon i { font-size: .9rem; }
+.reg-modal .result-modal__titles { flex: 1; min-width: 0; }
+.reg-modal .result-modal__close { margin: -2px -2px 0 auto; }
+.reg-modal .modal-body { padding: 16px 18px; background: #f8fafb; }
+.reg-modal .modal-footer { padding: 10px 18px; border-top: 1px solid #d9e3e6; background: #fff; }
+.reg-modal .form-group { margin-bottom: 12px; }
+.reg-modal label, .reg-modal .control-label { display: block; margin-bottom: 4px; color: #425d66; font-size: .8rem; font-weight: 600; }
+.reg-modal .form-control, .reg-modal select, .reg-modal textarea { min-height: 36px; border: 1px solid #cbd9dd; border-radius: 5px; background: #fff; color: #173844; font-size: .86rem; box-shadow: none; }
+.reg-modal textarea { min-height: 70px; }
+.reg-modal .form-control:focus { border-color: #147d83; box-shadow: 0 0 0 2px rgba(20,125,131,.18); }
+.reg-modal .form-row { margin-right: -6px; margin-left: -6px; }
+.reg-modal .form-row > [class*="col-"] { padding-right: 6px; padding-left: 6px; }
+.reg-modal .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0 0; }
+.reg-modal .form-actions input { min-width: 112px; }
+.reg-modal .filter-loading { margin-bottom: 12px; padding: 10px 12px; border: 1px solid #d9e3e6; border-radius: 5px; background: #fff; color: #60767f; font-size: .84rem; }
+.reg-modal #filter-loading { display: none; }
+.reg-filter-modal .modal-body { max-height: min(68vh, 620px); overflow-y: auto; }
+.reg-filter-group { padding: 13px 0 2px; border-bottom: 1px solid #d9e3e6; }
+.reg-filter-group:first-of-type { padding-top: 0; }
+.reg-filter-group:last-of-type { border-bottom: 0; }
+.reg-filter-group h6, .reg-cargo-modal .reg-form-section h6 { margin: 0 0 11px; color: #173844; font-size: .94rem; font-weight: 700; }
+.reg-cargo-modal .modal-content { max-height: calc(100vh - 48px); }
+.reg-cargo-modal form { min-height: 0; overflow-y: auto; }
+.reg-cargo-modal .modal-body { padding: 0 22px 14px; }
+.reg-cargo-modal .reg-form-section { padding: 17px 0 5px; border-bottom: 1px solid #d9e3e6; }
+.reg-cargo-modal .reg-form-section:last-of-type { border-bottom: 0; }
+.reg-cargo-modal .reg-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 0; }
+.reg-cargo-modal .reg-form-actions input { margin: 0; }
+.reg-modal .filter-note { margin: 2px 0 0; color: #60767f; font-size: .78rem; }
+.reg-modal .rm-success .result-modal__icon { background: #eaf5ef; color: #198754; }
+.reg-modal .rm-danger .result-modal__icon { background: #fceced; color: #b42332; }
+.reg-modal .rm-warning .result-modal__icon { background: #fff5dd; color: #9c6200; }
+.reg-modal .modal-body .alert { margin: 0; font-size: .84rem; }
+.reg-modal .reg-field-error { margin-top: 4px; font-size: .78rem; }
+.reg-page :focus-visible, .reg-modal :focus-visible { outline: 2px solid #147d83; outline-offset: 2px; }
+@media (max-width: 767px) {
+  .reg-page { padding: 14px 12px 24px; }
+  .reg-header { align-items: stretch; flex-direction: column; }
+  .reg-header-create { width: 100%; }
+  .reg-quick-actions { grid-template-columns: 1fr; }
+  .reg-quick-action { border-left: 0; border-top: 1px solid #d9e3e6; }
+  .reg-register-head { align-items: stretch; flex-direction: column; }
+  .reg-register-actions { justify-content: flex-start; }
+  .reg-page .empty-card { flex-wrap: wrap; padding: 16px; }
+  .reg-page .reg-scroll-cue { display: block; }
+  .reg-page .reg-table-footer { align-items: stretch; flex-direction: column; }
+  .reg-modal .modal-dialog { margin: 10px; max-width: none; }
+  .reg-cargo-modal .modal-content { max-height: calc(100vh - 20px); }
+  .reg-cargo-modal .modal-body { padding: 0 16px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .reg-page .loading-spinner { animation: none; } }
+
+</style>
+{% endblock %}
 
 {% block content %}
-    <div class="content-header">
-        <div class="container-fluid">
-            <div class="row mb-2">
-                <div class="col-sm-6">
-                    <h1 class="m-0 text-dark page-title font-weight-bold">RÉGULARISATION(S)</h1>
-                    <div class="text-muted small">Contrôle des Hydrocarbures • Régularisation des cargaisons</div>
+    <section class="content reg-page">
+        <div class="reg-shell">
+            <header class="reg-header">
+                <div>
+                    <h1>Régularisation des cargaisons</h1>
+                    <p>Retrouvez les dossiers et corrigez leurs informations avant la suite du traitement.</p>
                 </div>
-                <div class="col-sm-6">
-                    <ol class="breadcrumb float-sm-right mb-0">
-                        <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-                        <li class="breadcrumb-item active">Contrôle des Hydrocarbures</li>
-                        <li class="breadcrumb-item active">Régularisation</li>
-                    </ol>
+                <button type="button" class="reg-header-create" data-toggle="modal" data-target="#modal-enreg">
+                    <i class="fas fa-plus" aria-hidden="true"></i> Ajouter une cargaison
+                </button>
+            </header>
+
+            <section class="reg-quick-actions" aria-label="Créer les données nécessaires à une régularisation">
+                <div class="reg-quick-intro">
+                    <span class="reg-quick-icon" aria-hidden="true"><i class="fas fa-clipboard-check"></i></span>
+                    <div><strong>Préparer un dossier</strong><span>Ajoutez les références nécessaires avant de corriger une cargaison.</span></div>
                 </div>
-            </div>
-        </div>
-    </div>
+                <button type="button" class="reg-quick-action" data-toggle="modal" data-target="#modal-imp">
+                    <span class="reg-quick-icon" aria-hidden="true"><i class="fas fa-user-plus"></i></span>
+                    <span><strong>Nouvel importateur</strong><small>Créer un fournisseur</small></span>
+                    <i class="fas fa-chevron-right reg-quick-arrow" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="reg-quick-action" data-toggle="modal" data-target="#modal-entrepot">
+                    <span class="reg-quick-icon" aria-hidden="true"><i class="fas fa-warehouse"></i></span>
+                    <span><strong>Nouvel entrepôt</strong><small>Créer une destination</small></span>
+                    <i class="fas fa-chevron-right reg-quick-arrow" aria-hidden="true"></i>
+                </button>
+            </section>
 
-    <section class="content">
-        <div class="container-fluid">
-
-            <style>
-                #data-table-wrapper {
-                    position: relative;
-                }
-
-                .loading-spinner {
-                    display: none;
-                    width: 34px;
-                    height: 34px;
-                    border-radius: 50%;
-                    border: 4px solid rgba(0, 0, 0, .15);
-                    border-top-color: #3498db;
-                    animation: spin .9s linear infinite;
-                    position: absolute;
-                    top: 50%;
-                    left: 50%;
-                    margin: -17px 0 0 -17px;
-                    z-index: 10;
-                }
-
-                @keyframes spin {
-                    to {
-                        transform: rotate(360deg)
-                    }
-                }
-
-                .table-scroll {
-                    overflow-x: auto;
-                }
-
-                .empty-card {
-                    border: 1px dashed #ccc;
-                    border-radius: 12px;
-                    padding: 16px;
-                    background: #fff;
-                }
-
-                .filters-bar {
-                    display: flex;
-                    gap: .5rem;
-                    flex-wrap: wrap;
-                    margin-bottom: 12px;
-                }
-
-                .chip {
-                    background: #e8f2fb;
-                    border: 1px solid #b6d8f2;
-                    border-radius: 20px;
-                    padding: 4px 10px;
-                    font-size: .85rem;
-                    display: inline-flex;
-                    align-items: center;
-                }
-
-                .chip button {
-                    border: 0;
-                    background: none;
-                    font-weight: 900;
-                    margin-left: 8px;
-                    cursor: pointer;
-                }
-
-                .action-tiles {
-                    display: flex;
-                    gap: .6rem;
-                    flex-wrap: wrap;
-                    margin-bottom: 12px
-                }
-
-                .action-tile {
-                    border: 1px solid rgba(0, 0, 0, .08);
-                    border-radius: 12px;
-                    background: #fff;
-                    padding: 10px 12px;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    box-shadow: 0 10px 24px rgba(0, 0, 0, .06);
-                    cursor: pointer;
-                    transition: transform .12s ease, box-shadow .12s ease;
-                    min-width: 230px;
-                }
-
-                .action-tile:hover {
-                    transform: translateY(-1px);
-                    box-shadow: 0 14px 34px rgba(0, 0, 0, .10)
-                }
-
-                .action-tile .icon {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 12px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    color: #fff;
-                    flex: 0 0 auto;
-                }
-
-                .action-tile .title {
-                    font-weight: 900;
-                    color: #111827;
-                    line-height: 1.1
-                }
-
-                .action-tile .sub {
-                    font-size: .82rem;
-                    color: #6b7280;
-                    margin-top: 2px
-                }
-
-                .bg-green {
-                    background: #16a34a
-                }
-
-                .bg-amber {
-                    background: #f59e0b
-                }
-
-                .bg-red {
-                    background: #ef4444
-                }
-
-                .bg-blue {
-                    background: #3b82f6
-                }
-
-                @media (max-width: 576px) {
-                    .action-tile {
-                        min-width: 100%
-                    }
-                }
-
-                .btn-icon {
-                    width: 38px;
-                    height: 34px;
-                    display: inline-flex;
-                    align-items: center;
-                    justify-content: center;
-                    padding: 0;
-                    border-radius: 10px
-                }
-
-                .btn-icon i {
-                    font-size: .95rem
-                }
-
-                .tf-action-row {
-                    display: flex;
-                    gap: .45rem;
-                    flex-wrap: wrap
-                }
-
-                .result-modal {
-                    border: 0;
-                    border-radius: 16px;
-                    overflow: hidden;
-                    box-shadow: 0 18px 60px rgba(0, 0, 0, .22);
-                }
-
-                .result-modal__header {
-                    border: 0;
-                    padding: 18px 18px 12px 18px;
-                    display: flex;
-                    align-items: flex-start;
-                    gap: 14px;
-                    background: #fff;
-                }
-
-                .result-modal__icon {
-                    width: 44px;
-                    height: 44px;
-                    border-radius: 14px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    background: rgba(0, 123, 255, .10);
-                    color: #0b5ed7;
-                    flex: 0 0 auto;
-                }
-
-                .result-modal__icon i {
-                    font-size: 20px;
-                }
-
-                .result-modal__titles {
-                    flex: 1;
-                    min-width: 0;
-                }
-
-                .result-modal__titles .modal-title {
-                    font-weight: 900;
-                    letter-spacing: .2px;
-                    color: #111827;
-                    line-height: 1.1;
-                }
-
-                .result-modal__subtitle {
-                    margin-top: 4px;
-                    color: #6b7280;
-                    font-size: .9rem;
-                }
-
-                .result-modal__close {
-                    margin: -2px -2px 0 auto;
-                    opacity: .7;
-                }
-
-                .result-modal__close:hover {
-                    opacity: 1;
-                }
-
-                .result-modal__footer {
-                    border: 0;
-                    padding: 12px 18px 18px 18px;
-                    background: #fff;
-                }
-
-                .rm-success .result-modal__icon {
-                    background: rgba(25, 135, 84, .12);
-                    color: #198754;
-                }
-
-                .rm-danger .result-modal__icon {
-                    background: rgba(220, 53, 69, .12);
-                    color: #dc3545;
-                }
-
-                .rm-warning .result-modal__icon {
-                    background: rgba(255, 193, 7, .18);
-                    color: #b45309;
-                }
-
-                .filter-loading {
-                    display: none;
-                    padding: 10px 12px;
-                    border-radius: 10px;
-                    background: #f3f4f6;
-                    color: #111827;
-                    font-size: .9rem;
-                    margin-bottom: 10px;
-                }
-            </style>
-
-            {# ===== ACTIONS ===== #}
-            <div class="action-tiles">
-                <div class="action-tile" data-toggle="modal" data-target="#modal-enreg">
-                    <div class="icon bg-green"><i class="fas fa-trailer"></i></div>
+            <section class="reg-register" aria-labelledby="reg-register-title">
+                <div class="reg-register-head">
                     <div>
-                        <div class="title">Nouvelle cargaison</div>
-                        <div class="sub">Créer un enregistrement</div>
+                        <h2 id="reg-register-title">Cargaisons à régulariser</h2>
+                        <p>Filtrez les dossiers, puis choisissez la correction à effectuer sur la ligne concernée.</p>
+                    </div>
+                    <div class="reg-register-actions">
+                        <span id="filters-count" class="reg-filter-count" style="display:none"></span>
+                        <button type="button" class="btn btn-outline-secondary" id="btn-clear" style="display:none">Effacer les filtres</button>
+                        <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#filtersModal">
+                            <i class="fas fa-filter mr-1" aria-hidden="true"></i> Filtres
+                        </button>
                     </div>
                 </div>
-
-                <div class="action-tile" data-toggle="modal" data-target="#modal-imp">
-                    <div class="icon bg-amber"><i class="fas fa-user-plus"></i></div>
-                    <div>
-                        <div class="title">Nouvel importateur</div>
-                        <div class="sub">Ajouter un fournisseur</div>
-                    </div>
-                </div>
-
-                <div class="action-tile" data-toggle="modal" data-target="#modal-entrepot">
-                    <div class="icon bg-red"><i class="fas fa-warehouse"></i></div>
-                    <div>
-                        <div class="title">Nouvel entrepôt</div>
-                        <div class="sub">Créer un dépôt</div>
-                    </div>
-                </div>
-
-                <div class="action-tile" data-toggle="modal" data-target="#filtersModal">
-                    <div class="icon bg-blue"><i class="fas fa-filter"></i></div>
-                    <div>
-                        <div class="title">Filtres</div>
-                        <div class="sub">Afficher le tableau</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ACTIVE FILTERS -->
-            <div id="active-filters" class="filters-bar" style="display:none"></div>
-
-            <!-- EMPTY STATE -->
-            <div id="empty-state" class="empty-card">
-                <h6 class="mb-1">Aucune donnée chargée</h6>
-                <p class="text-muted mb-0">
-                    Cliquez sur <b>Filtres</b>, sélectionnez au moins un filtre, puis cliquez sur <b>Appliquer</b>.
-                    <br>Le tableau ne charge jamais toutes les données (performance optimale).
-                </p>
-            </div>
-
-            <!-- TABLE -->
-            <div class="row">
-                <div class="col-md-12">
-                    <div class="card">
-                        <div class="card-header bg-gradient-dark">
-                            <h1 class="card-title"><b>RÉGULARISATION DES CARGAISONS</b></h1>
+                <div id="active-filters" class="filters-bar" style="display:none"></div>
+                <div class="reg-register-body">
+                    <div id="empty-state" class="empty-card">
+                        <span class="empty-card-icon" aria-hidden="true"><i class="far fa-folder-open"></i></span>
+                        <div>
+                            <h3>Choisissez les cargaisons à consulter</h3>
+                            <p>Définissez une date, une frontière ou une référence pour afficher les dossiers.</p>
                         </div>
-
-                        <div class="card-body">
-                            <div id="data-table-wrapper" class="table-scroll">
-                                <div class="loading-spinner"></div>
-
-                                <table id="data-table" class="table table-bordered table-hover table-striped"
-                                       style="display:none;width:100%">
-                                    <thead>
-                                    <tr>
-                                        <th>Date entrée</th>
-                                        <th>Fournisseur</th>
-                                        <th>Entrepôt</th>
-                                        <th>Produit</th>
-                                        <th>Vol. décl.</th>
-                                        <th>Immatriculation</th>
-                                        <th>Déclaration</th>
-                                        <th style="min-width:240px;">Actions</th>
-                                    </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-
                     </div>
+                    <div id="table-error" class="alert alert-danger" role="alert" style="display:none"></div>
+                    <div id="data-table-wrapper">
+                        <div class="loading-spinner" aria-hidden="true"></div>
+                        <table id="data-table" class="table table-hover" style="display:none;width:100%">
+                            <caption class="sr-only">Cargaisons à régulariser</caption>
+                            <thead><tr>
+                                <th>Date</th><th>Immatriculation</th><th>Déclaration</th><th>Fournisseur</th>
+                                <th>Entrepôt</th><th>Produit</th><th>Volume</th><th>Actions</th>
+                            </tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <p class="reg-scroll-cue">Faites défiler le tableau pour voir toutes les colonnes.</p>
                 </div>
-            </div>
+            </section>
 
             <!-- RESULT MODAL -->
-            <div class="modal fade" id="result-modal" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="result-modal" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content result-modal">
                         <div class="modal-header result-modal__header">
@@ -376,7 +235,7 @@
             </div>
 
             <!-- CONFIRM MODAL -->
-            <div class="modal fade" id="confirm-modal" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="confirm-modal" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content result-modal">
                         <div class="modal-header result-modal__header">
@@ -404,12 +263,13 @@
             </div>
 
             <!-- FILTER MODAL -->
-            <div class="modal fade" id="filtersModal" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal reg-filter-modal" id="filtersModal" tabindex="-1" role="dialog" aria-labelledby="reg-filter-title" aria-hidden="true">
                 <div class="modal-dialog modal-lg" role="document">
                     <div class="modal-content">
 
                         <div class="modal-header">
-                            <h5 class="modal-title"><b>Filtres avancés</b></h5>
+                            <div><h5 class="modal-title" id="reg-filter-title">Filtrer les cargaisons</h5>
+                                <p class="modal-subtitle">Sélectionnez au moins un critère pour afficher les dossiers.</p></div>
                             <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
                                 <span aria-hidden="true">&times;</span>
                             </button>
@@ -417,74 +277,82 @@
 
                         <div class="modal-body">
                             <div id="filter-loading" class="filter-loading">
-                                Chargement des listes (frontières, fournisseurs, entrepôts, produits)...
+                                Chargement des filtres…
                             </div>
 
-                            <div class="row">
-                                <div class="col-md-3">
-                                    <label>Date début</label>
+                            <section class="reg-filter-group" aria-labelledby="reg-filter-period">
+                              <h6 id="reg-filter-period">Période et passage</h6>
+                              <div class="row">
+                                <div class="form-group col-md-3">
+                                    <label for="flt_date_from">Date début</label>
                                     <input type="date" id="flt_date_from" class="form-control">
                                 </div>
 
-                                <div class="col-md-3">
-                                    <label>Date fin</label>
+                                <div class="form-group col-md-3">
+                                    <label for="flt_date_to">Date fin</label>
                                     <input type="date" id="flt_date_to" class="form-control">
                                 </div>
 
-                                <div class="col-md-6">
-                                    <label>Frontière</label>
+                                <div class="form-group col-md-6">
+                                    <label for="flt_frontiere">Frontière</label>
                                     <select id="flt_frontiere" class="form-control">
                                         <option value="">Toutes</option>
                                     </select>
                                 </div>
+                              </div>
+                            </section>
 
-                                <div class="col-md-6 mt-2">
-                                    <label>Fournisseur</label>
+                            <section class="reg-filter-group" aria-labelledby="reg-filter-references">
+                              <h6 id="reg-filter-references">Références de la cargaison</h6>
+                              <div class="row">
+                                <div class="form-group col-md-6">
+                                    <label for="flt_importateur">Fournisseur</label>
                                     <select id="flt_importateur" class="form-control">
                                         <option value="">Tous</option>
                                     </select>
                                 </div>
 
-                                <div class="col-md-6 mt-2">
-                                    <label>Entrepôt</label>
+                                <div class="form-group col-md-6">
+                                    <label for="flt_entrepot">Entrepôt</label>
                                     <select id="flt_entrepot" class="form-control">
                                         <option value="">Tous</option>
                                     </select>
                                 </div>
 
-                                <div class="col-md-6 mt-2">
-                                    <label>Produit</label>
+                                <div class="form-group col-md-6">
+                                    <label for="flt_produit">Produit</label>
                                     <select id="flt_produit" class="form-control">
                                         <option value="">Tous</option>
                                     </select>
                                 </div>
+                              </div>
+                            </section>
 
-                                <div class="col-md-6 mt-2">
-                                    <label>Immatriculation</label>
-                                    <input type="text" id="flt_immat" class="form-control" placeholder="Ex: ABC-123">
+                            <section class="reg-filter-group" aria-labelledby="reg-filter-identifiers">
+                              <h6 id="reg-filter-identifiers">Identification du dossier</h6>
+                              <div class="row">
+                                <div class="form-group col-md-6">
+                                    <label for="flt_immat">Immatriculation</label>
+                                    <input type="text" id="flt_immat" class="form-control" minlength="2" maxlength="200" placeholder="Ex : ABC-123">
                                 </div>
 
-                                <div class="col-md-6 mt-2">
-                                    <label>Déclaration</label>
-                                    <input type="text" id="flt_declaration" class="form-control"
-                                           placeholder="# Déclaration">
+                                <div class="form-group col-md-6">
+                                    <label for="flt_declaration">Déclaration</label>
+                                    <input type="text" id="flt_declaration" class="form-control" minlength="2" maxlength="255" placeholder="Numéro de déclaration">
                                 </div>
 
-                                <div class="col-md-6 mt-2">
-                                    <label>Dossier</label>
-                                    <input type="text" id="flt_numdos" class="form-control" placeholder="# Dossier">
+                                <div class="form-group col-md-6">
+                                    <label for="flt_numdos">Dossier</label>
+                                    <input type="text" inputmode="numeric" id="flt_numdos" class="form-control" minlength="2" maxlength="10" placeholder="Numéro de dossier">
                                 </div>
-
-                                <div class="col-12 mt-3">
-                                    <small class="text-muted">⚠️ Appliquez au moins un filtre pour charger les
-                                        données.</small>
-                                </div>
-                            </div>
+                              </div>
+                            </section>
+                            <p class="filter-note">Le tableau charge uniquement les cargaisons correspondant à vos critères.</p>
                         </div>
 
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" id="btn-reset">Réinitialiser</button>
-                            <button type="button" class="btn btn-primary" id="btn-apply">Appliquer</button>
+                            <button type="button" class="btn btn-outline-secondary" id="btn-reset">Effacer</button>
+                            <button type="button" class="btn btn-primary" id="btn-apply">Afficher les cargaisons</button>
                         </div>
 
                     </div>
@@ -494,13 +362,13 @@
             {# ===================== MODALS ===================== #}
 
             <!-- DESTINATION -->
-            <div class="modal fade" id="modal-dest" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="modal-dest" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content">
 
                         <div class="modal-header">
-                            <h5 class="modal-title">RE-ORIENTATION</h5>
-                            <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                            <div><h5 class="modal-title">Changer la destination</h5><p class="modal-subtitle">Sélectionnez l'entrepôt de destination.</p></div>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
                         </div>
 
                         <form id="dest-form" method="post">
@@ -514,7 +382,7 @@
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-light" data-dismiss="modal">Annuler</button>
                                 <button type="submit" class="btn btn-primary">
-                                    <i class="fas fa-check"></i> Valider
+                                    Enregistrer la destination
                                 </button>
                             </div>
                         </form>
@@ -524,12 +392,12 @@
             </div>
 
             <!-- TRANSBORDEMENT -->
-            <div class="modal fade" id="modal-trans" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="modal-trans" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title">TRANSBORDEMENT</h5>
-                            <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                            <div><h5 class="modal-title">Transbordement</h5><p class="modal-subtitle">Renseignez le nouveau véhicule et le volume transféré.</p></div>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
                         </div>
                         <form id="trans-form" method="post">
                             {% csrf_token %}
@@ -540,7 +408,7 @@
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-light" data-dismiss="modal">Annuler</button>
                                 <button type="submit" class="btn btn-primary">
-                                    <i class="fas fa-check"></i> Valider
+                                    Enregistrer le transbordement
                                 </button>
                             </div>
                         </form>
@@ -549,13 +417,13 @@
             </div>
 
             <!-- NATURE (CORRECTION NATURE PRODUIT) -->
-            <div class="modal fade" id="modal-nat" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="modal-nat" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content">
 
                         <div class="modal-header">
-                            <h5 class="modal-title">CORRECTION NATURE PRODUIT</h5>
-                            <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                            <div><h5 class="modal-title">Corriger le produit</h5><p class="modal-subtitle">Choisissez la nature correcte du produit.</p></div>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
                         </div>
 
                         <!-- ✅ Wrap partial in a form -->
@@ -571,7 +439,7 @@
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-light" data-dismiss="modal">Annuler</button>
                                 <button type="submit" class="btn btn-primary">
-                                    <i class="fas fa-check"></i> Valider
+                                    Enregistrer le produit
                                 </button>
                             </div>
                         </form>
@@ -581,13 +449,13 @@
             </div>
 
             <!-- FOURNISSEUR -->
-            <div class="modal fade" id="modal-fourn" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="modal-fourn" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content">
 
                         <div class="modal-header">
-                            <h5 class="modal-title">CORRECTION FOURNISSEUR</h5>
-                            <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                            <div><h5 class="modal-title">Corriger le fournisseur</h5><p class="modal-subtitle">Choisissez le fournisseur correct.</p></div>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
                         </div>
 
                         {# ✅ ONE form, ONE footer buttons only (no buttons inside partial) #}
@@ -600,8 +468,8 @@
                             </div>
 
                             <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
-                                <button type="submit" class="btn btn-primary">Valider</button>
+                                <button type="button" class="btn btn-light" data-dismiss="modal">Annuler</button>
+                                <button type="submit" class="btn btn-primary">Enregistrer le fournisseur</button>
                             </div>
                         </form>
 
@@ -610,16 +478,16 @@
             </div>
 
             <!-- AJOUT IMPORTATEUR -->
-            <div class="modal fade" id="modal-imp" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="modal-imp" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
-                    <div class="modal-content result-modal rm-warning">
+                    <div class="modal-content result-modal">
                         <div class="modal-header result-modal__header">
                             <div class="result-modal__icon">
                                 <i class="fas fa-user-plus"></i>
                             </div>
                             <div class="result-modal__titles">
-                                <h5 class="modal-title mb-0">AJOUT IMPORTATEUR</h5>
-                                <div class="result-modal__subtitle">Ajouter un nouveau fournisseur/importateur.</div>
+                                <h5 class="modal-title mb-0">Nouvel importateur</h5>
+                                <div class="result-modal__subtitle">Renseignez les informations du fournisseur.</div>
                             </div>
                             <button type="button" class="close result-modal__close" data-dismiss="modal" aria-label="Fermer">
                                 <span aria-hidden="true">&times;</span>
@@ -636,16 +504,16 @@
             </div>
 
             <!-- AJOUT ENTREPOT -->
-            <div class="modal fade" id="modal-entrepot" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="modal-entrepot" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
-                    <div class="modal-content result-modal rm-danger">
+                    <div class="modal-content result-modal">
                         <div class="modal-header result-modal__header">
                             <div class="result-modal__icon">
                                 <i class="fas fa-warehouse"></i>
                             </div>
                             <div class="result-modal__titles">
-                                <h5 class="modal-title mb-0">AJOUT ENTREPOT</h5>
-                                <div class="result-modal__subtitle">Ajouter un nouvel entrepôt de destination.</div>
+                                <h5 class="modal-title mb-0">Nouvel entrepôt</h5>
+                                <div class="result-modal__subtitle">Renseignez la ville et l'adresse du dépôt.</div>
                             </div>
                             <button type="button" class="close result-modal__close" data-dismiss="modal" aria-label="Fermer">
                                 <span aria-hidden="true">&times;</span>
@@ -662,16 +530,16 @@
             </div>
 
             <!-- AJOUT CARGAISON -->
-            <div class="modal fade" id="modal-enreg" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal reg-cargo-modal" id="modal-enreg" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
-                    <div class="modal-content result-modal rm-success">
+                    <div class="modal-content result-modal">
                         <div class="modal-header result-modal__header">
                             <div class="result-modal__icon">
                                 <i class="fas fa-trailer"></i>
                             </div>
                             <div class="result-modal__titles">
-                                <h5 class="modal-title mb-0">AJOUT CARGAISON</h5>
-                                <div class="result-modal__subtitle">Enregistrer une nouvelle cargaison pour régularisation.</div>
+                                <h5 class="modal-title mb-0">Nouvelle cargaison</h5>
+                                <div class="result-modal__subtitle">Renseignez l'entrée, le produit et les quantités.</div>
                             </div>
                             <button type="button" class="close result-modal__close" data-dismiss="modal" aria-label="Fermer">
                                 <span aria-hidden="true">&times;</span>
@@ -679,8 +547,8 @@
                         </div>
                         <form action="{% url 'regularisationCargaison' %}" method="post">
                             {% csrf_token %}
-                            <div class="modal-body px-4 pb-4">
-                                {% crispy form5 %}
+                            <div class="modal-body" id="reg-cargo-form-fields">
+                                <p class="filter-loading mb-0">Chargement du formulaire…</p>
                             </div>
                         </form>
                     </div>
@@ -688,7 +556,7 @@
             </div>
 
             <!-- DELETE CODE MODAL -->
-            <div class="modal fade" id="delete-code-modal" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal fade reg-modal" id="delete-code-modal" tabindex="-1" role="dialog" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content result-modal rm-danger">
 
@@ -739,12 +607,19 @@
             </div>
 
             <script>
-  const STORAGE_KEY = 'regularisation_filters_v1';
-
-  // IMPORTANT: you are using this token in headers
+  const STORAGE_KEY = 'regularisation_filters_v2_{{ request.user.pk }}';
   const csrfToken = '{{ csrf_token }}';
-
+  const EMPTY_FILTERS = {
+    flt_date_from: '', flt_date_to: '', flt_frontiere: '',
+    flt_importateur: '', flt_entrepot: '', flt_produit: '',
+    flt_immat: '', flt_declaration: '', flt_numdos: ''
+  };
   let table = null;
+  let appliedFilters = {...EMPTY_FILTERS};
+  let filterOptionsLoaded = false;
+  let cargoFormLoaded = false;
+  let cargoFormLoading = false;
+  const pendingTableRequests = new Set();
   let idCargaison = null;
 
   function showSpinner() { $('#data-table-wrapper .loading-spinner').show(); }
@@ -789,6 +664,20 @@
     return Object.values(f).some(v => String(v || '').trim() !== '');
   }
 
+  function filterError(f, search = '') {
+    if (f.flt_date_from && f.flt_date_to && f.flt_date_from > f.flt_date_to) {
+      return 'La date de fin doit suivre la date de début.';
+    }
+    if ([f.flt_immat, f.flt_declaration, f.flt_numdos, search]
+        .some(v => v && String(v).trim().length < 2)) {
+      return 'Saisissez au moins deux caractères pour une recherche textuelle.';
+    }
+    if (f.flt_numdos && !/^\d+$/.test(f.flt_numdos)) {
+      return 'Le numéro de dossier doit contenir uniquement des chiffres.';
+    }
+    return '';
+  }
+
   function humanLabel(k) {
     const map = {
       flt_date_from: 'Date début',
@@ -808,6 +697,8 @@
     const box = document.getElementById('active-filters');
     box.innerHTML = '';
     const entries = Object.entries(f).filter(([k, v]) => String(v || '').trim() !== '');
+    $('#filters-count').text(entries.length + ' filtre(s)').toggle(entries.length > 0);
+    $('#btn-clear').toggle(entries.length > 0);
     if (entries.length === 0) {
       box.style.display = 'none';
       return;
@@ -816,20 +707,27 @@
     entries.forEach(([k, v]) => {
       const chip = document.createElement('span');
       chip.className = 'chip';
-      chip.innerHTML = `${humanLabel(k)} : <b>${escapeHtml(String(v))}</b>`;
+      chip.appendChild(document.createTextNode(`${humanLabel(k)} : `));
+      const value = document.createElement('b');
+      const select = document.getElementById(k);
+      const option = select && select.tagName === 'SELECT'
+        ? Array.from(select.options).find(o => o.value === String(v)) : null;
+      value.textContent = option ? option.textContent.trim() : String(v);
+      chip.appendChild(value);
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.innerHTML = '&times;';
+      btn.textContent = '×';
+      btn.setAttribute('aria-label', `Retirer le filtre ${humanLabel(k)}`);
       btn.addEventListener('click', () => {
-        const current = filters();
+        const current = {...appliedFilters};
         current[k] = '';
         applyFiltersToUI(current);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-        renderActiveFilters(current);
+        setAppliedFilters(current);
 
-        if (!hasFilters(current)) destroyTableAndShowEmpty();
-        else initTable().ajax.reload(null, true);
+        if (!hasFilters(current) && !(table && table.search().trim())) destroyTableAndShowEmpty();
+        else if (table) table.ajax.reload(null, true);
+        else initTable();
       });
 
       chip.appendChild(btn);
@@ -839,12 +737,33 @@
     box.style.display = 'flex';
   }
 
+  function setAppliedFilters(f) {
+    appliedFilters = {...EMPTY_FILTERS, ...f};
+    try {
+      if (hasFilters(appliedFilters)) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(appliedFilters));
+      else sessionStorage.removeItem(STORAGE_KEY);
+    } catch (e) {}
+    renderActiveFilters(appliedFilters);
+  }
+
+  function clearFilters() {
+    applyFiltersToUI(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    destroyTableAndShowEmpty();
+  }
+
   function destroyTableAndShowEmpty() {
+    for (const request of pendingTableRequests) request.abort();
+    pendingTableRequests.clear();
+    hideSpinner();
     if (table) {
-      table.destroy(true);
+      table.search('');
+      table.destroy();
       table = null;
     }
     $('#data-table').hide();
+    $('.reg-scroll-cue').hide();
+    $('#table-error').hide();
     $('#empty-state').show();
   }
 
@@ -1055,16 +974,36 @@
 
     $('#empty-state').hide();
     $('#data-table').show();
+    $('.reg-scroll-cue').show();
+    $('#table-error').hide();
 
     table = $('#data-table').DataTable({
       serverSide: true,
       processing: true,
+      autoWidth: false,
+      ordering: false,
+      pagingType: 'simple',
       pageLength: 20,
       lengthMenu: [20],
       searchDelay: 350,
-      order: [[0, 'desc']],
+      dom: '<"reg-table-tools"f><"reg-table-scroll"t><"reg-table-footer"ip>',
+      language: {
+        search: 'Rechercher :',
+        searchPlaceholder: 'Dans les résultats',
+        info: '_START_–_END_ sur _TOTAL_ cargaisons',
+        infoEmpty: 'Aucune cargaison',
+        zeroRecords: 'Aucune cargaison trouvée',
+        emptyTable: 'Aucune cargaison',
+        processing: 'Chargement…',
+        paginate: {previous: 'Précédent', next: 'Suivant'}
+      },
+      createdRow: function (row) {
+        $(row).children('td').slice(0, 7).each(function () {
+          this.title = this.textContent.trim();
+        });
+      },
       ajax: function (d, cb) {
-        const f = filters();
+        const f = appliedFilters;
         const globalSearch = (d.search && String(d.search.value || '').trim()) || '';
 
         if (!hasFilters(f) && !globalSearch) {
@@ -1072,47 +1011,72 @@
           return;
         }
 
+        const validationError = filterError(f, globalSearch);
+        if (validationError) {
+          $('#table-error').text(validationError).show();
+          cb({data: [], draw: d.draw || 1, recordsTotal: 0, recordsFiltered: 0});
+          return;
+        }
+
         showSpinner();
-        $.ajax({
+        $('#table-error').hide();
+        const request = $.ajax({
           url: '{% url "regularisation_response" %}',
           type: 'POST',
           headers: {'X-CSRFToken': csrfToken},
           data: Object.assign({}, d, f),
-        })
-          .done(resp => cb(resp))
-          .fail(() => cb({data: [], draw: d.draw || 1, recordsTotal: 0, recordsFiltered: 0}))
-          .always(() => hideSpinner());
+        });
+        pendingTableRequests.add(request);
+        request.done(resp => cb(resp))
+          .fail((xhr, status) => {
+            if (status === 'abort') return;
+            const message = xhr.responseJSON && xhr.responseJSON.error;
+            $('#table-error').text(message || 'Impossible de charger les cargaisons. Réessayez.').show();
+            cb({data: [], draw: d.draw || 1, recordsTotal: 0, recordsFiltered: 0});
+          })
+          .always(() => {
+            pendingTableRequests.delete(request);
+            if (pendingTableRequests.size === 0) hideSpinner();
+          });
       },
 
       columns: [
-        {data: 'dateheurecargaison__date', defaultContent: ''},
-        {data: 'importateur__nomimportateur', defaultContent: ''},
-        {data: 'entrepot__nomentrepot', defaultContent: ''},
-        {data: 'produit__nomproduit', defaultContent: ''},
-        {data: 'volume', defaultContent: ''},
-        {data: 'immatriculation', defaultContent: ''},
-        {data: 'declaration', defaultContent: ''},
+        {data: 'dateheurecargaison__date', width: '8%', defaultContent: '', render: $.fn.dataTable.render.text()},
+        {data: 'immatriculation', width: '11%', defaultContent: '', render: $.fn.dataTable.render.text()},
+        {data: 'declaration', width: '10%', defaultContent: '', render: $.fn.dataTable.render.text()},
+        {data: 'importateur__nomimportateur', width: '13%', defaultContent: '', render: $.fn.dataTable.render.text()},
+        {data: 'entrepot__nomentrepot', width: '11%', defaultContent: '', render: $.fn.dataTable.render.text()},
+        {data: 'produit__nomproduit', width: '8%', defaultContent: '', render: $.fn.dataTable.render.text()},
+        {data: 'volume', width: '7%', defaultContent: '', render: function (value, type) {
+          if (type !== 'display') return value;
+          const number = Number(value);
+          return value !== '' && value !== null && Number.isFinite(number)
+            ? new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(number) + ' m³' : '—';
+        }},
         {
           data: 'idcargaison',
           orderable: false,
           searchable: false,
+          width: '32%',
           render: function (data) {
+            const id = Number(data);
+            if (!Number.isInteger(id) || id <= 0) return '';
             return `
               <div class="tf-action-row">
-                <button type="button" class="btn btn-success btn-icon action-btn action-dest" data-row-id="${data}" title="Destination">
-                  <i class="fas fa-map-marker-alt"></i>
+                <button type="button" class="reg-row-action action-btn action-dest" data-row-id="${id}" title="Changer la destination" aria-label="Changer la destination">
+                  <i class="fas fa-map-marker-alt" aria-hidden="true"></i><span>Destination</span>
                 </button>
-                <button type="button" class="btn btn-outline-success btn-icon action-btn action-trans" data-row-id="${data}" title="Transbordement">
-                  <i class="fas fa-exchange-alt"></i>
+                <button type="button" class="reg-row-action action-btn action-trans" data-row-id="${id}" title="Enregistrer un transbordement" aria-label="Enregistrer un transbordement">
+                  <i class="fas fa-exchange-alt" aria-hidden="true"></i><span>Transbordement</span>
                 </button>
-                <button type="button" class="btn btn-outline-danger btn-icon action-btn action-imp" data-row-id="${data}" title="Fournisseur">
-                  <i class="fas fa-user"></i>
+                <button type="button" class="reg-row-action action-btn action-imp" data-row-id="${id}" title="Corriger le fournisseur" aria-label="Corriger le fournisseur">
+                  <i class="fas fa-user" aria-hidden="true"></i><span>Fournisseur</span>
                 </button>
-                <button type="button" class="btn btn-outline-primary btn-icon action-btn action-nat" data-row-id="${data}" title="Nature produit">
-                  <i class="fas fa-tag"></i>
+                <button type="button" class="reg-row-action action-btn action-nat" data-row-id="${id}" title="Corriger le produit" aria-label="Corriger le produit">
+                  <i class="fas fa-tag" aria-hidden="true"></i><span>Produit</span>
                 </button>
-                <button type="button" class="btn btn-danger btn-icon action-btn action-del" data-row-id="${data}" title="Supprimer">
-                  <i class="fas fa-trash-alt"></i>
+                <button type="button" class="reg-row-action reg-row-action--danger action-btn action-del" data-row-id="${id}" title="Supprimer la cargaison" aria-label="Supprimer la cargaison">
+                  <i class="fas fa-trash-alt" aria-hidden="true"></i><span>Supprimer</span>
                 </button>
               </div>
             `;
@@ -1121,8 +1085,10 @@
       ],
     });
 
+    $('#data-table_filter input').attr('maxlength', 100);
+
     // ✅ ACTION BUTTONS
-    $('#data-table tbody').on('click', '.action-btn', async function () {
+    $('#data-table tbody').off('click.regularisation').on('click.regularisation', '.action-btn', async function () {
       idCargaison = $(this).data('row-id');
 
       if ($(this).hasClass('action-dest')) {
@@ -1183,13 +1149,7 @@
     return table;
   }
 
-  $('#btn-reset').on('click', function () {
-    applyFiltersToUI({
-      flt_date_from: '', flt_date_to: '', flt_frontiere: '',
-      flt_importateur: '', flt_entrepot: '', flt_produit: '',
-      flt_immat: '', flt_declaration: '', flt_numdos: ''
-    });
-  });
+  $('#btn-reset, #btn-clear').on('click', clearFilters);
 
   $('#btn-apply').on('click', function () {
     const f = filters();
@@ -1198,18 +1158,18 @@
       return;
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(f));
-    renderActiveFilters(f);
+    const validationError = filterError(f);
+    if (validationError) {
+      alert(validationError);
+      return;
+    }
 
-    if (!table) initTable();
-    table.ajax.reload(null, true);
+    setAppliedFilters(f);
+
+    if (table) table.ajax.reload(null, true);
+    else initTable();
 
     $('#filtersModal').modal('hide');
-
-    $('#filtersModal').one('hidden.bs.modal', function () {
-      $('.modal-backdrop').remove();
-      $('body').removeClass('modal-open').css('padding-right', '');
-    });
   });
 
   function fillSelect($sel, items, defaultLabel) {
@@ -1220,8 +1180,9 @@
       const label = item && item.label ? String(item.label) : '';
       if (!label.trim()) return;
 
-      const safeLabel = escapeHtml(label);
-      $sel.append(`<option value="${safeLabel}">${safeLabel}</option>`);
+      const id = Number(item.id);
+      if (!Number.isInteger(id) || id <= 0) return;
+      $sel.append(`<option value="${id}">${escapeHtml(label)}</option>`);
     });
 
     $sel.val(current);
@@ -1231,60 +1192,119 @@
     $('#flt_frontiere, #flt_importateur, #flt_entrepot, #flt_produit').prop('disabled', disabled);
   }
 
-  $('#filtersModal').on('show.bs.modal', function () {
-    let saved = null;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const f = JSON.parse(raw);
-        if (f && typeof f === 'object') saved = f;
-      }
-    } catch (e) {}
-
-    $('#filter-loading').show();
+  let optionsPromise = null;
+  function loadFilterOptions() {
+    if (filterOptionsLoaded) return $.Deferred().resolve().promise();
+    if (optionsPromise) return optionsPromise;
+    $('#filter-loading').text('Chargement des filtres…').show();
     setFilterInputsDisabled(true);
-
-    $.ajax({
+    optionsPromise = $.ajax({
       url: '{% url "regularisation_filter_options" %}',
       type: 'GET',
-      cache: false
+      cache: true
     })
       .done(function (resp) {
         fillSelect($('#flt_frontiere'), resp.frontieres, 'Toutes');
         fillSelect($('#flt_importateur'), resp.fournisseurs, 'Tous');
         fillSelect($('#flt_entrepot'), resp.entrepots, 'Tous');
         fillSelect($('#flt_produit'), resp.produits, 'Tous');
-
-        if (saved) {
-          applyFiltersToUI(saved);
-          renderActiveFilters(saved);
-        }
+        filterOptionsLoaded = true;
+        applyFiltersToUI(appliedFilters);
+        renderActiveFilters(appliedFilters);
       })
-      .fail(function (xhr) {
-        console.log("filter-options failed:", xhr.status, xhr.responseText);
-        alert("Impossible de charger les listes des filtres (voir console).");
+      .fail(function () {
+        $('#filter-loading').text('Impossible de charger les listes. Fermez puis rouvrez les filtres.').show();
       })
       .always(function () {
-        $('#filter-loading').hide();
+        if (filterOptionsLoaded) $('#filter-loading').hide();
         setFilterInputsDisabled(false);
+        optionsPromise = null;
       });
+    return optionsPromise;
+  }
+
+  $('#filtersModal').on('show.bs.modal', function () {
+    applyFiltersToUI(appliedFilters);
+    loadFilterOptions();
+  }).on('hidden.bs.modal', function () {
+    applyFiltersToUI(appliedFilters);
   });
 
   $(document).ready(function () {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      localStorage.removeItem('regularisation_filters_v1');
+      const raw = sessionStorage.getItem(STORAGE_KEY);
       if (raw) {
         const f = JSON.parse(raw);
-        if (f && typeof f === 'object') {
-          $('#flt_date_from').val(f.flt_date_from || '');
-          $('#flt_date_to').val(f.flt_date_to || '');
-          $('#flt_immat').val(f.flt_immat || '');
-          $('#flt_declaration').val(f.flt_declaration || '');
-          $('#flt_numdos').val(f.flt_numdos || '');
-          renderActiveFilters(f);
+        if (f && typeof f === 'object' && !Array.isArray(f)) {
+          appliedFilters = {...EMPTY_FILTERS, ...f};
+          if (hasFilters(appliedFilters) && !filterError(appliedFilters)) {
+            loadFilterOptions().done(() => {
+              applyFiltersToUI(appliedFilters);
+              renderActiveFilters(appliedFilters);
+              initTable();
+            });
+          } else clearFilters();
         }
       }
     } catch (e) {}
+  });
+
+  $('#modal-enreg').on('show.bs.modal', function () {
+    if (cargoFormLoaded || cargoFormLoading) return;
+    cargoFormLoading = true;
+    $('#reg-cargo-form-fields').html('<p class="filter-loading mb-0">Chargement du formulaire…</p>');
+    $.get('{% url "regularisation_create_form" %}')
+      .done(html => {
+        $('#reg-cargo-form-fields').html(html);
+        cargoFormLoaded = true;
+      })
+      .fail(() => {
+        $('#reg-cargo-form-fields').html('<div class="alert alert-danger" role="alert">Impossible de charger le formulaire. Fermez puis réessayez.</div>');
+      })
+      .always(() => { cargoFormLoading = false; });
+  });
+
+  $('#modal-enreg form, #modal-imp form, #modal-entrepot form').on('submit', function (event) {
+    event.preventDefault();
+    const form = this;
+    const $form = $(form);
+    const $modal = $form.closest('.modal');
+    const $submit = $form.find('[type="submit"]').first();
+    $form.find('.reg-field-error').remove();
+    $form.find('.is-invalid').removeClass('is-invalid');
+    $submit.prop('disabled', true);
+    $.ajax({
+      url: form.action,
+      type: 'POST',
+      data: $form.serialize(),
+      headers: {'X-CSRFToken': csrfToken, 'X-Requested-With': 'XMLHttpRequest'}
+    }).done(resp => {
+      form.reset();
+      filterOptionsLoaded = false;
+      $modal.one('hidden.bs.modal', () => {
+        showResultModal('Succès', `<p class="mb-0">${escapeHtml(resp.message || 'Enregistrement effectué.')}</p>`);
+      });
+      $modal.modal('hide');
+      if (table) table.ajax.reload(null, false);
+    }).fail(xhr => {
+      const errors = xhr.responseJSON && xhr.responseJSON.errors;
+      if (errors) {
+        Object.entries(errors).forEach(([name, messages]) => {
+          const message = messages.map(item => item.message).join(' ');
+          const $field = $form.find(`[name="${name}"]`);
+          if ($field.length) {
+            $field.addClass('is-invalid');
+            $field.closest('.form-group').append($('<div class="invalid-feedback d-block reg-field-error"></div>').text(message));
+          } else {
+            $form.find('.modal-body').prepend($('<div class="alert alert-danger reg-field-error"></div>').text(message));
+          }
+        });
+      } else {
+        const message = xhr.responseJSON && xhr.responseJSON.error;
+        $form.find('.modal-body').prepend($('<div class="alert alert-danger reg-field-error"></div>').text(message || 'Enregistrement impossible. Réessayez.'));
+      }
+    }).always(() => { $submit.prop('disabled', false); });
   });
 
   // ✅ Global cleanup

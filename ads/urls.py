@@ -75,6 +75,7 @@ urlpatterns = [
 
 
     path('response/latest/', views.lastRecords, name='lastRecords'),
+    path('response/dashboard-metrics/', views.dashboard_metrics, name='dashboard_metrics'),
     path('response/products/', views.productCount, name='productCount'),
     path('response/topImporters/', views.topImporters, name='topImporters'),
     path('response/kpiStatus/', kpiStatusCounts, name='kpiStatusCounts'),

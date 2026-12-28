@@ -1,18 +1,22 @@
 import base64
 import datetime
 import io
+import math
+import uuid
+from urllib.parse import urlencode
 from datetime import date
 from re import template
 
 from django.contrib.auth.decorators import login_required
 # Sending email
 from django.core.cache import cache
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.core.paginator import PageNotAnInteger, EmptyPage, Paginator
 from django.db.models import Q, Sum, Case, When, FloatField, F, Value, CharField
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.db import transaction
 import json
 from django_tables2 import RequestConfig
@@ -21,7 +25,13 @@ from openpyxl import Workbook
 
 from accounts.models import *
 from accounts.services import log_action
-from labo.utils import render_to_pdf, render_to_pdf_content
+from enreg.certificate_verification import (
+    build_certificate_qr_data_uri,
+    ensure_certificate_verification_token,
+    get_certificate_verification_url,
+)
+from enreg.certificate_pdf import render_certificate_pdf_response
+from labo.utils import render_to_pdf
 from shydro.numact import num_cert_inspection
 from .calculs import *
 from .forms import *
@@ -29,242 +39,167 @@ from .numrappech import numRappEch
 from .tables import *
 from .tasks import process_sampling_task
 from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET
 from django.utils import timezone
+from celery.result import AsyncResult
+from .dashboard import TAB_FILTERS, dashboard_stats, parse_cargo_id, parse_search, search_cargo, warehouse_cargo
+
+
+def get_assigned_cargo(request, pk, *, lock=False, related=()):
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    queryset = warehouse_cargo(request.user)
+    if related:
+        queryset = queryset.select_related(*related)
+    if lock:
+        queryset = queryset.select_for_update()
+    return get_object_or_404(queryset, pk=pk)
+
+
+def mark_certificate_as_printed(idcargaison):
+    """
+    Mark a certificate as printed without losing the original print date.
+    """
+    today = timezone.now().date()
+    impression, created = ImpressionResultat.objects.get_or_create(
+        idcargaison_id=idcargaison,
+        defaults={
+            'isPrinted': True,
+            'printDate': today,
+        }
+    )
+
+    updates = {}
+    if impression.isPrinted is not True:
+        updates['isPrinted'] = True
+    if impression.printDate is None:
+        updates['printDate'] = today
+
+    if updates:
+        ImpressionResultat.objects.filter(pk=impression.pk).update(**updates)
+
+    return not created and impression.isPrinted is True
 
 
 def get_entrepot_stats(user, q=None, f=None):
-    """
-    Computes all KPIs for the Entrepot dashboard.
-    Aligns with exact filters used in each table tab.
-    Use .count() for efficient MySQL queries.
-    """
-    uid = user.id
-    today = timezone.now().date()
-    
-    # Base filter for user's assigned warehouse
-    base_qs = Cargaison.objects.filter(entrepot__affectationentrepot__username_id=uid)
-    
-    # KPI 1: Today's Cargaisons (Total today, not filtered by search)
-    today_count = base_qs.filter(dateheurecargaison__date=today).count()
-    
-    # Define tab querysets (Truth for counts)
-    qs_pending = base_qs.filter(etat="En attente d'echantillonage")
-    qs_sampled = base_qs.filter(Q(rapechctrl=1) | Q(etat="Echantillonner"))
-    qs_to_inspect = base_qs.filter(etatInspection=True)
-    qs_to_unload = base_qs.filter(
-        etat='Conforme aux exigences',
-        impressionresultat__isConforme=1
-    )
-    qs_inspected = base_qs.filter(
-        etatInspection=False,
-        numact__isnull=False
-    )
-    
-    # KPI: Alerts (Not filtered by search)
-    alerts_count = ImpressionResultat.objects.filter(
-        idcargaison__entrepot__affectationentrepot__username_id=uid
-    ).filter(
-        Q(idcargaison__toBeConsignated=1) | Q(idcargaison__toBeRefouler=1)
-    ).filter(
-        Q(idcargaison__isRefouler=0) | Q(idcargaison__isConsignated=0)
-    ).count()
-
-    # Apply global search filters if present (Sync badges with table content)
-    if q:
-        qs_pending = qs_pending.filter(qrcode__icontains=q)
-        qs_sampled = qs_sampled.filter(qrcode__icontains=q)
-        qs_to_inspect = qs_to_inspect.filter(qrcode__icontains=q)
-        qs_to_unload = qs_to_unload.filter(qrcode__icontains=q)
-        qs_inspected = qs_inspected.filter(qrcode__icontains=q)
-    
-    if f:
-        query_f = Q(immatriculation=f) | Q(numdossier=f) | Q(declaration=f)
-        qs_pending = qs_pending.filter(query_f)
-        qs_sampled = qs_sampled.filter(query_f)
-        qs_to_inspect = qs_to_inspect.filter(query_f)
-        qs_to_unload = qs_to_unload.filter(query_f)
-        qs_inspected = qs_inspected.filter(query_f)
-
-    return {
-        "today": today_count,
-        "sampled": qs_sampled.count(),
-        "pending": qs_pending.count(),
-        "to_inspect": qs_to_inspect.count(),
-        "inspected": qs_inspected.count(),
-        "to_unload": qs_to_unload.count(),
-        "alerts": alerts_count
-    }
+    counts = dashboard_stats(user, q or '', f or '')
+    counts['sampled'] = counts['completed']
+    return counts
 
 
 # Gestion des echantillonages
 class GestionEchantillonage():
     # Methode permettant l'affichage du tableau d'echantillonage
     @login_required(login_url='login')
+    @require_GET
     def tableauechantillonnage(request):
         user = request.user
-        role = user.role_id
-        id = user.id
-        template = 'entrepot.html'
-        today = date.today()
-        request.session['url'] = request.get_full_path()
-        form = Echantilloner(request.POST or None)
-
-        if role == 3 or role == 1 or role == 9:
-            q = request.GET.get('q')
-            f = request.GET.get('f')
-            
-            # Use unified stats helper
-            stats = get_entrepot_stats(user, q=q, f=f)
-            
-            # Use same filters for querysets as in stats helper
-            base_qs = Cargaison.objects.filter(entrepot__affectationentrepot__username_id=id)
-            
-            qs1 = base_qs.filter(etat="En attente d'echantillonage").order_by('-dateheurecargaison')
-            qs2 = base_qs.filter(Q(rapechctrl=1) | Q(etat="Echantillonner")).order_by('-dateheurecargaison')
-
-            # Inspection tab logic
-            try:
-                affectation_ville = AffectationVille.objects.get(username_id=id)
-                ville_user = affectation_ville.ville.nomville
-            except AffectationVille.DoesNotExist:
-                ville_user = None
-
-            if ville_user == "KALEMIE":
-                status_appurement = Value("Appurement")
-                status_other = Value("Pending")
-            elif ville_user is None:
-                status_appurement = Value("No Ville")
-                status_other = Value("Pending")
-            else:
-                status_appurement = Value("Pending")
-                status_other = Value("Pending")
-
-            qs3 = (base_qs.filter(etatInspection=True)
-                   .annotate(
-                status=Case(
-                    When(entrepot__ville__nomville="KALEMIE", then=status_appurement),
-                    When(~Q(entrepot__ville__nomville="KALEMIE") & Q(entrepot__ville__isnull=False), then=status_other),
-                    When(entrepot__ville__isnull=True, then=Value("No Ville")),
-                    default=Value("Unknown"),
-                    output_field=CharField()
-                )
-            ).order_by('-dateheurecargaison'))
-
-            qs4 = base_qs.filter(
-                etat='Conforme aux exigences',
-                impressionresultat__isConforme=1
-            ).order_by('-impressionresultat__printDate')
-
-            qs5 = base_qs.filter(
-                etatInspection=False,
-                numact__isnull=False
-            ).order_by('-date_inspection')
-
-            if q:
-                qs1 = qs1.filter(qrcode__icontains=q)
-                qs2 = qs2.filter(qrcode__icontains=q)
-                qs3 = qs3.filter(qrcode__icontains=q)
-                qs4 = qs4.filter(qrcode__icontains=q)
-                qs5 = qs5.filter(qrcode__icontains=q)
-
-            if f:
-                query_f = Q(immatriculation=f) | Q(numdossier=f) | Q(declaration=f)
-                qs1 = qs1.filter(query_f)
-                qs2 = qs2.filter(query_f)
-                qs3 = qs3.filter(query_f)
-                qs4 = qs4.filter(query_f)
-                qs5 = qs5.filter(query_f)
-
-            table = EchantillonTable(qs1, prefix="1_")
-            table2 = RapportEchantillonage(qs2, prefix='3_')
-            table3 = EnAttenteInspection(qs3, prefix='4_')
-            table4 = CargaisonDechargement(qs4, prefix='5_')
-            table5 = CargaisonInspecteeTable(qs5, prefix='6_')
-
-            form_inspection = Special_inspection_form()
-            form_dechargement = MeterAfter()
-
-            RequestConfig(request, paginate={"per_page": 10}).configure(table)
-            RequestConfig(request, paginate={"per_page": 10}).configure(table2)
-            RequestConfig(request, paginate={"per_page": 10}).configure(table3)
-            RequestConfig(request, paginate={"per_page": 10}).configure(table4)
-            RequestConfig(request, paginate={"per_page": 10}).configure(table5)
-
-            return render(request, template, {
-                'cargaison': table,
-                'cargaison2': table2,
-                'cargaison3': table3,
-                'cargaison4': table4,
-                'cargaison5': table5,
-                'form': form,
-                'form_inspection': form_inspection,
-                'form_dechargement': form_dechargement,
-                'stats': stats,
-            })
-        else:
+        if user.role_id not in (1, 3, 9):
             return redirect('logout')
+
+        try:
+            q, f = parse_search(request.GET)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
+
+        tab = request.GET.get('tab', 'pending')
+        if tab not in TAB_FILTERS:
+            tab = 'pending'
+        base = search_cargo(warehouse_cargo(user), q, f)
+        queryset = base.filter(TAB_FILTERS[tab])
+        if tab == 'to_inspect':
+            queryset = queryset.annotate(status=Case(
+                When(entrepot__ville__nomville='KALEMIE', then=Value('Appurement')),
+                When(entrepot__ville__isnull=True, then=Value('No Ville')),
+                default=Value('Pending'), output_field=CharField(),
+            ))
+        order = '-impressionresultat__printDate' if tab == 'to_unload' else '-date_inspection' if tab == 'inspected' else '-dateheurecargaison'
+        queryset = queryset.order_by(order, '-pk')
+        table_class, prefix = {
+            'pending': (EchantillonTable, '1_'),
+            'to_inspect': (EnAttenteInspection, '4_'),
+            'inspected': (CargaisonInspecteeTable, '6_'),
+            'to_unload': (CargaisonDechargement, '5_'),
+            'completed': (RapportEchantillonage, '3_'),
+        }[tab]
+        table = table_class(queryset, prefix=prefix)
+        RequestConfig(request, paginate={'per_page': 10}).configure(table)
+
+        request.session['url'] = request.get_full_path()
+        return render(request, 'entrepot.html', {
+            'active_tab': tab,
+            'active_table': table,
+            'search_q': q,
+            'search_f': f,
+            'stats': get_entrepot_stats(user, q=q, f=f),
+            'form': Echantilloner(),
+            'form_inspection': Special_inspection_form(),
+            'form_dechargement': MeterAfter(),
+        })
 
     # Fonction d'affichage des resultats des compteurs
     @login_required(login_url='login')
+    @require_GET
     def c1(request):
         user = request.user
         id = user.id
-        today = date.today()
         request.session['url'] = request.get_full_path()
         role = user.role_id
         form = Echantilloner(request.POST or None)
 
         if role == 1 or role == 3 or role == 9:
-            q = request.GET.get('q')
-            f = request.GET.get('f')
+            try:
+                q, f = parse_search(request.GET)
+            except ValueError as exc:
+                return HttpResponseBadRequest(str(exc))
             
             stats = get_entrepot_stats(user, q=q, f=f)
             
-            qs = Cargaison.objects.filter(
-                Q(etat="En attente d'echantillonage") | Q(tampon='0') | Q(etat="En attente requisition")).filter(
-                entrepot__affectationentrepot__username_id=id).order_by('-dateheurecargaison')
-            
-            if q:
-                qs = qs.filter(qrcode__icontains=q)
-            
-            if f:
-                qs = qs.filter(Q(immatriculation=f) | Q(numdossier=f) | Q(declaration=f))
+            qs = warehouse_cargo(user).filter(
+                Q(etat="En attente d'echantillonage") | Q(tampon='0') | Q(etat='En attente requisition'))
+            qs = search_cargo(qs, q, f).order_by('-dateheurecargaison', '-pk')
                 
             table = EchantillonTable(qs, prefix="1_")
             RequestConfig(request, paginate={"per_page": 10}).configure(table)
 
             return render(request, 'entrepot.html', {
                 'cargaison': table,
+                'active_table': table,
+                'active_tab': 'pending',
+                'search_q': q,
+                'search_f': f,
                 'stats': stats,
                 'form': form,
+                'form_inspection': Special_inspection_form(),
+                'form_dechargement': MeterAfter(),
             })
         else:
             return redirect('logout')
 
     @login_required(login_url='login')
+    @require_GET
     def c2(request):
         user = request.user
         id = user.id
-        today = timezone.now().date()
+        today = timezone.localdate()
         role = user.role_id
         form = Echantilloner(request.POST or None)
 
         request.session['url'] = request.get_full_path()
         if role == 1 or role == 3 or role == 9:
-            q = request.GET.get('q')
-            f = request.GET.get('f')
+            try:
+                q, f = parse_search(request.GET)
+            except ValueError as exc:
+                return HttpResponseBadRequest(str(exc))
             
             stats = get_entrepot_stats(user, q=q, f=f)
             
-            qs = Cargaison.objects.filter(Q(etat='En attente requisition') | Q(tampon='0')).filter(
-                entrepot__affectationentrepot__username_id=id,
-                dateheurecargaison__date=today).order_by('-dateheurecargaison')
-            
-            if q:
-                qs = qs.filter(qrcode__icontains=q)
-
-            if f:
-                qs = qs.filter(Q(immatriculation=f) | Q(numdossier=f) | Q(declaration=f))
+            start = timezone.make_aware(datetime.datetime.combine(today, datetime.time.min), timezone.get_current_timezone())
+            end = timezone.make_aware(datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time.min), timezone.get_current_timezone())
+            qs = warehouse_cargo(user).filter(
+                Q(etat='En attente requisition') | Q(tampon='0'),
+                dateheurecargaison__gte=start, dateheurecargaison__lt=end)
+            qs = search_cargo(qs, q, f).order_by('-dateheurecargaison', '-pk')
                 
             table = EchantillonTable(qs)
 
@@ -272,168 +207,45 @@ class GestionEchantillonage():
 
             return render(request, 'entrepot.html', {
                 'cargaison': table,
+                'active_table': table,
+                'active_tab': 'pending',
+                'search_q': q,
+                'search_f': f,
                 'stats': stats,
                 'form': form,
+                'form_inspection': Special_inspection_form(),
+                'form_dechargement': MeterAfter(),
             })
         else:
             return redirect('logout')
 
-    # Methodes permettant d'effectuer l'echantillonage
+    # Compatibility routes for older warehouse links.
     @login_required(login_url='login')
+    @require_POST
     def echantilloner(request):
-        # Getting Logged in user detail for filtering
-        user = request.user
-        id = user.id
-        role = user.role_id
-        form = Echantilloner(request.POST or None)
+        return echantillonage(request)
 
-        # Getting current Year & Month
-        today = date.today()
-        month = today.month
-        year = today.year
-
-        # Saving current URL Path in session Variable
-        url = request.session['url']
-        if role == 3 or role == 1 or role == 9:
-            if request.is_ajax():
-                pk = request.POST.get('pk', None)
-                numrappech = request.POST.get('numrappech', None)
-                numplombh = request.POST.get('numplombh', None)
-                numplombb = request.POST.get('numplombb', None)
-                numplombbr = request.POST.get('numplombbr', None)
-                numplombaph = request.POST.get('numplombaph', None)
-                etatphysique = request.POST.get('etatphysique', None)
-                qte = request.POST.get('qte', None)
-                conformite = request.POST.get('conformite', None)
-                dateechantillonage = request.POST.get('dateechantillonage', None)
-                numdossier = request.POST.get('numdossier', None)
-                codecargaison = request.POST.get('codecargaison', None)
-                c = Cargaison.objects.get(idcargaison=pk)
-
-                if dateechantillonage == '' or numdossier == '' or numrappech == '' or numplombh == '' or qte == '' or conformite == '':
-                    return JsonResponse({'error': form.errors}, status=400)
-
-                # Test pour savoir si le laboratoire a deja pris en charge lechantillon
-                if c.tampon == "1":
-                    c.etat = "Echantillonner"
-                    c.numdossier = numdossier
-                    c.codecargaison = codecargaison
-                    c.save(update_fields=['etat', 'numdossier', 'codecargaison'])
-                    p = Entrepot_echantillon(idcargaison=c, numrappech=numrappech, numplombh=numplombh,
-                                             numplombb=numplombb, numplombbr=numplombbr, numplombaph=numplombaph,
-                                             etatphysique=etatphysique, qte=qte, conformite=conformite,
-                                             dateechantillonage=dateechantillonage)
-                    p.save()
-                    response = {'valid': True}
-                    return JsonResponse(response, status=200)
-                else:
-                    c.tampon = "1"
-                    c.numdossier = numdossier
-                    c.codecargaison = codecargaison
-                    c.save(update_fields=['tampon', 'numdossier', 'codecargaison'])
-                    p = Entrepot_echantillon.objects.get(idcargaison=pk)
-                    p.numrappech = numrappech
-                    p.numplombh = numplombh
-                    p.numplombb = numplombb
-                    p.numplombbr = numplombbr
-                    p.numplombaph = numplombaph
-                    p.etatphysique = etatphysique
-                    p.qte = qte
-                    p.conformite = conformite
-                    p.save(update_fields=['numplombh', 'numrappech', 'numplombb', 'numplombbr', 'numplombaph',
-                                          'etatphysique', 'qte', 'conformite'])
-                    response = {'valid': True}
-                    return JsonResponse(response, status=200)
-
-        else:
-            return redirect('logout')
-
-    # Recherche par qrcode En attente d'echantillonnage
     @login_required(login_url='login')
+    @require_GET
     def rechercheqrcode(request):
-        # Getting Logged in user detail for filtering
-        user = request.user
-        id = user.id
-        role = user.role_id
+        if request.user.role_id not in (1, 3, 9):
+            raise PermissionDenied
+        try:
+            q, f = parse_search(request.GET)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
+        return redirect(f"{reverse('entrepot')}?{urlencode({'tab': 'pending', 'q': q, 'f': f})}")
 
-        # Getting current Year & Month
-        today = date.today()
-        month = today.month
-        year = today.year
-
-        form = Echantilloner(request.POST or None)
-
-        if role == 3 or role == 1 or role == 9:
-            q = request.GET.get('q')
-            if q:
-                stats = get_entrepot_stats(user, q=q)
-                
-                qs = Cargaison.objects.filter(etat="En attente requisition").filter(
-                    entrepot__affectationentrepot__username_id=id).order_by('-dateheurecargaison')
-                qs1 = Cargaison.objects.filter(etat="En attente d'echantillonage", qrcode=q).filter(
-                    entrepot__affectationentrepot__username_id=id).order_by('-dateheurecargaison')
-                qs2 = Cargaison.objects.filter(entrepot__affectationentrepot__username_id=id).filter(
-                    Q(rapechctrl=1) | Q(etat="Echantillonner")).order_by('-dateheurecargaison')
-                table = EchantillonTable(qs1, prefix="1_")
-                table1 = CargaisonEnAttenteRequisition(qs, prefix="2_")
-                table2 = RapportEchantillonage(qs2, prefix='3_')
-                RequestConfig(request, paginate={"per_page": 10}).configure(table)
-                RequestConfig(request, paginate={"per_page": 10}).configure(table1)
-                RequestConfig(request, paginate={"per_page": 10}).configure(table2)
-
-                return render(request, 'entrepot.html', {
-                    'cargaison': table,
-                    'cargaison1': table1,
-                    'cargaison2': table2,
-                    'form': form,
-                    'stats': stats,
-                })
-        else:
-            return redirect('logout')
-
-    # Rechercher RE
-    # Recherche par qrcode En attente d'echantillonnage
     @login_required(login_url='login')
+    @require_GET
     def rechercherre(request):
-        # Getting Logged in user detail for filtering
-        user = request.user
-        id = user.id
-        role = user.role_id
-
-        # Getting current Year & Month
-        today = date.today()
-        month = today.month
-        year = today.year
-
-        form = Echantilloner(request.POST or None)
-
-        if role == 3 or role == 1 or role == 9:
-            q = request.GET.get('q')
-            if q:
-                stats = get_entrepot_stats(user, q=q)
-
-                qs = Cargaison.objects.filter(etat="En attente requisition").filter(
-                    entrepot__affectationentrepot__username_id=id).order_by('-dateheurecargaison')
-                qs1 = Cargaison.objects.filter(etat="En attente d'echantillonage").filter(
-                    entrepot__affectationentrepot__username_id=id).order_by('-dateheurecargaison')
-                qs2 = Cargaison.objects.filter(entrepot__affectationentrepot__username_id=id).filter(
-                    Q(rapechctrl=1) | Q(etat="Echantillonner"), qrcode=q).order_by('-dateheurecargaison')
-                table = EchantillonTable(qs1, prefix="1_")
-                table1 = CargaisonEnAttenteRequisition(qs, prefix="2_")
-                table2 = RapportEchantillonage(qs2, prefix='3_')
-                RequestConfig(request, paginate={"per_page": 10}).configure(table)
-                RequestConfig(request, paginate={"per_page": 10}).configure(table1)
-                RequestConfig(request, paginate={"per_page": 10}).configure(table2)
-
-                return render(request, 'entrepot.html', {
-                    'cargaison': table,
-                    'cargaison1': table1,
-                    'cargaison2': table2,
-                    'form': form,
-                    'stats': stats,
-                })
-        else:
-            return redirect('logout')
+        if request.user.role_id not in (1, 3, 9):
+            raise PermissionDenied
+        try:
+            q, f = parse_search(request.GET)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
+        return redirect(f"{reverse('entrepot')}?{urlencode({'tab': 'completed', 'q': q, 'f': f})}")
 
 
 # Class de gestion de dechargement
@@ -528,9 +340,9 @@ class GestionDechargement():
 @login_required(login_url='login')
 def impressionRe(request, pk):
     # Generer le rapport d'echantillonage
-    c = Cargaison.objects.get(idcargaison=pk)
+    c = get_assigned_cargo(request, pk, related=('entrepot__ville', 'importateur', 'produit', 'voie'))
     template = 'rapportechantillonage.html'
-    e = Entrepot_echantillon.objects.get(idcargaison=pk)
+    e = get_object_or_404(Entrepot_echantillon, idcargaison=pk)
     entrepot = c.entrepot
     dateechantillonage = e.dateechantillonage
     dateech = dateechantillonage
@@ -538,8 +350,7 @@ def impressionRe(request, pk):
     matricule = e.matricule
     numdos = c.numdos
     importateur = c.importateur
-    adresseimportateur = c.importateur_id
-    adresseimportateur = Importateur.objects.get(idimportateur=adresseimportateur).adresseimportateur
+    adresseimportateur = importateur.adresseimportateur
     produit = c.produit
     volume = c.volume
     provenance = c.provenance.name
@@ -564,28 +375,32 @@ def impressionRe(request, pk):
         'matricule': matricule,
         'qtelabo': qtelabo,
         'numrappechauto': numrappechauto,
+        'conformite': e.conformite,
     }
 
     # Render PDF Files
     pdf = render_to_pdf(template, data)
-    return HttpResponse(pdf, content_type='application/pdf')
+    if pdf is None:
+        return HttpResponse('Rapport indisponible.', status=503)
+    pdf['Content-Disposition'] = f'attachment; filename="rapport-echantillonnage-{pk}.pdf"'
+    return pdf
 
 
 @login_required(login_url='login')
 def impressionRapport(request, pk):
-    user = request.user.id
-    ville = AffectationVille.objects.get(username_id=user)
-    ville = ville.ville_id
-    province = Ville.objects.get(idville=ville)
-    province = province.province
-    province = province.upper()
+    cargaison = get_assigned_cargo(request, pk, related=('entrepot__ville', 'importateur', 'produit', 'voie'))
+    ville = cargaison.entrepot.ville_id
+    if not AffectationVille.objects.filter(username=request.user, ville_id=ville).exists():
+        raise PermissionDenied
+    province = cargaison.entrepot.ville.province.upper()
 
     template = 'rapport.html'
     #
     # pk = request.session['id']
 
-    # Request to fecth data into database
-    cargaison = Cargaison.objects.get(idcargaison=pk)
+    inspection = get_object_or_404(Inspection, idcargaison=pk)
+    if inspection.dens is None or inspection.temp is None:
+        return HttpResponse('Mesures d’inspection incomplètes.', status=409)
 
     if cargaison.numCertInspection == None:
         numCertInspection = num_cert_inspection(ville)
@@ -594,21 +409,23 @@ def impressionRapport(request, pk):
     else:
         numCertInspection = cargaison.numCertInspection
 
-    inspection = Inspection.objects.get(idcargaison=pk)
     if inspection.meterbefore is None:
         inspection.meterbefore = 0
     if inspection.meterafter is None:
         inspection.meterafter = 0
-    seal = InspectionSeal.objects.filter(idcargaison=pk)
-    if Resultat.objects.filter(idcargaison_id=pk).exists():
-        resultat_data = Resultat.objects.get(idcargaison_id=pk)
+    seal = InspectionSeal.objects.filter(idcargaison=pk).select_related('sealstate')
 
     compartiment = Compartiment.objects.filter(
-        idinspection=inspection.idinspection)  # Filter Database for all the save compartiment
-    govTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('gov', flat=True)), 3))  # gov Total Tanker
-    gsvTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('gsv', flat=True)), 3))  # gsv Total Tanker
-    mtaTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('mta', flat=True)), 3))  # mta Total Tanker
-    mtvTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('mtv', flat=True)), 3))  # mtv Total Tanker
+        idinspection=inspection.idinspection).select_related('sealstate')
+    totals = compartiment.aggregate(gov=Sum('gov'), gsv=Sum('gsv'), mta=Sum('mta'), mtv=Sum('mtv'))
+    govTotal = f"{totals['gov'] or 0:.3f}"
+    gsvTotal = f"{totals['gsv'] or 0:.3f}"
+    mtaTotal = f"{totals['mta'] or 0:.3f}"
+    mtvTotal = f"{totals['mtv'] or 0:.3f}"
+
+    def percentage(difference, base):
+        divisor = float(base or 0)
+        return round(difference * 100 / divisor, 3) if divisor else 0.0
 
     densite = densite15(inspection.temp, inspection.dens)  # densite 15c
     govMeter = round((inspection.meterafter - inspection.meterbefore) / 1000, 3)  # govmeter
@@ -635,36 +452,25 @@ def impressionRapport(request, pk):
     gsvLtTanker = round((float(gsvLt) - float(gsvTotal)), 3)  # Difference GSV LT/Tanker
     mtvLtTanker = round((float(mtvLt) - float(mtvTotal)), 3)  # Difference mtv LT/Tanker
     mtaLtTanker = round((float(mtaLt) - float(mtaTotal)), 3)  # Difference mtv LT/Tanker
-    prLtTanker = round((govLtTanker * 100) / govLt, 3)
-    if gsvLt == 0:
-        gsvLt = 1
-    prGsvLtTanker = round((gsvLtTanker * 100) / float(gsvLt), 3)
-    if mtaLt == 0:
-        mtaLt = 1
-    prMtaLtTanker = round((mtaLtTanker / (float(mtaLt)) * 100), 3)
-    if mtvLt == 0:
-        mtvLt = 1
-    prMtvLtTanker = round((mtvLtTanker / (float(mtvLt)) * 100), 3)
+    prLtTanker = percentage(govLtTanker, govLt)
+    prGsvLtTanker = percentage(gsvLtTanker, gsvLt)
+    prMtaLtTanker = percentage(mtaLtTanker, mtaLt)
+    prMtvLtTanker = percentage(mtvLtTanker, mtvLt)
 
     govTankerMeter = float(govTotal) - float(govMeter)  # Difference Tanker/Meter
     gsvTankerMeter = float(gsvTotal) - float(gsvMeter)  # Difference GSV Tanker/Meter
     mtaTankerMeter = round((float(mtaTotal) - mtaMeter), 3)  # Difference MTA Tanker/Meter
-    prTankerMeter = round((govTankerMeter * 100) / float(govTotal), 3)
+    prTankerMeter = percentage(govTankerMeter, govTotal)
 
     govLtMeter = govLt - govMeter  # Diff LT/Meter
     gsvLtMeter = round((float(gsvLt) - gsvMeter), 3)  # Diff GSV LT/Meter
     mtaLtMeter = float(mtaLt) - mtaMeter  # Diff mta LT/Meter
-    if govLt == 0:
-        govLt = 1
-    prLtMeter = round((govLtMeter * 100) / govLt, 3)
-    if gsvLt == 0:
-        gsvLt = 1
-    prGsvLtMeter = round((gsvLtMeter * 100) / float(gsvLt), 3)
-    if mtaLt == 0:
-        mtaLt = 1
-    prMtaLtMeter = round((mtaLtMeter * 100) / float(mtaLt), 3)
+    prLtMeter = percentage(govLtMeter, govLt)
+    prGsvLtMeter = percentage(gsvLtMeter, gsvLt)
+    prMtaLtMeter = percentage(mtaLtMeter, mtaLt)
 
     # Certified Quantity
+    govMax = gsvMax = mtaMax = 0.0
     if govMeter > 0:
         govMax = govMeter
         gsvMax = gsvMeter
@@ -687,8 +493,8 @@ def impressionRapport(request, pk):
     fraisOcc = round((11 * float(gsvMax)), 3)  # Frais occ a Payer
 
     # Getting data from laboratory
-    if Resultat.objects.filter(idcargaison_id=pk).exists():
-        labo_data = Resultat.objects.get(idcargaison=pk)
+    labo_data = Resultat.objects.filter(idcargaison_id=pk).first()
+    if labo_data is not None:
         color = labo_data.couleurastm
         aspect = labo_data.aspect
         odor = labo_data.odeur
@@ -698,7 +504,7 @@ def impressionRapport(request, pk):
         odor = '-'
 
     # Last 3 Cargo Data Fetch
-    lastthreecargo = Cargaison.objects.filter(immatriculation=cargaison.immatriculation).order_by(
+    lastthreecargo = warehouse_cargo(request.user).filter(immatriculation=cargaison.immatriculation).order_by(
         '-dateheurecargaison')[:3]
 
     data = {
@@ -751,12 +557,15 @@ def impressionRapport(request, pk):
     }
     # Render PDF Files
     pdf = render_to_pdf(template, data)
-    return HttpResponse(pdf, content_type='application/pdf')
+    return pdf or HttpResponse('Rapport indisponible.', status=503)
 
 
 @login_required(login_url='login')
+@require_GET
 def get_sampling_form(request, pk):
-    cargaison = get_object_or_404(Cargaison, idcargaison=pk)
+    cargaison = get_assigned_cargo(request, pk, related=('importateur', 'produit'))
+    if cargaison.etat != "En attente d'echantillonage":
+        return HttpResponseBadRequest("Cette cargaison n'est plus en attente d'échantillonnage.")
     form = Echantilloner()
     return render(request, 'partials/sampling_form.html', {
         'form': form,
@@ -767,39 +576,41 @@ def get_sampling_form(request, pk):
 @login_required(login_url='login')
 @require_POST
 def echantillonage(request):
-    # Getting current Year & Month
-    today = datetime.datetime.now()
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    pk = parse_cargo_id(request.POST.get('pk'))
+    if pk is None:
+        return JsonResponse({'status': 'error', 'message': 'ID cargaison invalide.'}, status=400)
+    cargo = get_assigned_cargo(request, pk)
+    if cargo.etat != "En attente d'echantillonage" or Entrepot_echantillon.objects.filter(idcargaison_id=pk).exists():
+        return JsonResponse({'status': 'error', 'message': "Cette cargaison n'est plus en attente d'échantillonnage."}, status=409)
+    form = Echantilloner(request.POST)
+    if not form.is_valid():
+        return JsonResponse({'status': 'error', 'message': 'Erreur de validation.', 'errors': form.errors}, status=400)
+    task = process_sampling_task.delay(pk, form.cleaned_data, request.user.pk)
+    request.session['sampling_task_id'] = task.id
+    return JsonResponse({'status': 'success', 'task_id': task.id, 'message': 'Traitement en cours...'})
 
-    if request.META.get('HTTP_X_REQUESTED_WITH') == 'XMLHttpRequest':
-        form = Echantilloner(request.POST)
-        pk = request.POST.get('pk', None)
 
-        if not pk:
-            return JsonResponse({'status': 'error', 'message': 'ID cargaison manquant.'}, status=400)
-
-        if form.is_valid():
-            # Check if sampling already exists
-            if Entrepot_echantillon.objects.filter(idcargaison_id=pk).exists():
-                return JsonResponse({'status': 'error', 'message': 'Cet échantillonnage a déjà été enregistré.'}, status=400)
-
-            # Offload to Celery
-            task = process_sampling_task.delay(
-                pk,
-                form.cleaned_data,
-                request.user.id
-            )
-
-            return JsonResponse({
-                'status': 'success',
-                'task_id': task.id,
-                'message': 'Traitement en cours...'
-            })
-        else:
-            # Handle form errors
-            errors = form.errors.as_text()
-            return JsonResponse({'status': 'error', 'message': f'Erreur de validation: {errors}'}, status=400)
+@login_required(login_url='login')
+@require_GET
+def sampling_task_status(request, task_id):
+    try:
+        uuid.UUID(task_id)
+    except ValueError:
+        return HttpResponseBadRequest('Identifiant de tâche invalide.')
+    if request.user.role_id not in (1, 3, 9) or request.session.get('sampling_task_id') != task_id:
+        raise PermissionDenied
+    task = AsyncResult(task_id)
+    state = task.status
+    if state == 'PROGRESS':
+        meta = task.info if isinstance(task.info, dict) else {}
+        result = {'progress': meta.get('progress', 0), 'status': meta.get('status', 'En cours...')}
+    elif state == 'SUCCESS':
+        result = task.result if isinstance(task.result, dict) else {'status': 'error', 'message': 'Résultat indisponible.'}
     else:
-        return redirect('entrepot')
+        result = None
+    return JsonResponse({'task_status': state, 'task_result': result})
 
 
 @login_required(login_url='login')
@@ -816,24 +627,21 @@ def view_pdf(request):
 @login_required(login_url='login')
 def rapportechantillonage(request, pk):
     template = 'rapportechantillonage.html'
-    c = Cargaison.objects.get(idcargaison=pk)
-    e = Entrepot_echantillon.objects.get(idcargaison=pk)
+    c = get_assigned_cargo(request, pk, related=('entrepot', 'importateur', 'produit', 'voie'))
+    e = get_object_or_404(Entrepot_echantillon, idcargaison=pk)
 
     entrepot = c.entrepot
     dateechantillonage = e.dateechantillonage
     dateech = dateechantillonage
     numdos = c.numdos
     importateur = c.importateur
-    adresseimportateur = c.importateur_id
-    adresseimportateur = Importateur.objects.get(idimportateur=adresseimportateur).adresseimportateur
-    declarant = c.declarant
+    adresseimportateur = importateur.adresseimportateur
     produit = c.produit
     volume = c.volume
     provenance = c.provenance.name
     voie = c.voie.nomvoie
     immatriculation = c.immatriculation
     qtelabo = e.qte
-    numplombh = e.numplombh
     numrappechauto = e.numrappechauto
 
     data = {
@@ -843,404 +651,52 @@ def rapportechantillonage(request, pk):
         'numdos': numdos,
         'importateur': importateur,
         'adresseimportateur': adresseimportateur,
-        'declarant': declarant,
+        'matricule': e.matricule,
+        'methodeutilisee': e.methodeutilisee,
+        'conformite': e.conformite,
         'produit': produit,
         'volume': volume,
         'provenance': provenance,
         'voie': voie,
         'immatriculation': immatriculation,
         'qtelabo': qtelabo,
-        'numplombh': numplombh,
         'numrappechauto': numrappechauto,
     }
 
     # Render PDF Files
     pdf = render_to_pdf(template, data)
-    return HttpResponse(pdf, content_type='application/pdf')
+    if pdf is None:
+        return HttpResponse('Rapport indisponible.', status=503)
+    pdf['Content-Disposition'] = f'attachment; filename="rapport-echantillonnage-{pk}.pdf"'
+    return pdf
 
 
 @login_required(login_url='login')
 def impressionCert(request, pk):
+    a = get_assigned_cargo(request, pk, related=('entrepot__ville', 'importateur', 'produit'))
     user = request.user
-    id = user.id
-    ville = AffectationVille.objects.get(username_id=id)
-    ville = ville.ville_id
-    province = Ville.objects.get(idville=ville)
-    province = province.province
-    province = province.upper()
+    if not AffectationVille.objects.filter(username=user, ville_id=a.entrepot.ville_id).exists():
+        raise PermissionDenied
+    province = a.entrepot.ville.province.upper()
     role = user.role_id
-    url = request.session['url']
     if role == 3 or role == 9 or role == 1:
-
-        # td = datetime.today()
-        # today = td.date()
-
-        # Récuperation des dates
-        d = LaboReception.objects.raw('SELECT idcargaison_id, MONTH(datereceptionlabo) as mois, YEAR(datereceptionlabo) as annee \
-                                                   FROM hydro_occ.enreg_laboreception \
-                                                   WHERE idcargaison_id = %s', [pk, ])
-        for obj in d:
-            mois = obj.mois
-            annee = obj.annee
-
-        # Recuperation du produit de la cargaison
-        p = Produit.objects.get(cargaison=pk)
-        produit = p.nomproduit
-
-        # Fecthing object with pk corresponding into database
-        a = Cargaison.objects.get(idcargaison=pk)
-        b = Entrepot_echantillon.objects.get(idcargaison=pk)
-        c = LaboReception.objects.get(idcargaison=pk)
-        d = Resultat.objects.get(idcargaison=pk)
-
-        # Fetching into DBS general results
-        numcertificatqualite = c.numcertificatqualite
-        codelabo = c.codelabo
-        dateanalyse = d.dateanalyse
-        importateur = a.importateur
-        declarant = a.declarant
-        dateechantillonage = b.dateechantillonage
-        entrepot = a.entrepot
-        provenance = a.provenance.name
-        qte = b.qte
-        datereceptionlabo = c.datereceptionlabo
-        codelabo = c.codelabo
-        numdossier = a.numdos
-        immatriculation = a.immatriculation
-        numrappech = b.numrappech
-
         log_action(
             request,
             action="PRINT_CQ",
             description=f"Impression du Certificat de Qualité pour la cargaison {a.idcargaison}",
             obj=a
         )
-
-        # Putting printing counter to 1
-        # a.impression = "1"
-        # a.save(update_fields=['impression'])
-
-        # Saving print date into DBS  a ameliorer
-        # d.dateimpression = today
-        # d.save(update_fields=['dateimpression'])
-        # dateimpression = d.dateimpression
-
-        # Test pour afficher les differents rapports
-        if produit == 'GASOIL':
-            template = 'report/rapportvalide/gasoilreport.html'
-
-            # Resultat Gasoil Fetching data into Database
-            couleurastm = d.couleurastm
-            aciditetotal = d.aciditetotal
-            soufre = d.soufre
-            massevolumique = d.massevolumique
-            massevolumique15 = d.massevolumique15
-            distillation = d.distillation
-            distillation10 = d.distillation10
-            distillation20 = d.distillation20
-            distillation50 = d.distillation50
-            distillation90 = d.distillation90
-            pointinitial = d.pointinitial
-            pointfinal = d.pointfinal
-            pointeclair = d.pointeclair
-            viscosite = d.viscosite
-            pointecoulement = d.pointecoulement
-            teneureau = d.teneureau
-            sediment = d.sediment
-            corrosion = d.corrosion
-            indicecetane = d.indicecetane
-            densite = d.densite
-            recuperation362 = d.recuperation362
-            cendre = d.cendre
-
-            data = {
-                'numcertificatqualite': numcertificatqualite,
-                'dateanalyse': dateanalyse,
-                # 'dateimpression': dateimpression,
-                'importateur': importateur,
-                'declarant': declarant,
-                'entrepot': entrepot,
-                'dateechantillonage': dateechantillonage,
-                'provenance': provenance,
-                'qte': qte,
-                'datereceptionlabo': datereceptionlabo,
-                'codelabo': codelabo,
-                'numdossier': numdossier,
-                'immatriculation': immatriculation,
-                'couleurastm': couleurastm,
-                'aciditetotal': aciditetotal,
-                'soufre': soufre,
-                'massevolumique': massevolumique,
-                'distillation': distillation,
-                'distillation10': distillation10,
-                'distillation20': distillation20,
-                'distillation50': distillation50,
-                'distillation90': distillation90,
-                'pointfinal': pointfinal,
-                'pointeclair': pointeclair,
-                'pointinitial': pointinitial,
-                'viscosite': viscosite,
-                'pointecoulement': pointecoulement,
-                'teneureau': teneureau,
-                'sediment': sediment,
-                'corrosion': corrosion,
-                'indicecetane': indicecetane,
-                'densite': densite,
-                'recuperation362': recuperation362,
-                'cendre': cendre,
-                'massevolumique15': massevolumique15,
-                'numrappech': numrappech,
-                'produit': produit,
-                'mois': mois,
-                'annee': annee,
-                'province': province,
-            }
-
-            # Rendered PDF report
-            pdf = render_to_pdf(template, data)
-            return HttpResponse(pdf, content_type='application/pdf')
-        else:
-            if produit == 'MOGAS':
-                template = 'report/rapportvalide/mogasreport.html'
-                # Resultat Gasoil Fetching data into Database
-                aspect = d.aspect
-                odeur = d.odeur
-                couleursaybolt = d.couleursaybolt
-                soufre = d.soufre
-                distillation = d.distillation
-                pointfinal = d.pointfinal
-                residu = d.residu
-                corrosion = d.corrosion
-                pourcent10 = d.pourcent10
-                pourcent20 = d.pourcent20
-                pourcent50 = d.pourcent50
-                pourcent70 = d.pourcent70
-                pourcent90 = d.pourcent90
-                tensionvapeur = d.tensionvapeur
-                difftemperature = d.difftemperature
-                plomb = d.plomb
-                indiceoctane = d.indiceoctane
-                massevolumique15 = d.massevolumique15
-
-                data = {
-                    'numcertificatqualite': numcertificatqualite,
-                    'dateanalyse': dateanalyse,
-                    # 'dateimpression': dateimpression,
-                    'importateur': importateur,
-                    'declarant': declarant,
-                    'entrepot': entrepot,
-                    'dateechantillonage': dateechantillonage,
-                    'provenance': provenance,
-                    'qte': qte,
-                    'datereceptionlabo': datereceptionlabo,
-                    'codelabo': codelabo,
-                    'numdossier': numdossier,
-                    'immatriculation': immatriculation,
-                    'numrappech': numrappech,
-                    'aspect': aspect,
-                    'odeur': odeur,
-                    'couleursaybolt': couleursaybolt,
-                    'soufre': soufre,
-                    'distillation': distillation,
-                    'pointfinal': pointfinal,
-                    'residu': residu,
-                    'corrosion': corrosion,
-                    'pourcent10': pourcent10,
-                    'pourcent20': pourcent20,
-                    'pourcent50': pourcent50,
-                    'pourcent70': pourcent70,
-                    'pourcent90': pourcent90,
-                    'tensionvapeur': tensionvapeur,
-                    'difftemperature': difftemperature,
-                    'plomb': plomb,
-                    'indiceoctane': indiceoctane,
-                    'massevolumique15': massevolumique15,
-                    'produit': produit,
-                    'mois': mois,
-                    'annee': annee,
-                    'province': province,
-                }
-
-                # Rendered PDF report
-                pdf = render_to_pdf(template, data)
-                return HttpResponse(pdf, content_type='application/pdf')
-            else:
-                if produit == 'JET A1':
-                    template = 'report/rapportvalide/jeta1report.html'
-
-                    # Resultat Gasoil Fetching data into Database
-                    aspect = d.aspect
-                    couleursaybolt = d.couleursaybolt
-                    aciditetotal = d.aciditetotal
-                    soufre = d.soufre
-                    soufremercaptan = d.soufremercaptan
-                    docteurtest = d.docteurtest
-                    distillation = d.distillation
-                    pointinitial = d.pointinitial
-                    pointfinal = d.pointfinal
-                    pointfumee = d.pointfumee
-                    pointeclair = d.pointeclair
-                    freezingpoint = d.freezingpoint
-                    residu = d.residu
-                    perte = d.perte
-                    massevolumique15 = d.massevolumique15
-                    viscosite = d.viscosite
-                    pointinflammabilite = d.pointinflammabilite
-                    teneureau = d.teneureau
-                    corrosion = d.corrosion
-                    conductivite = d.conductivite
-                    vol10 = d.vol10
-                    vol20 = d.vol20
-                    vol30 = d.vol30
-                    vol40 = d.vol40
-                    vol50 = d.vol50
-                    vol60 = d.vol60
-                    vol70 = d.vol70
-                    vol80 = d.vol80
-                    vol90 = d.vol90
-
-                    data = {
-                        'numcertificatqualite': numcertificatqualite,
-                        'dateanalyse': dateanalyse,
-                        # 'dateimpression': dateimpression,
-                        'importateur': importateur,
-                        'declarant': declarant,
-                        'entrepot': entrepot,
-                        'dateechantillonage': dateechantillonage,
-                        'provenance': provenance,
-                        'qte': qte,
-                        'datereceptionlabo': datereceptionlabo,
-                        'codelabo': codelabo,
-                        'numdossier': numdossier,
-                        'immatriculation': immatriculation,
-                        'numrappech': numrappech,
-                        'aspect': aspect,
-                        'couleursaybolt': couleursaybolt,
-                        'aciditetotal': aciditetotal,
-                        'soufre': soufre,
-                        'soufremercaptan': soufremercaptan,
-                        'docteurtest': docteurtest,
-                        'distillation': distillation,
-                        'pointinitial': pointinitial,
-                        'pointfinal': pointfinal,
-                        'pointfumee': pointfumee,
-                        'freezingpoint': freezingpoint,
-                        'residu': residu,
-                        'perte': perte,
-                        'pointeclair': pointeclair,
-                        'massevolumique15': massevolumique15,
-                        'viscosite': viscosite,
-                        'pointinflammabilite': pointinflammabilite,
-                        'teneureau': teneureau,
-                        'corrosion': corrosion,
-                        'conductivite': conductivite,
-                        'vol10': vol10,
-                        'vol20': vol20,
-                        'vol30': vol30,
-                        'vol40': vol40,
-                        'vol50': vol50,
-                        'vol60': vol60,
-                        'vol70': vol70,
-                        'vol80': vol80,
-                        'vol90': vol90,
-                        'produit': produit,
-                        'mois': mois,
-                        'annee': annee,
-                        'province': province,
-                    }
-                    # Rendered PDF report
-                    pdf = render_to_pdf(template, data)
-                    return HttpResponse(pdf, content_type='application/pdf')
-                else:
-                    if produit == 'PETROLE LAMPANT':
-                        template = 'report/rapportvalide/petrolereport.html'
-
-                        # Resultat Gasoil Fetching data into Database
-                        aspect = d.aspect
-                        couleursaybolt = d.couleursaybolt
-                        aciditetotal = d.aciditetotal
-                        soufre = d.soufre
-                        soufremercaptan = d.soufremercaptan
-                        docteurtest = d.docteurtest
-                        distillation = d.distillation
-                        pointinitial = d.pointinitial
-                        pointfinal = d.pointfinal
-                        pointfumee = d.pointfumee
-                        pointeclair = d.pointeclair
-                        freezingpoint = d.freezingpoint
-                        residu = d.residu
-                        perte = d.perte
-                        massevolumique15 = d.massevolumique15
-                        viscosite = d.viscosite
-                        pointinflammabilite = d.pointinflammabilite
-                        teneureau = d.teneureau
-                        corrosion = d.corrosion
-                        conductivite = d.conductivite
-                        vol10 = d.vol10
-                        vol20 = d.vol20
-                        vol30 = d.vol30
-                        vol40 = d.vol40
-                        vol50 = d.vol50
-                        vol60 = d.vol60
-                        vol70 = d.vol70
-                        vol80 = d.vol80
-                        vol90 = d.vol90
-
-                        data = {
-                            'numcertificatqualite': numcertificatqualite,
-                            'dateanalyse': dateanalyse,
-                            # 'dateimpression': dateimpression,
-                            'importateur': importateur,
-                            'declarant': declarant,
-                            'entrepot': entrepot,
-                            'dateechantillonage': dateechantillonage,
-                            'provenance': provenance,
-                            'qte': qte,
-                            'datereceptionlabo': datereceptionlabo,
-                            'codelabo': codelabo,
-                            'numdossier': numdossier,
-                            'immatriculation': immatriculation,
-                            'numrappech': numrappech,
-                            'aspect': aspect,
-                            'couleursaybolt': couleursaybolt,
-                            'aciditetotal': aciditetotal,
-                            'soufre': soufre,
-                            'soufremercaptan': soufremercaptan,
-                            'docteurtest': docteurtest,
-                            'distillation': distillation,
-                            'pointinitial': pointinitial,
-                            'pointfinal': pointfinal,
-                            'pointfumee': pointfumee,
-                            'freezingpoint': freezingpoint,
-                            'residu': residu,
-                            'perte': perte,
-                            'pointeclair': pointeclair,
-                            'massevolumique15': massevolumique15,
-                            'viscosite': viscosite,
-                            'pointinflammabilite': pointinflammabilite,
-                            'teneureau': teneureau,
-                            'corrosion': corrosion,
-                            'conductivite': conductivite,
-                            'vol10': vol10,
-                            'vol20': vol20,
-                            'vol30': vol30,
-                            'vol40': vol40,
-                            'vol50': vol50,
-                            'vol60': vol60,
-                            'vol70': vol70,
-                            'vol80': vol80,
-                            'vol90': vol90,
-                            'produit': produit,
-                            'mois': mois,
-                            'annee': annee,
-                            'province': province,
-                        }
-
-                        # Rendered PDF report
-                        pdf = render_to_pdf(template, data)
-                        return HttpResponse(pdf, content_type='application/pdf')
-                    else:
-                        return redirect('logout')
+        pdf = render_certificate_pdf_response(
+            cargaison=a,
+            request=request,
+            province=province,
+            date_impression_document=timezone.localdate(),
+        )
+        if pdf:
+            a.impression = True
+            a.save(update_fields=['impression'])
+            mark_certificate_as_printed(pk)
+        return pdf
     else:
         return redirect('logout')
 
@@ -1489,44 +945,26 @@ def updatecompartiment(request, pk):
 @login_required(login_url='login')
 @require_POST
 def meterafter(request):
-    if request.method == 'POST':
-        idcargaison = request.POST['idcargaison']
-        meterafter = request.POST['meterafter']
-        meterbefore = request.POST['meterbefore']
-        # print('TEST')
-        # print(idcargaison)
-        # print(meterbefore)
-
-        try:
-            cargaison = Cargaison.objects.get(idcargaison=idcargaison)
-            inspection = Inspection.objects.get(idcargaison=cargaison)
-
-            if meterbefore == '':
-                meterbefore = 0
-            if meterafter == '':
-                meterafter = 0
-
-            inspection.meterafter = meterafter
-            inspection.save(update_fields=['meterafter', 'meterbefore'])
-            cargaison.etat = 'Cargaison dechargee'
-            cargaison.dateDechargement = datetime.datetime.today()
-
-            cargaison.save(update_fields=['etat', 'dateDechargement'])
-
-            log_action(
-                request,
-                action="OFFLOAD_COMPLETE",
-                description=f"Déchargement terminé pour la cargaison {cargaison.idcargaison}",
-                obj=cargaison
-            )
-
-            return JsonResponse({'status': 'success'})
-
-        except ObjectDoesNotExist:
-            return JsonResponse({'status': 'error',
-                                 'message': "Erreur! La cargaison sélectionnée n'a encore fait l'objet d'aucune inspection"})
-
-    return redirect('dechargement')
+    form = MeterAfter(request.POST)
+    pk = parse_cargo_id(request.POST.get('idcargaison'))
+    if pk is None or not form.is_valid():
+        return JsonResponse({'status': 'error', 'message': 'Données de déchargement invalides.'}, status=400)
+    with transaction.atomic():
+        cargaison = get_assigned_cargo(request, pk, lock=True)
+        if cargaison.etat != 'Conforme aux exigences' or not ImpressionResultat.objects.filter(idcargaison=cargaison, isConforme=1).exists():
+            return JsonResponse({'status': 'error', 'message': "Cette cargaison n'est plus prête pour le déchargement."}, status=409)
+        inspection = Inspection.objects.filter(idcargaison=cargaison).first()
+        if inspection is None:
+            return JsonResponse({'status': 'error', 'message': "La cargaison n'a pas encore été inspectée."}, status=409)
+        inspection.meterbefore = form.cleaned_data['meterbefore']
+        inspection.meterafter = form.cleaned_data['meterafter']
+        inspection.save(update_fields=['meterbefore', 'meterafter'])
+        cargaison.etat = 'Cargaison dechargee'
+        cargaison.dateDechargement = timezone.now()
+        cargaison.save(update_fields=['etat', 'dateDechargement'])
+        log_action(request, action='OFFLOAD_COMPLETE',
+                   description=f'Déchargement terminé pour la cargaison {cargaison.pk}', obj=cargaison)
+    return JsonResponse({'status': 'success'})
 
 
 @login_required(login_url='login')
@@ -2082,94 +1520,43 @@ def refouleOk(request, pk):
 @login_required(login_url='login')
 @require_POST
 def appurement_vol(request):
-    user = request.user.id
-    ville = AffectationVille.objects.get(username_id=user)
-
-    # Check if the request is a POST request (AJAX submission)
-    if request.method == 'POST':
-        # Get the form data from the request
-        form_data = request.POST
-
-        recordId = form_data.get('recordId')  # Get recordId from POST data
-
-        # Create an instance of the form with the data
-        form = Special_inspection_form(form_data)
-
-        if form.is_valid():
-            # Extract form data
-            dens = form.cleaned_data.get('dens')
-            index_deb = form.cleaned_data.get('index_deb')
-            index_fin = form.cleaned_data.get('index_fin')
-            temp = form.cleaned_data.get('temp')
-
-            if index_deb:
-                if index_fin:
-                    gov = index_fin - index_deb
-                else:
-                    gov = form.cleaned_data.get('gov')
-            else:
-                gov = form.cleaned_data.get('gov')
-
-            #Calcul des valeurs GSV, MTV, MTA
-            densite = dens
-            temperature = temp
-            d = densite15(temperature, densite)  # Calcul Dens a 15
-
-            v = vcf(d, temperature)  # VCF
-            g = gsv(v, gov)  # GSV
-            m = mtv(g, d)  # MTV
-            a = mta(g, d)  # MTA
-
-            insp = Inspection(
-                dens=densite,
-                temp=temperature,
-                innagein="cm",
-                volumein="Cu.Mtrs",
-                tempin="C°",
-                weightin="m/t",
-                idcargaison_id=recordId
-            )
-            insp.save()
-
-            insp = Inspection.objects.get(idcargaison_id=recordId)
-
-            seals = SealState.objects.get(idsealstate=1)
-
-            # Process the valid form data (e.g., save it to the database)
-            c = Compartiment(
-                compart='TANKER',
-                sealNumber='N/A',
-                gov=g,
-                tempcomp=temperature,
-                vcf=v,
-                mta=a,
-                mtv=m,
-                gsv=g,
-                idinspection=insp,
-                sealstate=seals
-            )
-            c.save()
-
-            #Mise a jour des informations afin de conclure l'inspection
-            c = Cargaison.objects.get(idcargaison=recordId)
-            c.etatInspection = 0
-            c.numact = num_cert_inspection(ville.ville_id)
-            c.save(update_fields=['etatInspection', 'numact'])
-
-            # Example: form.save() or any other data processing logic
-            print("Form is valid. Data saved.")
-
-            # Return a JSON response indicating success
-            return JsonResponse({"status": "success", "message": "Données enregistrées"})
-
-        else:
-            # If the form is not valid, return an error message
-            print("Form is invalid.")
-            return JsonResponse({"status": "error", "message": "Erreur de validation de formulaire"}, status=400)
-
-    # If the request is GET or other methods, render the page or handle accordingly
-    else:
-        return JsonResponse({"status": "error", "message": "Erreur de validation de formulaire"}, status=400)
+    pk = parse_cargo_id(request.POST.get('recordId'))
+    form = Special_inspection_form(request.POST)
+    if pk is None or not form.is_valid():
+        return JsonResponse({'status': 'error', 'message': 'Données d’appurement invalides.'}, status=400)
+    ville = AffectationVille.objects.filter(username=request.user, ville__nomville='KALEMIE').first()
+    if ville is None:
+        raise PermissionDenied
+    with transaction.atomic():
+        cargo = get_assigned_cargo(request, pk, lock=True)
+        if not cargo.etatInspection or cargo.entrepot.ville_id != ville.ville_id:
+            return JsonResponse({'status': 'error', 'message': "Cette cargaison n'est plus prête pour l’appurement."}, status=409)
+        values = form.cleaned_data
+        gov = values['gov']
+        if values['index_deb'] is not None and values['index_fin'] is not None:
+            gov = values['index_fin'] - values['index_deb']
+        if gov <= 0:
+            return JsonResponse({'status': 'error', 'message': 'Le volume doit être positif.'}, status=400)
+        dens = values['dens']
+        temp = values['temp']
+        d = densite15(temp, dens)
+        v = vcf(d, temp)
+        g = gsv(v, gov)
+        seal = get_object_or_404(SealState, idsealstate=1)
+        inspection, _ = Inspection.objects.get_or_create(
+            idcargaison=cargo,
+            defaults={'dens': dens, 'temp': temp, 'innagein': 'cm',
+                      'volumein': 'Cu.Mtrs', 'tempin': 'C°', 'weightin': 'm/t'},
+        )
+        Compartiment.objects.create(
+            compart='TANKER', sealNumber='N/A', gov=g, tempcomp=temp,
+            vcf=v, mta=mta(g, d), mtv=mtv(g, d), gsv=g,
+            idinspection=inspection, sealstate=seal,
+        )
+        cargo.etatInspection = False
+        cargo.numact = num_cert_inspection(ville.ville_id)
+        cargo.save(update_fields=['etatInspection', 'numact'])
+    return JsonResponse({'status': 'success', 'message': 'Données enregistrées'})
 
 
 @login_required(login_url='login')
@@ -2177,7 +1564,9 @@ def get_inspection_wizard(request, pk, step):
     """
     Returns the partial HTML for each step of the inspection wizard.
     """
-    c = get_object_or_404(Cargaison, idcargaison=pk)
+    c = get_assigned_cargo(request, pk)
+    if not c.etatInspection:
+        return JsonResponse({'status': 'error', 'message': "Cette cargaison n'est plus en attente d'inspection."}, status=409)
     inspection, created = Inspection.objects.get_or_create(idcargaison=c)
     
     context = {
@@ -2320,7 +1709,9 @@ def get_inspection_wizard(request, pk, step):
 @login_required(login_url='login')
 @require_POST
 def add_inspection_seal(request, pk):
-    c = get_object_or_404(Cargaison, idcargaison=pk)
+    c = get_assigned_cargo(request, pk)
+    if not c.etatInspection:
+        return JsonResponse({'status': 'error', 'message': "Inspection déjà terminée."}, status=409)
     form = SealInspection(request.POST)
     if form.is_valid():
         seal = form.save(commit=False)
@@ -2332,15 +1723,22 @@ def add_inspection_seal(request, pk):
 @login_required(login_url='login')
 @require_POST
 def delete_inspection_seal(request, seal_pk):
-    seal = get_object_or_404(InspectionSeal, pk=seal_pk)
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    seal = get_object_or_404(InspectionSeal.objects.filter(
+        idcargaison__in=warehouse_cargo(request.user).filter(etatInspection=True)), pk=seal_pk)
     seal.delete()
     return JsonResponse({'status': 'success'})
 
 @login_required(login_url='login')
 @require_POST
 def add_inspection_detail(request, pk):
-    c = get_object_or_404(Cargaison, idcargaison=pk)
+    c = get_assigned_cargo(request, pk)
+    if not c.etatInspection:
+        return JsonResponse({'status': 'error', 'message': "Inspection déjà terminée."}, status=409)
     inspection = get_object_or_404(Inspection, idcargaison=c)
+    if not c.before and (inspection.temp is None or inspection.dens is None):
+        return JsonResponse({'status': 'error', 'message': 'Enregistrez les mesures avant les compartiments.'}, status=400)
     
     if c.before: # Shore mode
         form = ShoreInspectionBefore(request.POST)
@@ -2374,10 +1772,13 @@ def add_inspection_detail(request, pk):
 @login_required(login_url='login')
 @require_POST
 def delete_inspection_detail(request, detail_pk):
-    try:
-        detail = Compartiment.objects.get(pk=detail_pk)
-    except Compartiment.DoesNotExist:
-        detail = get_object_or_404(ShoreTank, pk=detail_pk)
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    allowed_inspections = Inspection.objects.filter(
+        idcargaison__in=warehouse_cargo(request.user).filter(etatInspection=True))
+    detail = Compartiment.objects.filter(pk=detail_pk, idinspection__in=allowed_inspections).first()
+    if detail is None:
+        detail = get_object_or_404(ShoreTank.objects.filter(idinspection__in=allowed_inspections), pk=detail_pk)
     
     detail.delete()
     return JsonResponse({'status': 'success'})
@@ -2385,17 +1786,23 @@ def delete_inspection_detail(request, detail_pk):
 @login_required(login_url='login')
 @require_POST
 def finalize_inspection_wizard(request, pk):
-    user_id = request.user.id
-    try:
-        affectation_ville = AffectationVille.objects.get(username_id=user_id)
-        ville_id = affectation_ville.ville_id
-    except AffectationVille.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Utilisateur non affecté à une ville.'}, status=400)
-        
-    c = get_object_or_404(Cargaison, idcargaison=pk)
-    c.etatInspection = 0
-    c.numact = num_cert_inspection(ville_id)
-    c.save(update_fields=['etatInspection', 'numact'])
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    with transaction.atomic():
+        c = get_assigned_cargo(request, pk, lock=True)
+        if not c.etatInspection:
+            return JsonResponse({'status': 'error', 'message': "Inspection déjà terminée."}, status=409)
+        if not AffectationVille.objects.filter(username=request.user, ville_id=c.entrepot.ville_id).exists():
+            return JsonResponse({'status': 'error', 'message': 'Utilisateur non affecté à cette ville.'}, status=403)
+        inspection = Inspection.objects.filter(idcargaison=c).first()
+        if inspection is None or not InspectionSeal.objects.filter(idcargaison=c).exists():
+            return JsonResponse({'status': 'error', 'message': 'Inspection ou scellés incomplets.'}, status=400)
+        details = ShoreTank.objects if c.before else Compartiment.objects
+        if not details.filter(idinspection=inspection).exists():
+            return JsonResponse({'status': 'error', 'message': 'Détails d’inspection manquants.'}, status=400)
+        c.etatInspection = False
+        c.numact = num_cert_inspection(c.entrepot.ville_id)
+        c.save(update_fields=['etatInspection', 'numact'])
 
     log_action(
         request,
@@ -2412,11 +1819,14 @@ def finalize_inspection_wizard(request, pk):
 
 
 @login_required(login_url='login')
+@require_GET
 def inspection_init(request, pk):
     """
     Returns wizard metadata for initialization.
     """
-    c = get_object_or_404(Cargaison, idcargaison=pk)
+    c = get_assigned_cargo(request, pk)
+    if not c.etatInspection:
+        return JsonResponse({'success': False, 'message': "Cette cargaison n'est plus en attente d'inspection."}, status=409)
     
     # Summary data
     cargaison_data = {
@@ -2459,34 +1869,71 @@ def inspection_submit(request, pk):
     Final submission endpoint for the inspection wizard.
     Accepts JSON payload and updates all related records within a transaction.
     """
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    if len(request.body) > 65536:
+        return JsonResponse({'success': False, 'message': 'Données trop volumineuses.'}, status=400)
     try:
         data = json.loads(request.body)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
         return JsonResponse({'success': False, 'message': 'Invalid JSON format.'}, status=400)
-    
-    c = get_object_or_404(Cargaison, idcargaison=pk)
-    
-    # Permission check
-    if request.user.role_id not in [1, 3, 9]:
-        return JsonResponse({'success': False, 'message': 'Permission refusée.'}, status=403)
+    if not isinstance(data, dict) or data.get('inspection_type') not in ('shore', 'tanker'):
+        return JsonResponse({'success': False, 'message': "Type d'inspection invalide."}, status=400)
+    if not isinstance(data.get('measurements'), dict) or not isinstance(data.get('seals', []), list) or not isinstance(data.get('details', []), list):
+        return JsonResponse({'success': False, 'message': 'Données d’inspection invalides.'}, status=400)
+    measurements = data['measurements']
+    if any(not isinstance(measurements.get(key, ''), str) or len(measurements.get(key, '')) > 256
+           for key in ('innagein', 'volumein', 'tempin', 'weightin')):
+        return JsonResponse({'success': False, 'message': 'Unités de mesure invalides.'}, status=400)
+    seals = data.get('seals', [])
+    details = data.get('details', [])
+    if len(seals) > 100 or len(details) > 100:
+        return JsonResponse({'success': False, 'message': 'Trop de lignes dans l’inspection.'}, status=400)
+    if not details or (data['inspection_type'] == 'tanker' and not seals):
+        return JsonResponse({'success': False, 'message': 'Ajoutez les scellés et les détails requis.'}, status=400)
+    if any(not isinstance(item, dict) for item in seals + details):
+        return JsonResponse({'success': False, 'message': 'Lignes d’inspection invalides.'}, status=400)
+    if any(not isinstance(item.get('number'), str) or not item['number'].strip() or len(item['number']) > 256
+           for item in seals):
+        return JsonResponse({'success': False, 'message': 'Numéro de scellé invalide.'}, status=400)
+    state_values = [item.get('state_id') for item in seals]
+    if data['inspection_type'] == 'tanker':
+        state_values += [item.get('seal_state_id') for item in details]
+    if any(not str(value).isascii() or not str(value).isdecimal() or len(str(value)) > 10 for value in state_values):
+        return JsonResponse({'success': False, 'message': 'État de scellé invalide.'}, status=400)
+    valid_states = set(SealState.objects.filter(pk__in=state_values).values_list('pk', flat=True))
+    if any(int(value) not in valid_states for value in state_values):
+        return JsonResponse({'success': False, 'message': 'État de scellé inconnu.'}, status=400)
+    if data['inspection_type'] == 'shore':
+        product_id = parse_cargo_id(data.get('produit_id'))
+        if product_id is None or not Produit.objects.filter(pk=product_id).exists():
+            return JsonResponse({'success': False, 'message': 'Produit invalide.'}, status=400)
 
     try:
         with transaction.atomic():
+            c = get_assigned_cargo(request, pk, lock=True)
+            if not c.etatInspection:
+                return JsonResponse({'success': False, 'message': "Cette cargaison n'est plus en attente d'inspection."}, status=409)
+            if not AffectationVille.objects.filter(username=request.user, ville_id=c.entrepot.ville_id).exists():
+                return JsonResponse({'success': False, 'message': 'Utilisateur non affecté à cette ville.'}, status=403)
             # Helper for safe float conversion from JSON strings
             def safe_float(val):
                 if val is None or val == '':
                     return None
-                try:
-                    return float(val)
-                except (ValueError, TypeError):
-                    return None
+                if isinstance(val, bool):
+                    raise ValueError('Nombre invalide')
+                number = float(val)
+                if not math.isfinite(number) or abs(number) > 1000000000:
+                    raise ValueError('Nombre non fini')
+                return number
 
             # 1. Main Inspection Record
             inspection, created = Inspection.objects.get_or_create(idcargaison=c)
             
-            measurements = data.get('measurements', {})
             inspection.dens = safe_float(measurements.get('dens'))
             inspection.temp = safe_float(measurements.get('temp'))
+            if inspection.dens is None or inspection.dens <= 0 or inspection.temp is None:
+                raise ValueError('Mesures incomplètes')
             inspection.innagein = measurements.get('innagein')
             inspection.volumein = measurements.get('volumein')
             inspection.tempin = measurements.get('tempin')
@@ -2504,34 +1951,49 @@ def inspection_submit(request, pk):
             
             # 2. Seals
             InspectionSeal.objects.filter(idcargaison=c).delete()
-            for s in data.get('seals', []):
-                InspectionSeal.objects.create(
-                    idcargaison=c,
-                    manifoldnumber=s.get('number'),
-                    sealstate_id=s.get('state_id')
-                )
+            InspectionSeal.objects.bulk_create([
+                InspectionSeal(idcargaison=c, manifoldnumber=str(s.get('number') or '')[:256],
+                               sealstate_id=int(s['state_id']))
+                for s in seals
+            ])
             
             # 3. Details (Compartments or ShoreTanks)
             if insp_type == 'shore':
+                Compartiment.objects.filter(idinspection=inspection).delete()
                 ShoreTank.objects.filter(idinspection=inspection).delete()
-                for t in data.get('details', []):
-                    ShoreTank.objects.create(
+                for tank in details:
+                    if not isinstance(tank.get('denom'), str) or not tank['denom'].strip() or len(tank['denom']) > 32:
+                        raise ValueError('Réservoir invalide')
+                    tank_gov = safe_float(tank.get('gov'))
+                    if tank_gov is None or tank_gov < 0 or safe_float(tank.get('temp')) is None:
+                        raise ValueError('Mesures de réservoir incomplètes')
+                ShoreTank.objects.bulk_create([
+                    ShoreTank(
                         idinspection=inspection,
-                        tankdenombefore=t.get('denom'),
+                        tankdenombefore=str(t.get('denom') or '')[:32],
                         prodinnagebefore=safe_float(t.get('innage')),
                         fwdeepbefore=safe_float(t.get('fw_deep')),
                         govbefore=safe_float(t.get('gov')),
                         tempbefore=safe_float(t.get('temp')),
                         densitybefore=safe_float(t.get('density'))
-                    )
+                    ) for t in details
+                ])
+                c.gov_total = c.gsv_total = c.mtv_total = c.mta_total = 0.0
                 c.before = True
             else:
+                ShoreTank.objects.filter(idinspection=inspection).delete()
                 Compartiment.objects.filter(idinspection=inspection).delete()
-                for comp in data.get('details', []):
+                compartments = []
+                totals = {'gov_total': 0.0, 'gsv_total': 0.0, 'mtv_total': 0.0, 'mta_total': 0.0}
+                for comp in details:
+                    if not isinstance(comp.get('name'), str) or not comp['name'].strip() or len(comp['name']) > 32:
+                        raise ValueError('Compartiment invalide')
                     # Calculations logic replicated from add_inspection_detail
                     # Using current values from inspection object
                     temp_comp = safe_float(comp.get('temp'))
                     gov_comp = safe_float(comp.get('gov'))
+                    if temp_comp is None or gov_comp is None or gov_comp < 0:
+                        raise ValueError('Mesures de compartiment incomplètes')
                     
                     if inspection.temp is not None and inspection.dens is not None and temp_comp is not None and gov_comp is not None:
                         d15 = densite15(inspection.temp, inspection.dens)
@@ -2543,11 +2005,11 @@ def inspection_submit(request, pk):
                         # Fallback if somehow measurements are missing
                         vcf_val = gsv_val = mtv_val = mta_val = 0
                     
-                    Compartiment.objects.create(
+                    compartment = Compartiment(
                         idinspection=inspection,
-                        compart=comp.get('name'),
-                        sealNumber=comp.get('seal_number'),
-                        sealstate_id=comp.get('seal_state_id'),
+                        compart=str(comp.get('name') or '')[:32],
+                        sealNumber=str(comp.get('seal_number') or '')[:30],
+                        sealstate_id=int(comp['seal_state_id']),
                         innage=safe_float(comp.get('innage')),
                         gov=gov_comp,
                         tempcomp=temp_comp,
@@ -2556,23 +2018,25 @@ def inspection_submit(request, pk):
                         mtv=mtv_val,
                         mta=mta_val
                     )
+                    compartments.append(compartment)
+                    totals['gov_total'] += gov_comp or 0
+                    totals['gsv_total'] += gsv_val
+                    totals['mtv_total'] += mtv_val
+                    totals['mta_total'] += mta_val
+                Compartiment.objects.bulk_create(compartments)
+                for field, value in totals.items():
+                    setattr(c, field, value)
                 c.before = False
             
             # 4. Finalize
-            try:
-                affectation_ville = AffectationVille.objects.get(username_id=request.user.id)
-                ville_id = affectation_ville.ville_id
-            except AffectationVille.DoesNotExist:
-                return JsonResponse({'success': False, 'message': 'Utilisateur non affecté à une ville.'}, status=400)
-            
             c.etatInspection = 0
-            c.numact = num_cert_inspection(ville_id)
-            c.save()
+            c.numact = num_cert_inspection(c.entrepot.ville_id)
+            c.save(update_fields=['before', 'etatInspection', 'numact', 'gov_total', 'gsv_total', 'mtv_total', 'mta_total'])
             
             log_action(
                 request,
                 action="INSPECTION_SUBMIT_WIZARD",
-                description=f"Inspection soumise via nouveau wizard pour la cargaison {c.idcargaison}. Obs: {measurements.get('observations', '')}",
+                description=f"Inspection soumise via nouveau wizard pour la cargaison {c.idcargaison}. Obs: {str(measurements.get('observations') or '')[:500]}",
                 obj=c
             )
 
@@ -2600,7 +2064,5 @@ def inspection_submit(request, pk):
                 'summary': summary
             })
 
-    except Exception as e:
-        return JsonResponse({'success': False, 'message': f"Erreur lors de la sauvegarde : {str(e)}"}, status=500)
-
-
+    except (TypeError, ValueError, KeyError):
+        return JsonResponse({'success': False, 'message': "Données d'inspection invalides."}, status=400)

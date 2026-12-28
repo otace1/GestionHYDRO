@@ -108,6 +108,7 @@ def exportRapportBrutExcel(self, params: dict):
             'date_echantillon',
             'date_reception_labo',
             'date_analyse',
+            'impressionresultat__printDate',
             'date_inspection',
             'dateDechargement',
             'volume',
@@ -193,7 +194,7 @@ def exportRapportBrutExcel(self, params: dict):
         headers = [
             'DATE ENTREE','FRONTIERE','FOURNISSEUR','ENTREPOT','PRODUIT','VOL.DECL.',
             'IMMATR.','#.DECLARATION','#.DOSSIER','DATE REQUISITION','DATE ECHANTILLONNAGE',
-            'DATE RECEPTION LABO','DATE D\'ANALYSE','DATE D\'INSPECTION','DATE DE DECHARGEMENT',
+            'DATE RECEPTION LABO','DATE D\'ANALYSE','DATE D\'IMPRESSION CERTIFICAT','DATE D\'INSPECTION','DATE DE DECHARGEMENT',
             'VOL JAUGE (GOV)','DENSITE @15','TEMPERATURE','VCF','MTA','MTV','GSV'
         ]
         ws.append(headers)
@@ -281,6 +282,7 @@ def exportRapportBrutExcel(self, params: dict):
                 _fmt_dt(row.get('date_echantillon')),
                 _fmt_dt(row.get('date_reception_labo')),
                 _fmt_dt(row.get('date_analyse')),
+                _fmt_dt(row.get('impressionresultat__printDate')),
                 _fmt_dt(row.get('date_inspection')),
                 _fmt_dt(row.get('dateDechargement')),
                 row.get('gov_total'),

@@ -88,22 +88,24 @@ conformite_sampling = [
 
 class Echantilloner(forms.Form):
     matricule = forms.CharField(
-        label="MATRICULE DE L'ÉCHANTILLONNEUR",
+        label="Matricule de l'échantillonneur",
+        max_length=256,
         widget=forms.TextInput(attrs={'placeholder': 'Entrez le matricule'})
     )
     methodeutilisee = forms.ChoiceField(
         choices=methodes,
-        label="MÉTHODE UTILISÉE",
+        label="Méthode utilisée",
         required=True
     )
     qte = forms.FloatField(
-        label="QUANTITÉ PRÉLEVÉE (L)",
+        label="Quantité prélevée (L)",
         required=True,
+        min_value=0.01,
         widget=forms.NumberInput(attrs={'placeholder': 'Ex: 1.5', 'step': '0.1'})
     )
     conformite = forms.ChoiceField(
         choices=conformite_sampling,
-        label="ASPECT ORGANOLEPTIQUE",
+        label="Aspect organoleptique",
         required=True
     )
 
@@ -252,8 +254,8 @@ class CompartimentInspection(forms.ModelForm):
 
 
 class MeterAfter(forms.Form):
-    meterbefore = forms.FloatField(required=False, label="INDEX INITIAL DU COMPTEUR")
-    meterafter = forms.FloatField(required=False, label="INDEX FINAL DU COMPTEUR")
+    meterbefore = forms.FloatField(required=False, min_value=0, label="Index initial du compteur")
+    meterafter = forms.FloatField(required=False, min_value=0, label="Index final du compteur")
 
     def __init__(self, *args, **kwargs):
         super(MeterAfter, self).__init__(*args, **kwargs)
@@ -271,6 +273,7 @@ class MeterAfter(forms.Form):
             FormActions(
                 Submit('suivant', 'Suivant', css_class='btn btn-primary'),
                 Reset('annuler', 'Annuler', css_class='btn btn-danger'),
+                css_class='warehouse-crispy-actions',
             ),
         )
 
@@ -374,10 +377,10 @@ class ShoreInspectionAfter(forms.ModelForm):
 
 #Kalemie case integration
 class Special_inspection_form(forms.Form):
-    dens = forms.FloatField(required=True, label="DENSITE (Ex. 820.907)")
-    index_deb = forms.IntegerField(required=False, label="INDEX DEB (Ex. 820)")
-    index_fin = forms.IntegerField(required=False, label="INDEX FIN (Ex. 820)")
-    temp = forms.FloatField(required=True, label="TEMPERATURE")
+    dens = forms.FloatField(required=True, label="Densité (ex. 820,907)")
+    index_deb = forms.IntegerField(required=False, label="Index initial")
+    index_fin = forms.IntegerField(required=False, label="Index final")
+    temp = forms.FloatField(required=True, label="Température")
     gov = forms.FloatField(required=True, label="GOV")
 
     def __init__(self, *args, **kwargs):
@@ -401,8 +404,9 @@ class Special_inspection_form(forms.Form):
                 css_class='form-row'
             ),
             FormActions(
-                Submit('suivant', 'Enregistrer', css_class='btn btn-outline-primary'),
-                Reset('annuler', 'Annuler', css_class='btn btn-outline-danger'),
+                Submit('suivant', 'Enregistrer', css_class='btn btn-primary'),
+                Reset('annuler', 'Effacer', css_class='btn btn-outline-secondary'),
+                css_class='warehouse-appurement-actions',
             ),
         )
 

@@ -457,92 +457,224 @@
     min-width: 150px;
   }
 </style>
+<style>
+  .lab-analysis-page, .lab-analysis-modal {
+    --lab-ink: #173844;
+    --lab-muted: #60767f;
+    --lab-line: #d9e3e6;
+    --lab-accent: #147d83;
+    --lab-soft: #edf5f5;
+    color: var(--lab-ink);
+  }
+  .lab-analysis-page .lab-shell { width: 100%; max-width: none; }
+  .lab-analysis-page.content-header { padding: 16px 22px 0; }
+  .lab-analysis-page.content { padding: 0 22px 28px; }
+  .lab-analysis-page .tf-hero {
+    display: block; margin: 0 0 16px; padding: 0; border: 0;
+    border-radius: 0; background: transparent; box-shadow: none;
+  }
+  .lab-analysis-page .tf-title { margin: 0 0 3px; color: var(--lab-ink); font-size: 1.55rem; font-weight: 700; letter-spacing: -.025em; }
+  .lab-analysis-page .tf-sub { margin: 0; color: var(--lab-muted); font-size: .88rem; }
+  .lab-analysis-page .tf-card {
+    overflow: hidden; width: 100%; margin-bottom: 16px; border: 1px solid var(--lab-line);
+    border-radius: 8px; background: #fff; box-shadow: none;
+  }
+  .lab-analysis-page .tf-card-header {
+    min-height: 61px; padding: 13px 16px; border-bottom: 1px solid var(--lab-line);
+  }
+  .lab-analysis-page .tf-icon { display: none; }
+  .lab-analysis-page .tf-card-titles h3 { margin: 0 0 2px; color: var(--lab-ink); font-size: 1rem; font-weight: 700; }
+  .lab-analysis-page .tf-hint {
+    max-width: none; margin: 0; overflow: visible; color: var(--lab-muted);
+    font-size: .82rem; font-weight: 400; white-space: normal;
+  }
+  .lab-analysis-page .lab-filterbar { padding: 13px 16px; background: #f7f9fa; border-bottom: 1px solid var(--lab-line); }
+  .lab-analysis-page .lab-filter-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: end; gap: 10px;
+  }
+  .lab-analysis-page .lab-field { min-width: 0; }
+  .lab-analysis-page .lab-field label {
+    display: block; margin: 0 0 4px; color: var(--lab-muted);
+    font-size: .73rem; font-weight: 700;
+  }
+  .lab-analysis-page .lab-input {
+    width: 100%; height: 34px; padding: 5px 9px; border: 1px solid #cbd9dd;
+    border-radius: 5px; background: #fff; color: var(--lab-ink); font-size: .82rem; box-shadow: none;
+  }
+  .lab-analysis-page .lab-input:focus { border-color: var(--lab-accent); box-shadow: 0 0 0 2px rgba(20,125,131,.14); }
+  .lab-analysis-page .lab-actions { display: flex; gap: 7px; }
+  .lab-analysis-page .btn {
+    min-height: 32px; padding: 5px 10px; border-radius: 5px !important;
+    font-size: .8rem; font-weight: 600; letter-spacing: normal; box-shadow: none !important;
+  }
+  .lab-analysis-page .btn-primary, .lab-analysis-page .btn-success, .lab-analysis-page .btn-info,
+  .lab-analysis-page .btn-warning {
+    background: var(--lab-accent); border-color: var(--lab-accent); color: #fff;
+  }
+  .lab-analysis-page .btn-primary:hover, .lab-analysis-page .btn-success:hover, .lab-analysis-page .btn-info:hover,
+  .lab-analysis-page .btn-warning:hover { background: #116d73; border-color: #116d73; color: #fff; }
+  .lab-analysis-page .btn-outline-secondary, .lab-analysis-page .btn-outline-warning {
+    color: #48616a; border-color: #bdcdd2; background: #fff;
+  }
+  .lab-analysis-page .btn-outline-secondary:hover, .lab-analysis-page .btn-outline-warning:hover {
+    background: #edf3f4; color: var(--lab-ink); border-color: #bdcdd2;
+  }
+  .lab-analysis-page .btn-action { min-height: 27px; padding: 3px 8px; font-size: .73rem; white-space: nowrap; }
+  .lab-analysis-page :is(a, button, input, select):focus-visible,
+  .lab-analysis-modal :is(a, button, input, select):focus-visible {
+    outline: 2px solid var(--lab-accent); outline-offset: 2px;
+  }
+  .lab-analysis-page .table-responsive { width: 100%; overflow-x: auto; }
+  .lab-analysis-page .lab-table { width: 100% !important; min-width: 1000px; margin: 0; border: 0; font-size: .8rem; }
+  .lab-analysis-page .lab-table thead th {
+    padding: 9px 10px; border: 0; border-bottom: 1px solid var(--lab-line);
+    background: #f4f7f8; color: #536d76; font-size: .72rem; font-weight: 700;
+    letter-spacing: 0; white-space: nowrap; vertical-align: middle;
+  }
+  .lab-analysis-page .lab-table tbody td {
+    padding: 7px 10px; border: 0; border-bottom: 1px solid #e8eef0;
+    color: var(--lab-ink); vertical-align: middle; white-space: nowrap;
+  }
+  .lab-analysis-page .lab-table tbody tr:nth-child(even) { background: #fafcfc; }
+  .lab-analysis-page .lab-table tbody tr:hover { background: var(--lab-soft); }
+  .lab-analysis-page .lab-table .progress { height: 5px !important; border-radius: 3px !important; background: #e8eff0 !important; }
+  .lab-analysis-page .lab-table .progress-bar { background: var(--lab-accent) !important; }
+  .lab-analysis-page .lab-table .dataTables_empty { padding: 22px 10px; text-align: center; color: var(--lab-muted); }
+  .lab-analysis-page .lab-pagination {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 49px; padding: 10px 16px;
+  }
+  .lab-analysis-page .lab-pagination .dataTables_info { padding: 0; color: var(--lab-muted); font-size: .78rem; }
+  .lab-analysis-page .lab-pagination .pagination { margin: 0 !important; gap: 4px; }
+  .lab-analysis-page .lab-pagination .page-link {
+    min-width: 30px; padding: 4px 8px; border: 1px solid var(--lab-line);
+    border-radius: 4px; color: var(--lab-ink); font-size: .78rem; text-align: center;
+  }
+  .lab-analysis-page .lab-pagination .page-item.active .page-link {
+    background: var(--lab-accent); border-color: var(--lab-accent); color: #fff;
+  }
+  .lab-analysis-page .tf-count {
+    min-width: 27px; justify-content: center; padding: 4px 7px; border: 1px solid #b6d9d9;
+    border-radius: 4px; background: #e1f0f0; color: #116c72; font-size: .78rem; font-weight: 700;
+  }
+  .lab-analysis-page .tf-card > .card-body:not(.p-0) { padding: 10px 16px; }
+  .lab-analysis-page .tf-warning-box {
+    padding: 8px 10px; border: 1px solid var(--lab-line); border-radius: 5px;
+    background: #f7f9fa; font-size: .8rem;
+  }
+  .lab-analysis-page .tf-warning-title { font-size: .8rem; font-weight: 700; }
+  .lab-analysis-page .tf-warning-text { margin: 2px 0 0; color: var(--lab-muted); font-size: .8rem; }
+  .lab-analysis-page .tf-collapse { border-top: 1px solid var(--lab-line); }
+  .lab-analysis-page .loadbar { background: #dceeee; }
+  .lab-analysis-page .loadbar:before { background: var(--lab-accent); }
+  .lab-analysis-modal .modal-content {
+    overflow: hidden; border: 1px solid var(--lab-line); border-radius: 8px !important;
+    box-shadow: 0 18px 48px rgba(23,56,68,.14); color: var(--lab-ink);
+  }
+  .lab-analysis-modal .modal-header {
+    min-height: 56px; align-items: center; padding: 12px 18px !important;
+    border-bottom: 1px solid var(--lab-line); background: #fff;
+  }
+  .lab-analysis-modal .tf-icon { display: none; }
+  .lab-analysis-modal .modal-title { color: var(--lab-ink); font-size: 1rem !important; font-weight: 700 !important; letter-spacing: 0 !important; }
+  .lab-analysis-modal .modal-body { padding: 16px 18px; }
+  .lab-analysis-modal .lab-correction-note {
+    padding: 9px 11px; border-left: 3px solid var(--lab-accent);
+    background: #edf5f5; color: #335661; font-size: .82rem;
+  }
+  .lab-analysis-modal #correctionForm .row { margin: 0; }
+  .lab-analysis-modal #correctionForm .form-group { padding: 0; margin-bottom: 8px !important; }
+  .lab-analysis-modal #correctionForm label { display: block; max-width: none; padding: 0; color: var(--lab-ink); font-size: .8rem; font-weight: 600; }
+  .lab-analysis-modal #correctionForm select { width: 100%; min-height: 36px; border: 1px solid #cbd9dd; border-radius: 5px; font-size: .85rem; }
+  .lab-analysis-modal .modal-footer { gap: 7px; padding: 11px 18px !important; border-top: 1px solid var(--lab-line); background: #f7f9fa; }
+  .lab-analysis-modal .btn, #modal-xl .btn.btn-sm {
+    border-radius: 5px !important; font-size: .8rem; font-weight: 600; box-shadow: none !important;
+  }
+  .lab-analysis-modal .btn-primary, .lab-analysis-modal .btn-success {
+    background: var(--lab-accent); border-color: var(--lab-accent); color: #fff;
+  }
+  .lab-analysis-modal .btn-primary:hover, .lab-analysis-modal .btn-success:hover {
+    background: #116d73; border-color: #116d73;
+  }
+  .lab-analysis-modal .btn-outline-secondary { color: #48616a; border-color: #bdcdd2; }
+  .lab-analysis-modal .tf-saisie-toolbar { padding: 11px 16px; border-color: var(--lab-line); }
+  .lab-analysis-modal .tf-chip {
+    padding: 4px 7px; border-color: var(--lab-line); border-radius: 4px;
+    background: #f4f7f8; color: var(--lab-ink); font-size: .76rem; font-weight: 600;
+  }
+  .lab-analysis-modal .tf-search {
+    width: min(340px, 100%); min-width: 220px; padding: 5px 8px; border-color: #cbd9dd; border-radius: 5px; font-size: .82rem;
+  }
+  .lab-analysis-modal .tf-saisie-feedback { min-height: 18px; margin-top: 5px; color: var(--lab-muted); font-size: .76rem; }
+  .lab-analysis-modal .tf-saisie-feedback.is-error { color: #a83232; }
+  .lab-analysis-modal .tf-saisie-tools { justify-content: space-between; }
+  .lab-analysis-modal .tf-progress { height: 5px; margin-top: 9px; background: #e8eff0; }
+  .lab-analysis-modal .tf-progress-bar { background: var(--lab-accent); }
+  .lab-analysis-modal .tf-saisie-scroll { background: #f7f9fa; }
+  .lab-analysis-modal .tf-param-row {
+    padding: 9px 11px; margin-bottom: 6px; border-color: var(--lab-line);
+    border-radius: 5px; box-shadow: none;
+  }
+  .lab-analysis-modal .tf-param-name { color: var(--lab-ink); font-size: .86rem; font-weight: 700; }
+  .lab-analysis-modal .tf-param-sub { color: var(--lab-muted); font-size: .72rem; }
+  .lab-analysis-modal .tf-status-pill { border-radius: 4px; font-size: .72rem; font-weight: 600; }
+  .lab-analysis-modal .tf-field input { min-height: 32px; border-color: #cbd9dd; border-radius: 5px; font-size: .82rem; }
+  .lab-analysis-modal .tf-param-grid-single { grid-template-columns: minmax(180px, 1fr) auto !important; }
+  .lab-analysis-modal .tf-param-actions { align-items: center; gap: 5px; }
+  .lab-analysis-modal .tf-param-actions .btn { min-height: 31px; padding: 4px 9px; border-radius: 5px !important; font-size: .75rem; }
+  .lab-analysis-modal .tf-param-actions .save-param-btn { background: var(--lab-accent); border-color: var(--lab-accent); color: #fff; }
+  .lab-analysis-modal .tf-param-actions .save-param-btn:hover { background: #116d73; }
+  .lab-analysis-modal .tf-param-actions .clear-btn { border: 1px solid var(--lab-line); background: #fff; color: #516670; }
+  .lab-analysis-modal .tf-param-row[data-state="dirty"] { border-left: 3px solid #ca8d24; }
+  .lab-analysis-modal .tf-param-row[data-state="error"] { border-left: 3px solid #b63a3a; }
+  .lab-analysis-modal .tf-param-row[data-state="saving"] { opacity: .72; }
+  .lab-analysis-modal .tf-param-row[data-state="dirty"] .tf-status-pill { background: #fff1d7; border-color: #e4c27c; color: #744d0b; }
+  .lab-analysis-modal .tf-param-row[data-state="error"] .tf-status-pill { background: #fce8e8; border-color: #efb6b6; color: #9e2929; }
+  .lab-analysis-modal .tf-param-row .tf-field { min-width: 0; }
+  .lab-analysis-modal .tf-param-row .tf-field input { width: 100%; }
+  .lab-analysis-modal .tf-focus { outline: 2px solid rgba(20,125,131,.3); box-shadow: none; }
+  @media (max-width: 900px) {
+    .lab-analysis-page .lab-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lab-analysis-page .lab-actions { grid-column: 1 / -1; }
+  }
+  @media (max-width: 600px) {
+    .lab-analysis-page.content-header { padding: 14px 12px 0; }
+    .lab-analysis-page.content { padding: 0 12px 24px; }
+    .lab-analysis-page .tf-title { font-size: 1.35rem; }
+    .lab-analysis-page .lab-filterbar { padding: 12px; }
+    .lab-analysis-page .lab-filter-grid { grid-template-columns: 1fr; }
+    .lab-analysis-page .lab-actions { grid-column: auto; }
+    .lab-analysis-page .lab-actions .btn { flex: 1; }
+    .lab-analysis-page .lab-pagination { padding: 10px 12px; flex-wrap: wrap; }
+    .lab-analysis-modal .modal-footer { flex-wrap: wrap; }
+    .lab-analysis-modal .tf-search { width: 100%; }
+    .lab-analysis-modal .tf-saisie-tools { align-items: stretch !important; }
+    .lab-analysis-modal .tf-param-grid-single { grid-template-columns: minmax(0, 1fr) !important; }
+    .lab-analysis-modal .tf-param-actions { justify-content: flex-start; }
+    .lab-analysis-modal .tf-saisie-footer { align-items: stretch; }
+    .lab-analysis-modal .tf-saisie-footer > div:last-child { width: 100%; justify-content: flex-end; }
+  }
+  @media (prefers-reduced-motion: reduce) { .lab-analysis-page .loadbar:before { animation: none; } }
+</style>
 {% endblock %}
 
 {% block content %}
-<div class="content-header">
-  <div class="container-fluid">
+<div class="content-header lab-analysis-page">
+  <div class="container-fluid lab-shell">
     <div class="tf-hero">
       <div>
-        <h1 class="tf-title">Encodage & Analyse — Laboratoire</h1>
-        <div class="tf-sub">Saisie des résultats + correction nature produit</div>
+        <h1 class="tf-title">Analyse des échantillons</h1>
+        <div class="tf-sub">Saisie des résultats et correction du produit</div>
       </div>
 
-      <div class="d-flex align-items-center" style="gap:.5rem; flex-wrap:wrap;">
-        <ol class="breadcrumb mb-0" style="background:transparent; padding:0;">
-          <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-          <li class="breadcrumb-item active">Laboratoire</li>
-          <li class="breadcrumb-item active">Analyse</li>
-        </ol>
-      </div>
+
     </div>
   </div>
 </div>
 
-<section class="content">
-  <div class="container-fluid">
-
-    <div class="tf-card">
-      <div class="tf-card-header">
-        <div class="tf-card-left">
-          <div class="tf-icon warn"><i class="fas fa-triangle-exclamation"></i></div>
-          <div class="tf-card-titles">
-            <h3>Échantillons à refaire</h3>
-            <div class="tf-hint">Zone de contrôle — afficher uniquement si nécessaire (pour éviter surcharge).</div>
-          </div>
-        </div>
-
-        <div class="d-flex align-items-center" style="gap:.5rem; flex-wrap:wrap;">
-          <span class="tf-count" title="Nombre d'échantillons à refaire">
-            <i class="fas fa-hashtag"></i> <span id="redo-count">0</span>
-          </span>
-
-          <button id="btn-toggle-redo" type="button" class="btn btn-outline-warning btn-pill">
-            <i class="fas fa-eye mr-1"></i> Afficher
-          </button>
-        </div>
-      </div>
-
-      <div class="card-body">
-        <div class="tf-warning-box">
-          <i class="fas fa-bell"></i>
-          <div>
-            <p class="tf-warning-title mb-0">Rappel</p>
-            <p class="tf-warning-text">
-              Cette liste regroupe les échantillons marqués <b>“à refaire”</b>. Vérifiez-les régulièrement.
-              Cliquez sur <b>Afficher</b> pour charger la table (chargement à la demande).
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div class="tf-collapse" id="redo-collapse">
-        <div class="card-body p-0">
-          <div id="redo-table-wrapper">
-            <div class="loadbar" id="redo-loadbar"></div>
-
-            <div class="table-responsive">
-              <table id="redo-table" class="table table-bordered table-striped mb-0" style="width:100%">
-                <thead>
-                  <tr>
-                    <th>DATE RECEP.</th>
-                    <th>CODE LABO</th>
-                    <th>NUM.RE</th>
-                    <th>NUM. DOSSIER</th>
-                    <th>IMMATRICULATION</th>
-                    <th>PRODUIT</th>
-                    <th style="width:120px;">ACTION</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-
-          </div>
-        </div>
-      </div>
-    </div>
-
+<section class="content lab-analysis-page">
+  <div class="container-fluid lab-shell">
 
     <div class="tf-card">
       <div class="tf-card-header">
@@ -550,37 +682,32 @@
           <div class="tf-icon"><i class="fas fa-flask"></i></div>
           <div class="tf-card-titles">
             <h3>Échantillons à analyser</h3>
-            <div class="tf-hint">
-              Utilisez <span class="tf-badge"><i class="fas fa-pen"></i> SAISIE</span> pour encoder les résultats,
-              ou <span class="tf-badge"><i class="fas fa-wand-magic-sparkles"></i> CORRECTION PRODUIT</span>.
-            </div>
+            <div class="tf-hint">Consultez les dossiers, saisissez les résultats ou corrigez le produit.</div>
           </div>
         </div>
       </div>
 
-      <div class="card-body p-3 border-bottom">
-        <form id="filter-form" class="row g-3 align-items-end">
-          <div class="col-md-3">
-            <label for="filter-date-debut" class="form-label small font-weight-bold">Date Début</label>
-            <input type="date" class="form-control form-control-sm" id="filter-date-debut">
+      <div class="lab-filterbar">
+        <form id="filter-form" class="lab-filter-grid">
+          <div class="lab-field">
+            <label for="filter-date-debut">Du</label>
+            <input type="date" class="form-control lab-input" id="filter-date-debut">
           </div>
-          <div class="col-md-3">
-            <label for="filter-date-fin" class="form-label small font-weight-bold">Date Fin</label>
-            <input type="date" class="form-control form-control-sm" id="filter-date-fin">
+          <div class="lab-field">
+            <label for="filter-date-fin">Au</label>
+            <input type="date" class="form-control lab-input" id="filter-date-fin">
           </div>
-          <div class="col-md-3">
-            <label for="filter-code-labo" class="form-label small font-weight-bold">Code Labo</label>
-            <input type="text" class="form-control form-control-sm" id="filter-code-labo" placeholder="Ex: 123">
+          <div class="lab-field">
+            <label for="filter-code-labo">Code labo</label>
+            <input type="text" class="form-control lab-input" id="filter-code-labo" placeholder="Code laboratoire">
           </div>
-          <div class="col-md-3">
-            <div class="d-flex gap-2">
-              <button type="button" id="btn-filter" class="btn btn-primary btn-sm btn-pill w-100">
-                <i class="fas fa-search mr-1"></i> Filtrer
+          <div class="lab-actions">
+              <button type="submit" id="btn-filter" class="btn btn-primary">
+                <i class="fas fa-search mr-1" aria-hidden="true"></i> Rechercher
               </button>
-              <button type="button" id="btn-clear-filter" class="btn btn-outline-secondary btn-sm btn-pill w-100">
-                <i class="fas fa-times mr-1"></i> Effacer
+              <button type="button" id="btn-clear-filter" class="btn btn-outline-secondary">
+                Effacer les filtres
               </button>
-            </div>
           </div>
         </form>
       </div>
@@ -590,17 +717,17 @@
           <div class="loadbar" id="loadbar"></div>
 
           <div class="table-responsive">
-            <table id="data-table" class="table table-bordered table-striped mb-0" style="width:100%">
+            <table id="data-table" class="table lab-table mb-0" style="width:100%">
               <thead>
                 <tr>
-                  <th>DATE RECEP.</th>
-                  <th>CODE LABO</th>
-                  <th>NUM.RE</th>
-                  <th>NUM. DOSSIER</th>
-                  <th>IMMATRICULATION</th>
-                  <th>PRODUIT</th>
-                  <th>COMPLÉTION</th>
-                  <th style="width:220px;">ACTION(s)</th>
+                  <th scope="col">Réception</th>
+                  <th scope="col">Code labo</th>
+                  <th scope="col">N° RE</th>
+                  <th scope="col">N° dossier</th>
+                  <th scope="col">Immatriculation</th>
+                  <th scope="col">Produit</th>
+                  <th scope="col">Progression</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -611,11 +738,68 @@
       </div>
     </div>
 
+    <div class="tf-card">
+      <div class="tf-card-header">
+        <div class="tf-card-left">
+          <div class="tf-icon warn"><i class="fas fa-triangle-exclamation"></i></div>
+          <div class="tf-card-titles">
+            <h3>Échantillons à refaire</h3>
+            <div class="tf-hint">Dossiers renvoyés pour une nouvelle analyse.</div>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center" style="gap:.5rem; flex-wrap:wrap;">
+          <span class="tf-count" title="Nombre d'échantillons à refaire">
+            <span id="redo-count">0</span>
+          </span>
+
+          <button id="btn-toggle-redo" type="button" class="btn btn-outline-warning btn-pill" aria-expanded="false" aria-controls="redo-collapse">
+            <i class="fas fa-eye mr-1" aria-hidden="true"></i> Afficher les dossiers
+          </button>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="tf-warning-box">
+          <i class="fas fa-bell"></i>
+          <div>
+            <p class="tf-warning-title mb-0">Rappel</p>
+            <p class="tf-warning-text">Ouvrez la liste pour reprendre la saisie des dossiers concernés.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tf-collapse" id="redo-collapse">
+        <div class="card-body p-0">
+          <div id="redo-table-wrapper">
+            <div class="loadbar" id="redo-loadbar"></div>
+
+            <div class="table-responsive">
+              <table id="redo-table" class="table lab-table mb-0" style="width:100%">
+                <thead>
+                  <tr>
+                    <th scope="col">Réception</th>
+                    <th scope="col">Code labo</th>
+                    <th scope="col">N° RE</th>
+                    <th scope="col">N° dossier</th>
+                    <th scope="col">Immatriculation</th>
+                    <th scope="col">Produit</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
 <!-- CORRECTION MODAL -->
-<div class="modal fade" id="correctionModal" tabindex="-1" role="dialog" aria-labelledby="correctionModalLabel" aria-hidden="true">
+<div class="modal fade lab-analysis-modal" id="correctionModal" tabindex="-1" role="dialog" aria-labelledby="correctionModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered" role="document">
     <div class="modal-content">
       <div class="modal-header">
@@ -624,33 +808,34 @@
             <i class="fas fa-wand-magic-sparkles"></i>
           </div>
           <div>
-            <h5 class="modal-title mb-0" id="correctionModalLabel">CORRECTION NATURE PRODUIT</h5>
-            <div class="small text-muted">Ajuster le référentiel produit pour cet échantillon</div>
+            <h5 class="modal-title mb-0" id="correctionModalLabel">Correction du produit</h5>
+            <div class="small text-muted">Sélectionnez le produit qui correspond à cet échantillon.</div>
           </div>
         </div>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="opacity:.8;">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer" style="opacity:.8;">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
 
-      <div class="modal-body p-4">
-        <div class="alert alert-info border-0 shadow-sm mb-4" style="border-radius:12px; background: rgba(13,202,240,.08); color: #087990;">
+      <div class="modal-body">
+        <div class="lab-correction-note mb-3">
           <div class="d-flex align-items-center gap-2">
             <i class="fas fa-circle-info"></i>
             <div>
-              <strong>Information :</strong> Modifier la nature du produit adaptera la liste des paramètres d'analyse pour cette cargaison.
+              La liste des paramètres d’analyse suivra le produit sélectionné.
             </div>
           </div>
         </div>
         
-        <div class="px-2">
+        <div>
           {% crispy form %}
         </div>
+        <div id="correction-feedback" class="tf-saisie-feedback" role="status" aria-live="polite"></div>
       </div>
 
-      <div class="modal-footer bg-light border-0">
-        <button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Annuler</button>
-        <button type="button" class="btn btn-primary btn-pill validation-correction-btn">
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary validation-correction-btn">
           <i class="fas fa-check mr-1"></i> Confirmer le changement
         </button>
       </div>
@@ -660,7 +845,7 @@
 
 
 <!-- SAISIE MODAL (Lab-friendly) -->
-<div class="modal fade" id="modal-xl" tabindex="-1" role="dialog" aria-hidden="true">
+<div class="modal fade lab-analysis-modal" id="modal-xl" tabindex="-1" role="dialog" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
     <div class="modal-content">
 
@@ -670,14 +855,12 @@
             <i class="fas fa-pen"></i>
           </div>
           <div>
-            <h4 class="modal-title mb-0">SAISIE DES RÉSULTATS</h4>
-            <div class="small text-muted">
-              Renseignez chaque paramètre — <b>Entrée</b> pour sauvegarder et passer au suivant.
-            </div>
+            <h4 class="modal-title mb-0">Saisie des résultats</h4>
+            <div class="small text-muted">Enregistrez chaque résultat avant de valider le dossier.</div>
           </div>
         </div>
 
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="opacity:.85;">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer" style="opacity:.85;">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
@@ -687,17 +870,17 @@
         <div class="tf-saisie-toolbar">
           <div class="d-flex align-items-center flex-wrap" style="gap:.5rem;">
             <span class="tf-chip">
-              <i class="fas fa-hashtag"></i> CODE LABO: <b id="saisie-code-labo">—</b>
+              <i class="fas fa-hashtag"></i> Code labo : <b id="saisie-code-labo">—</b>
             </span>
             <span class="tf-chip">
               <i class="fas fa-flask"></i> Produit: <b id="saisie-produit">—</b>
             </span>
           </div>
 
-          <div class="d-flex align-items-center flex-wrap" style="gap:.5rem;">
+          <div class="d-flex align-items-center flex-wrap tf-saisie-tools" style="gap:.5rem;">
             <div class="tf-search">
               <i class="fas fa-search"></i>
-              <input id="param-search" type="text" placeholder="Rechercher un paramètre… (ex: densité, soufre)">
+              <input id="param-search" type="search" aria-label="Rechercher un paramètre" placeholder="Rechercher un paramètre">
             </div>
 
             <span class="tf-chip tf-chip-success" title="Paramètres complétés">
@@ -708,6 +891,7 @@
           <div class="tf-progress">
             <div class="tf-progress-bar" id="progress-bar" style="width:0%"></div>
           </div>
+          <div id="saisie-feedback" class="tf-saisie-feedback" role="status" aria-live="polite"></div>
         </div>
 
         <!-- scroll content -->
@@ -723,13 +907,11 @@
       </div>
 
       <div class="modal-footer tf-saisie-footer">
-        <div class="small text-muted">
-          Astuce: utilisez <b>Tab</b> pour naviguer, <b>Entrée</b> pour sauvegarder.
-        </div>
+        <div class="small text-muted">Entrée enregistre la ligne active.</div>
 
         <div class="d-flex" style="gap:.5rem;">
-          <button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Fermer</button>
-          <button id="saveChanges" type="button" class="btn btn-primary btn-pill">
+          <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Fermer</button>
+          <button id="saveChanges" type="button" class="btn btn-primary">
             <i class="fas fa-check mr-1"></i> Valider le dossier
           </button>
         </div>
@@ -753,6 +935,7 @@ let dataTable = null;
 
 let redoTable = null;
 let redoVisible = false;
+let saisieLoadRequest = null;
 
 const Toast = Swal.mixin({
   toast: true,
@@ -772,6 +955,12 @@ function hideLoadbar(){ $('#loadbar').hide(); }
 function showRedoLoadbar(){ $('#redo-loadbar').show(); }
 function hideRedoLoadbar(){ $('#redo-loadbar').hide(); }
 
+function escapeHtml(value){
+  return String(value ?? '').replace(/[&<>"']/g, function(character){
+    return {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;'}[character];
+  });
+}
+
 function setRedoCount(n){
   const v = parseInt(n || 0, 10);
   $('#redo-count').text(isNaN(v) ? '0' : String(v));
@@ -790,7 +979,7 @@ function setRedoCount(n){
     $warnBox.removeClass('border-danger bg-danger-subtle').css({'background-color': '', 'border-color': ''});
     $warnIcon.removeClass('fa-triangle-exclamation text-danger').addClass('fa-bell');
     $warnTitle.removeClass('text-danger').text('Rappel');
-    $warnText.html('Cette liste regroupe les échantillons marqués <b>“à refaire”</b>. Vérifiez-les régulièrement.<br>Cliquez sur <b>Afficher</b> pour charger la table (chargement à la demande).');
+    $warnText.text('Ouvrez la liste pour reprendre la saisie des dossiers concernés.');
   }
 }
 
@@ -811,11 +1000,12 @@ function fetchRedoCount(){
 function initRedoTable(){
   if(redoTable) return redoTable;
 
+  const textRenderer = $.fn.dataTable.render.text();
   redoTable = $('#redo-table').DataTable({
     lengthChange: false,
     processing: true,
     serverSide: true,
-    responsive: true,
+    responsive: false,
     pageLength: 10,
     ajax: {
       url: '{% url "affichageAnalyseRefaireResponse" %}',  // 🔁 change to your real view name
@@ -825,22 +1015,25 @@ function initRedoTable(){
       complete: function(){ hideRedoLoadbar(); }
     },
     columns: [
-      { data: 'date_reception_labo__date' , defaultContent:'' },
-      { data: 'code_labo' , defaultContent:'' },
-      { data: 'entrepot_echantillon__numrappechauto' , defaultContent:'' },
-      { data: 'numdos' , defaultContent:'' },
-      { data: 'immatriculation' , defaultContent:'' },
-      { data: 'nom_produit' , defaultContent:'' },
+      { data: 'date_reception_labo__date', render: textRenderer, defaultContent:'' },
+      { data: 'code_labo', render: textRenderer, defaultContent:'' },
+      { data: 'entrepot_echantillon__numrappechauto', render: textRenderer, defaultContent:'' },
+      { data: 'numdos', render: textRenderer, defaultContent:'' },
+      { data: 'immatriculation', render: textRenderer, defaultContent:'' },
+      { data: 'nom_produit', render: textRenderer, defaultContent:'' },
       {
         data: 'idcargaison',
-        render: function (data) {
+        render: function (data, type) {
+          if(type !== 'display') return data;
+          if(!Number.isSafeInteger(Number(data))) return '';
           return `<button type="button" class="btn btn-success btn-sm btn-action saisie-btn"
-                           data-row-id="${data}">
-                    <i class="fas fa-pen mr-1"></i> Saisie
+                           data-row-id="${Number(data)}">
+                    <i class="fas fa-pen mr-1" aria-hidden="true"></i> Saisir les résultats
                   </button>`;
         }
       }
     ],
+    dom: 't<"lab-pagination"ip>',
     language: { url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json' }
   });
 
@@ -867,11 +1060,12 @@ $(document).ready(function () {
   // =====================
   // MAIN DATA TABLE
   // =====================
+  const textRenderer = $.fn.dataTable.render.text();
   dataTable = $('#data-table').DataTable({
     lengthChange: false,
     processing: true,
     serverSide: true,
-    responsive: true,
+    responsive: false,
     ajax: {
       url: '{% url "responseAffichageanalyse" %}',
       type: 'POST',
@@ -885,25 +1079,23 @@ $(document).ready(function () {
       complete: function(){ hideLoadbar(); }
     },
     columns: [
-      { data: 'date_reception_labo__date', defaultContent: '' },
-      { data: 'code_labo', defaultContent: '' },
-      { data: 'entrepot_echantillon__numrappechauto', defaultContent: '' },
-      { data: 'numdos', defaultContent: '' },
-      { data: 'immatriculation', defaultContent: '' },
-      { data: 'nom_produit', defaultContent: '' },
+      { data: 'date_reception_labo__date', render: textRenderer, defaultContent: '' },
+      { data: 'code_labo', render: textRenderer, defaultContent: '' },
+      { data: 'entrepot_echantillon__numrappechauto', render: textRenderer, defaultContent: '' },
+      { data: 'numdos', render: textRenderer, defaultContent: '' },
+      { data: 'immatriculation', render: textRenderer, defaultContent: '' },
+      { data: 'nom_produit', render: textRenderer, defaultContent: '' },
       {
         data: 'completion_percent',
         render: function(data, type, row) {
-          const percent = data || 0;
-          const text = row.completion_text || '0/0';
-          let barClass = 'bg-danger';
-          if(percent >= 100) barClass = 'bg-success';
-          else if(percent >= 50) barClass = 'bg-warning';
+          if(type !== 'display') return data;
+          const percent = Math.max(0, Math.min(100, Number(data) || 0));
+          const text = escapeHtml(row.completion_text || '0/0');
           
           return `
             <div class="d-flex align-items-center" style="gap:.5rem; min-width:100px;">
               <div class="progress flex-grow-1" style="height:6px; border-radius:999px; background:rgba(0,0,0,.05);">
-                <div class="progress-bar ${barClass}" style="width:${percent}%"></div>
+                <div class="progress-bar" style="width:${percent}%"></div>
               </div>
               <span class="small font-weight-bold" style="font-size:.72rem; white-space:nowrap;">${text}</span>
             </div>
@@ -912,36 +1104,32 @@ $(document).ready(function () {
       },
       {
         data: 'idcargaison',
-        render: function (data) {
+        render: function (data, type) {
+          if(type !== 'display') return data;
+          if(!Number.isSafeInteger(Number(data))) return '';
+          const cargoId = Number(data);
           const correctionProduit =
             `<button type="button" class="btn btn-info btn-sm btn-action correction-btn"
                      data-toggle="modal" data-target="#correctionModal"
-                     data-row-id="${data}">
-               <i class="fas fa-wand-magic-sparkles mr-1"></i> Correction
+                     data-row-id="${cargoId}">
+               <i class="fas fa-edit mr-1" aria-hidden="true"></i> Corriger le produit
              </button>`;
           const submitSaisie =
             `<button type="button" class="btn btn-success btn-sm btn-action saisie-btn"
-                     data-row-id="${data}">
-               <i class="fas fa-pen mr-1"></i> Saisie
+                     data-row-id="${cargoId}">
+               <i class="fas fa-pen mr-1" aria-hidden="true"></i> Saisir les résultats
              </button>`;
-          return `<div class="d-flex" style="gap:.35rem; flex-wrap:wrap;">${correctionProduit}${submitSaisie}</div>`;
+          return `<div class="d-flex" style="gap:5px; white-space:nowrap;">${correctionProduit}${submitSaisie}</div>`;
         }
       }
     ],
+    dom: 't<"lab-pagination"ip>',
     language: { url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json' }
   });
 
-  // Filter button click
-  $('#btn-filter').on('click', function() {
+  $('#filter-form').on('submit', function(e) {
+    e.preventDefault();
     dataTable.ajax.reload();
-  });
-
-  // Filter on Enter key
-  $('#filter-form input').on('keypress', function(e) {
-    if (e.which === 13) {
-      e.preventDefault();
-      dataTable.ajax.reload();
-    }
   });
 
   // Clear filter button click
@@ -957,11 +1145,12 @@ $(document).ready(function () {
   // =====================
   $('#btn-toggle-redo').on('click', function(){
     redoVisible = !redoVisible;
+    $(this).attr('aria-expanded', String(redoVisible));
 
     if(redoVisible){
       $('#redo-collapse').slideDown(160);
       $(this).removeClass('btn-outline-warning').addClass('btn-warning');
-      $(this).html('<i class="fas fa-eye-slash mr-1"></i> Masquer');
+      $(this).html('<i class="fas fa-eye-slash mr-1" aria-hidden="true"></i> Masquer les dossiers');
 
       initRedoTable();
       refreshRedoCountFromTable();
@@ -970,20 +1159,24 @@ $(document).ready(function () {
     }else{
       $('#redo-collapse').slideUp(160);
       $(this).removeClass('btn-warning').addClass('btn-outline-warning');
-      $(this).html('<i class="fas fa-eye mr-1"></i> Afficher');
+      $(this).html('<i class="fas fa-eye mr-1" aria-hidden="true"></i> Afficher les dossiers');
     }
   });
 
   // Capture idcargaison for correction
   $(document).on('click', '.correction-btn', function () {
     idcargaison = $(this).data('row-id');
+    $('#correctionForm')[0].reset();
+    $('#correction-feedback').text('').removeClass('is-error');
   });
 
   // Validate correction
   $(document).on('click','.validation-correction-btn', function (){
     const $btn = $(this);
     const $modal = $("#correctionModal");
-    const formData = $("#correctionForm").serialize() + "&idcargaison=" + idcargaison;
+    const $form = $('#correctionForm');
+    if (!$form[0].reportValidity() || !idcargaison) return;
+    const formData = $form.serialize() + '&idcargaison=' + encodeURIComponent(idcargaison);
 
     $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> En cours...');
 
@@ -992,30 +1185,17 @@ $(document).ready(function () {
       url: "{% url 'correctionNature' %}",
       data: formData,
       headers: { 'X-CSRFToken': csrfToken },
-      success: function() {
+      success: function(response) {
         $modal.modal("hide");
-        
-        // Brute force removal of backdrop if it stays
-        $('.modal-backdrop').remove();
-        $('body').removeClass('modal-open');
-
-        dataTable.ajax.reload(null, false);
-        if(redoTable) redoTable.ajax.reload(null, false);
-        fetchRedoCount();
-
-        Toast.fire({
-          icon: 'success',
-          title: 'Changement effectué'
-        });
+        if (response.changed) {
+          dataTable.ajax.reload(null, false);
+          if(redoTable) redoTable.ajax.reload(null, false);
+          fetchRedoCount();
+        }
+        Toast.fire({ icon: 'success', title: response.message || 'Produit corrigé' });
       },
       error: function(xhr) {
-        let msg = 'Une erreur est survenue lors de la correction';
-        if(xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
-        
-        Toast.fire({
-          icon: 'error',
-          title: msg
-        });
+        $('#correction-feedback').text(xhr.responseJSON?.message || 'Correction impossible. Vérifiez le produit sélectionné.').addClass('is-error');
       },
       complete: function() {
         $btn.prop('disabled', false).html('<i class="fas fa-check mr-1"></i> Confirmer le changement');
@@ -1030,101 +1210,111 @@ $(document).ready(function () {
     loadSaisieData(idcargaison);
   });
 
+  $('#modal-xl').on('hidden.bs.modal', function() {
+    if (saisieLoadRequest) saisieLoadRequest.abort();
+    saisieLoadRequest = null;
+    idcargaison = null;
+    $('#param-search').val('');
+  });
+
+  function setSaisieFeedback(message, error) {
+    $('#saisie-feedback').text(message || '').toggleClass('is-error', Boolean(error));
+  }
+
+  function setRowState($row, state) {
+    const label = {
+      complete: 'Enregistré', missing: 'En attente', dirty: 'À enregistrer',
+      saving: 'Enregistrement…', error: 'Échec — réessayez'
+    }[state];
+    $row.attr('data-state', state);
+    $row.find('.tf-status-pill').removeClass('tf-status-ok tf-status-missing')
+      .addClass(state === 'complete' ? 'tf-status-ok' : 'tf-status-missing').text(label);
+  }
+
+  function updateProgress() {
+    const $rows = $('#param-list .tf-param-row');
+    const total = $rows.length;
+    const done = $rows.filter(function() { return $(this).data('saved') === true; }).length;
+    $('#done-count').text(done);
+    $('#total-count').text(total);
+    $('#progress-bar').css('width', (total ? done / total * 100 : 0) + '%');
+  }
+
   function loadSaisieData(id) {
     const $paramList = $('#param-list');
     const $loading = $('#saisie-loading');
-    
+    if (saisieLoadRequest) saisieLoadRequest.abort();
     $paramList.empty();
     $loading.show();
+    $('#saisie-code-labo, #saisie-produit').text('—');
+    setSaisieFeedback('Chargement des paramètres…');
 
-    $.ajax({
+    saisieLoadRequest = $.ajax({
       url: '{% url "saisieResultatAjax" %}',
       type: 'POST',
       data: { idcargaison: id },
       headers: { 'X-CSRFToken': csrfToken },
       success: function(json) {
+        if (id !== idcargaison) return;
         $loading.hide();
-        
         if (!json.data || json.data.length === 0) {
-          $paramList.append('<div class="text-center p-5 text-muted"><i class="fas fa-ghost fa-3x mb-3"></i><p>Aucun paramètre trouvé pour ce produit.</p></div>');
-          updateProgress(0, 0);
+          $paramList.html('<div class="text-center p-4 text-muted">Aucun paramètre affecté à ce produit.</div>');
+          setSaisieFeedback('Aucun résultat à saisir.');
+          updateProgress();
           return;
         }
-
-        // Header info
         $('#saisie-code-labo').text(json.codeLabo || '—');
         $('#saisie-produit').text(json.data[0].nomproduit || '—');
-
-        let total = json.data.length;
-        let done = 0;
-
+        const fragment = document.createDocumentFragment();
         json.data.forEach(function(item) {
-          const valNum = item.valeurResultat !== null ? item.valeurResultat : '';
-          const valAlph = item.valeurResultatChar !== null ? item.valeurResultatChar : '';
-          const isDone = (valNum !== '' || valAlph !== '');
-          if(isDone) done++;
-
-          const statusClass = isDone ? 'tf-status-ok' : 'tf-status-missing';
-          const statusText = isDone ? '<i class="fas fa-check-circle mr-1"></i>Complété' : '<i class="far fa-circle mr-1"></i>En attente';
-
-          const isAlphaOnly = [2, 8, 22].includes(item.idParametre);
-          const gridClass = isAlphaOnly ? 'tf-param-grid-single' : 'tf-param-grid-single';
-          const rowHtml = `
-            <div class="tf-param-row" data-param-name="${item.nomParametre.toLowerCase()}">
-              <div class="tf-param-head">
-                <div>
-                  <div class="tf-param-name">${item.nomParametre}</div>
-                  <div class="tf-param-sub">ID: ${item.idParametre}</div>
-                </div>
-                <div class="tf-status-pill ${statusClass}">${statusText}</div>
-              </div>
-
-              <div class="tf-param-grid ${gridClass}">
-                ${isAlphaOnly ? `
-                <div class="tf-field">
-                  <input type="text" class="form-control form-control-sm json-input-char" 
-                         value="${valAlph}" data-param-id="${item.idParametre}" placeholder="Valeur Alpha (Obs.)">
-                  <input type="hidden" class="json-input-num" value="${valNum}" data-param-id="${item.idParametre}">
-                </div>
-                ` : `
-                <div class="tf-field">
-                  <input type="number" step="any" class="form-control form-control-sm json-input-num" 
-                         value="${valNum}" data-param-id="${item.idParametre}" placeholder="Valeur Numérique">
-                  <input type="hidden" class="json-input-char" value="${valAlph}" data-param-id="${item.idParametre}">
-                </div>
-                `}
-                <div class="tf-param-actions">
-                  <button type="button" class="btn btn-light btn-sm btn-pill clear-btn" data-row-id="${item.idParametre}" title="Effacer">
-                    <i class="fas fa-eraser"></i>
-                  </button>
-                </div>
-              </div>
-            </div>
-          `;
-          $paramList.append(rowHtml);
+          const paramId = Number(item.idParametre);
+          if (!Number.isSafeInteger(paramId) || paramId <= 0) return;
+          const name = String(item.nomParametre || 'Paramètre');
+          const isAlpha = [2, 8, 22].includes(paramId);
+          const value = isAlpha ? (item.valeurResultatChar ?? '') : (item.valeurResultat ?? '');
+          const isDone = isAlpha ? String(value).trim() !== '' : value !== '';
+          const $row = $('<div class="tf-param-row">').attr('data-param-name', name.toLocaleLowerCase()).data('saved', isDone);
+          const $head = $('<div class="tf-param-head">').append(
+            $('<div>').append($('<div class="tf-param-name">').text(name), $('<div class="tf-param-sub">').text('ID : ' + paramId)),
+            $('<div class="tf-status-pill">')
+          );
+          const $input = $('<input class="form-control form-control-sm">').attr({
+            type: isAlpha ? 'text' : 'number',
+            'aria-label': 'Résultat — ' + name,
+            'data-param-id': paramId,
+            placeholder: isAlpha ? 'Observation' : 'Valeur numérique'
+          }).addClass(isAlpha ? 'json-input-char' : 'json-input-num').val(value);
+          if (isAlpha) $input.attr('maxlength', '64');
+          else $input.attr({step: 'any', inputmode: 'decimal'});
+          const $actions = $('<div class="tf-param-actions">').append(
+            $('<button type="button" class="btn btn-sm save-param-btn">').attr('aria-label', 'Enregistrer ' + name).text('Enregistrer'),
+            $('<button type="button" class="btn btn-sm clear-btn">').attr('aria-label', 'Effacer ' + name).text('Effacer')
+          );
+          $row.append($head, $('<div class="tf-param-grid tf-param-grid-single">').append($('<div class="tf-field">').append($input), $actions));
+          setRowState($row, isDone ? 'complete' : 'missing');
+          fragment.appendChild($row[0]);
         });
-
-        updateProgress(done, total);
+        $paramList.append(fragment);
+        updateProgress();
+        setSaisieFeedback('Enregistrez chaque valeur avec Entrée ou le bouton de sa ligne.');
       },
-      error: function() {
+      error: function(xhr, status) {
+        if (status === 'abort' || id !== idcargaison) return;
         $loading.hide();
-        $paramList.html('<div class="alert alert-danger">Erreur lors du chargement des paramètres.</div>');
+        $paramList.html('<div class="alert alert-danger mb-0">Paramètres indisponibles. Fermez puis rouvrez ce dossier.</div>');
+        setSaisieFeedback(xhr.responseJSON?.message || 'Chargement impossible.', true);
+      },
+      complete: function() {
+        if (id === idcargaison) saisieLoadRequest = null;
       }
     });
   }
 
-  function updateProgress(done, total) {
-    $('#done-count').text(done);
-    $('#total-count').text(total);
-    const percent = total > 0 ? (done / total) * 100 : 0;
-    $('#progress-bar').css('width', percent + '%');
-  }
-
   // Parameter Search
   $('#param-search').on('input', function() {
-    const q = $(this).val().toLowerCase();
-    $('.tf-param-row').each(function() {
-      const name = $(this).data('param-name');
+    const q = $(this).val().toLocaleLowerCase().trim();
+    $('#param-list .tf-param-row').each(function() {
+      const name = $(this).attr('data-param-name') || '';
       $(this).toggle(name.includes(q));
     });
   });
@@ -1136,74 +1326,90 @@ $(document).ready(function () {
     $(this).closest('.tf-param-row').removeClass('tf-focus');
   });
 
-  // Helper for reloading
-  function reloadSaisieTable() {
-    if (idcargaison) loadSaisieData(idcargaison);
-  }
+  $(document).on('input', '#param-list .tf-param-row input', function() {
+    const $row = $(this).closest('.tf-param-row');
+    $row.data('saved', false);
+    setRowState($row, 'dirty');
+    updateProgress();
+  });
 
-  // Clear value
   $(document).on('click', '.clear-btn', function() {
-    const rowId = $(this).data('row-id');
-
+    const $row = $(this).closest('.tf-param-row');
+    if ($row.data('busy') || !idcargaison) return;
+    const rowId = $row.find('input').data('param-id');
+    $row.data('busy', true);
+    setRowState($row, 'saving');
+    $row.find('button, input').prop('disabled', true);
+    updateProgress();
     $.ajax({
       url: "{% url 'clearSaisie' %}",
       type: 'POST',
       data: { rowId: rowId, idcargaison: idcargaison },
       headers: { 'X-CSRFToken': csrfToken },
-      success: function(response) {
-        reloadSaisieTable();
+      success: function() {
+        $row.find('input').val('');
+        $row.data('saved', false);
+        setRowState($row, 'missing');
+        setSaisieFeedback('Résultat effacé.');
       },
-      error: function(error) {
-        Toast.fire({
-          icon: 'error',
-          title: 'Erreur lors de la suppression'
-        });
+      error: function(xhr) {
+        setRowState($row, 'error');
+        setSaisieFeedback(xhr.responseJSON?.message || 'Effacement impossible. Réessayez.', true);
+      },
+      complete: function() {
+        $row.data('busy', false).find('button, input').prop('disabled', false);
+        updateProgress();
       }
     });
   });
 
-  // Enter key save per parameter (Num)
-  $(document).on('keypress', '.json-input-num, .json-input-char', function (event) {
-    if (event.which === 13) {
+  function saveParameter($row) {
+    if ($row.data('busy') || !idcargaison) return;
+    const $input = $row.find('input');
+    const value = $input.val();
+    if ($input.attr('type') === 'number' && value !== '' && !$input[0].checkValidity()) {
+      setRowState($row, 'error');
+      setSaisieFeedback('Saisissez une valeur numérique valide.', true);
+      $input.focus();
+      return;
+    }
+    $row.data('busy', true);
+    setRowState($row, 'saving');
+    $row.find('button, input').prop('disabled', true);
+    updateProgress();
+    $.ajax({
+      type: 'POST',
+      url: '{% url "saisieResultatParametreAjax" %}',
+      data: { idcargaison: idcargaison, idParametre: $input.data('param-id'), inputValue: value },
+      headers: { 'X-CSRFToken': csrfToken },
+      success: function(response) {
+        $row.data('saved', response.completed === true);
+        setRowState($row, response.completed ? 'complete' : 'missing');
+        setSaisieFeedback(response.completed ? 'Résultat enregistré.' : 'Valeur vide enregistrée.');
+        const $next = $row.nextAll('.tf-param-row:visible').first();
+        if ($next.length) $next.find('input').focus();
+      },
+      error: function(xhr) {
+        $row.data('saved', false);
+        setRowState($row, 'error');
+        setSaisieFeedback(xhr.responseJSON?.message || 'Enregistrement impossible. Réessayez.', true);
+        $input.focus();
+      },
+      complete: function() {
+        $row.data('busy', false).find('button, input').prop('disabled', false);
+        updateProgress();
+      }
+    });
+  }
+
+  $(document).on('click', '.save-param-btn', function() {
+    saveParameter($(this).closest('.tf-param-row'));
+  });
+
+  $(document).on('keydown', '#param-list .tf-param-row input', function(event) {
+    if (event.key === 'Enter') {
       event.preventDefault();
-      const $row = $(this).closest('.tf-param-row');
-      const paramId = $(this).data('param-id');
-      const numVal = $row.find('.json-input-num').val();
-      const charVal = $row.find('.json-input-char').val();
-
-      // We need to decide which value to send. 
-      // The current view 'saisieResultatParametreAjax' handles logic based on parametreId
-      // But we can send the one that was just edited or both if the backend supports it.
-      // Looking at saisieResultatParametreAjax, it takes 'inputValue'.
-      
-      const inputValue = $(this).val();
-
-      $.ajax({
-        type: 'POST',
-        url: '{% url "saisieResultatParametreAjax" %}',
-        data: { idcargaison: idcargaison, idParametre: paramId, inputValue: inputValue },
-        headers: { 'X-CSRFToken': csrfToken },
-        success: function () {
-          // Success feedback
-          $row.css('background', '#f0fff4');
-          setTimeout(() => $row.css('background', ''), 600);
-          
-          // Move focus to next row's input if possible
-          const $nextRow = $row.nextAll('.tf-param-row:visible').first();
-          if($nextRow.length) {
-            $nextRow.find('input').first().focus();
-          }
-
-          // Reload to update status pills/progress (could be optimized)
-          reloadSaisieTable();
-        },
-        error: function () {
-          Toast.fire({
-            icon: 'error',
-            title: 'Erreur lors de l\'enregistrement'
-          });
-        }
-      });
+      saveParameter($(this).closest('.tf-param-row'));
     }
   });
 
@@ -1211,7 +1417,12 @@ $(document).ready(function () {
   $('#saveChanges').on('click', function() {
     const $btn = $(this);
     const $modal = $('#modal-xl');
-    $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Validation...');
+    if (!idcargaison || $btn.data('busy')) return;
+    if ($('#param-list .tf-param-row[data-state="saving"]').length) {
+      setSaisieFeedback('Attendez la fin de l’enregistrement en cours.', true);
+      return;
+    }
+    $btn.data('busy', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Validation...');
 
     $.ajax({
       type: 'POST',
@@ -1220,30 +1431,19 @@ $(document).ready(function () {
       headers: { 'X-CSRFToken': csrfToken },
       success: function () {
         $modal.modal('hide');
-        
-        // Ensure backdrop is gone
-        $('.modal-backdrop').remove();
-        $('body').removeClass('modal-open');
 
-        Toast.fire({
-          icon: 'success',
-          title: 'Données sauvegardées avec succès'
-        });
+        Toast.fire({ icon: 'success', title: 'Dossier envoyé en validation' });
 
         dataTable.ajax.reload(null, false);
         if(redoTable) redoTable.ajax.reload(null, false);
         fetchRedoCount();
       },
-      error: function () {
-        Toast.fire({
-          icon: 'error',
-          title: 'Une erreur est survenue lors de la validation'
-        });
+      error: function (xhr) {
+        setSaisieFeedback(xhr.responseJSON?.message || 'Validation impossible. Vérifiez les résultats.', true);
       },
       complete: function(){
-        setTimeout(function(){ 
-          $btn.prop('disabled', false).html('<i class="fas fa-check mr-1"></i> Valider le dossier'); 
-        }, 400);
+        $btn.data('busy', false).html('<i class="fas fa-check mr-1"></i> Valider le dossier');
+        updateProgress();
       }
     });
   });

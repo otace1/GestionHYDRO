@@ -155,6 +155,52 @@ class LoggingSystemTest(TestCase):
         self.assertEqual(UserActivityLog.objects.filter(action='NEW').count(), 1)
         self.assertEqual(AuditLog.objects.filter(action='NEW').count(), 1)
 
+    @override_settings(AUDIT_LOG_RETENTION_DAYS=7)
+    def test_purge_uses_configured_age_threshold(self):
+        from unittest.mock import patch
+        from accounts.tasks import purge_old_logs
+
+        for action, age in [('EXPIRED', 8), ('KEPT', 6)]:
+            row = UserActivityLog.objects.create(user=self.user, action=action, description=action)
+            UserActivityLog.objects.filter(pk=row.pk).update(timestamp=timezone.now() - timezone.timedelta(days=age))
+        with patch.object(purge_old_logs, 'update_state'):
+            result = purge_old_logs.run()
+        self.assertEqual(result['retention_days'], 7)
+        self.assertFalse(UserActivityLog.objects.filter(action='EXPIRED').exists())
+        self.assertTrue(UserActivityLog.objects.filter(action='KEPT').exists())
+
+    @override_settings(AUDIT_LOG_RETENTION_DAYS=0)
+    def test_purge_rejects_invalid_retention(self):
+        from accounts.tasks import purge_old_logs
+
+        with self.assertRaises(ValueError):
+            purge_old_logs.run()
+
+    def test_overlapping_purge_is_skipped(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from accounts.tasks import purge_old_logs
+
+        @contextmanager
+        def unavailable_lock():
+            yield False
+
+        with patch('accounts.tasks._purge_lock', unavailable_lock), patch.object(purge_old_logs, 'update_state') as state:
+            result = purge_old_logs.run()
+        self.assertEqual(result['status'], 'skipped')
+        state.assert_not_called()
+
+    def test_purge_reports_unavailable_queue(self):
+        from unittest.mock import patch
+
+        self.user.is_admin = True
+        self.user.save(update_fields=['is_admin'])
+        self.client.login(username='testuser', password='password123')
+        with patch('accounts.views.purge_old_logs.delay', side_effect=ConnectionError('broker unavailable')):
+            response = self.client.post(reverse('activityLogPurge'))
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('purge_task_id', self.client.session)
+
     def test_non_staff_cannot_purge_logs(self):
         from accounts.models import Roles
         self.user.role = Roles.objects.create(role='Viewer')

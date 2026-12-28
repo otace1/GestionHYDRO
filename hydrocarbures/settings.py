@@ -11,6 +11,7 @@ from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from django.core.management.utils import get_random_secret_key
+from django.core.exceptions import ImproperlyConfigured
 # import mysql.connector.django as mysql
 from django.contrib.messages import constants as messages
 from datetime import timedelta
@@ -98,6 +99,7 @@ INSTALLED_APPS = [
     # My Apps
     "enreg",
     "shydro",
+    "analytics",
     "entrepot",
     "labo",
     "accounts",
@@ -116,13 +118,13 @@ STATICFILES_FINDERS = (
 )
 
 PUSH_NOTIFICATIONS_SETTINGS = {
-    "FCM_API_KEY": "[your api key]",
-    "GCM_API_KEY": "[your api key]",
+    "FCM_API_KEY": os.environ.get("FCM_API_KEY", ""),
+    "GCM_API_KEY": os.environ.get("GCM_API_KEY", ""),
     "APNS_CERTIFICATE": "/path/to/your/certificate.pem",
     "APNS_TOPIC": "com.example.push_test",
     "WNS_PACKAGE_SECURITY_ID": "[your package security id, e.g: 'ms-app://e-3-4-6234...']",
-    "WNS_SECRET_KEY": "[your app secret key, e.g.: 'KDiejnLKDUWodsjmewuSZkk']",
-    "WP_PRIVATE_KEY": "/path/to/your/private.pem",
+    "WNS_SECRET_KEY": os.environ.get("WNS_SECRET_KEY", ""),
+    "WP_PRIVATE_KEY": os.environ.get("WP_PRIVATE_KEY", ""),
     "WP_CLAIMS": {"sub": "mailto: development@example.com"},
 }
 
@@ -207,6 +209,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "hydrocarbures.wsgi.application"
 
+DATABASE_ROUTERS = ['analytics.router.WarehouseRouter']
+
 # Database
 if DEVELOPMENT_MODE is True:
     DATABASES = {
@@ -219,7 +223,16 @@ if DEVELOPMENT_MODE is True:
             "PASSWORD": str(os.environ.get("DATABASE_PASSWORD")),
             "OPTIONS": {
                 "autocommit": True,
+                "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
             },
+        },
+        "warehouse": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": "hydro_warehouse",
+            "USER": "dw_admin",
+            "PASSWORD": os.environ.get("WAREHOUSE_DB_PASSWORD", ""),
+            "HOST": "dw-db",
+            "PORT": "5432",
         }
     }
 else:
@@ -240,6 +253,14 @@ else:
             },
             # Keep DB connections open briefly to avoid handshake overhead
             "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+        },
+        "warehouse": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": "hydro_warehouse",
+            "USER": "dw_admin",
+            "PASSWORD": os.environ.get("WAREHOUSE_DB_PASSWORD", ""),
+            "HOST": "dw-db",
+            "PORT": "5432",
         }
     }
 
@@ -277,6 +298,11 @@ STATICFILES_DIRS = [
 ]
 
 from .cdn.conf import *  # noqa
+
+# In local development, {% static %} must point to files served by runserver.
+# The cloud storage URL can reference assets that have not been uploaded yet.
+if DEBUG:
+    STATICFILES_STORAGE = "django.contrib.staticfiles.storage.StaticFilesStorage"
 
 DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 
@@ -349,12 +375,47 @@ else:
                 CSRF_TRUSTED_ORIGINS.append(f"http://{host}:8000")
 
 # CELERY SETTINGS
+# Set CACHE_URL to a Redis database shared by Django workers (for example,
+# redis://redis:6379/1). Local development retains Django's in-process cache.
+if os.environ.get("CACHE_URL"):
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": os.environ["CACHE_URL"],
+            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        }
+    }
+
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER", "redis://redis:6379/0")
 CELERY_ACCEPT_CONTENT = ["application/json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_BACKEND = "django-db"
-CELERY_TIMEZONE = 'Africa/Lubumbashi'
+# Conservative defaults for workers running in memory-limited containers.
+CELERY_WORKER_CONCURRENCY = int(os.environ.get("CELERY_WORKER_CONCURRENCY", "1"))
+CELERY_WORKER_PREFETCH_MULTIPLIER = int(os.environ.get("CELERY_WORKER_PREFETCH_MULTIPLIER", "1"))
+CELERY_WORKER_MAX_TASKS_PER_CHILD = int(os.environ.get("CELERY_WORKER_MAX_TASKS_PER_CHILD", "50"))
+
+
+# EMAIL SETTINGS
+# Support for Office 365 or any other SMTP server
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.office365.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER)
+EMAIL_TIMEOUT = 10  # Seconds
+
+
+MS_TENANT_ID = os.environ.get("MS_TENANT_ID", "")
+MS_CLIENT_ID = os.environ.get("MS_CLIENT_ID", "")
+MS_CLIENT_SECRET = os.environ.get("MS_CLIENT_SECRET", "")
+MS_GRAPH_SENDER = os.environ.get("MS_GRAPH_SENDER", "")
+
+
+
 
 
 # SECRET DELETION CODE
@@ -364,6 +425,7 @@ AUDIT_LOG_ENABLED = True
 AUDIT_LOG_EXCLUDE_MODELS = [
     'accounts.auditlog',
     'accounts.useractivitylog',
+    'accounts.signaturesmodel',
     'sessions.session',
     'admin.logentry',
     'contenttypes.contenttype',
@@ -376,12 +438,34 @@ AUDIT_LOG_EXCLUDE_MODELS = [
     'django_celery_beat.solarschedule',
     'django_celery_beat.clockedschedule',
 ]
-AUDIT_LOG_RETENTION_DAYS = 30
+def _bounded_audit_setting(name, default, minimum, maximum):
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError as exc:
+        raise ImproperlyConfigured(f'{name} must be an integer.') from exc
+    if not minimum <= value <= maximum:
+        raise ImproperlyConfigured(f'{name} must be between {minimum} and {maximum}.')
+    return value
 
+
+AUDIT_LOG_RETENTION_DAYS = _bounded_audit_setting('AUDIT_LOG_RETENTION_DAYS', 30, 1, 3650)
+AUDIT_LOG_PURGE_HOUR = _bounded_audit_setting('AUDIT_LOG_PURGE_HOUR', 2, 0, 23)
+AUDIT_LOG_PURGE_MINUTE = _bounded_audit_setting('AUDIT_LOG_PURGE_MINUTE', 0, 0, 59)
+_purge_enabled = os.environ.get('AUDIT_LOG_PURGE_ENABLED', '1').lower()
+if _purge_enabled not in ('1', 'true', 'yes', '0', 'false', 'no'):
+    raise ImproperlyConfigured('AUDIT_LOG_PURGE_ENABLED must be true or false.')
+AUDIT_LOG_PURGE_ENABLED = _purge_enabled in ('1', 'true', 'yes')
+
+CELERY_TIMEZONE = 'Africa/Lubumbashi'
 
 CELERY_BEAT_SCHEDULE = {
-    'purge-logs-daily': {
-        'task': 'accounts.tasks.purge_old_logs',
-        'schedule': crontab(hour=2, minute=0),
+    'sync-warehouse-every-6-hours': {
+        'task': 'analytics.tasks.sync_cargaison_to_warehouse',
+        'schedule': 21600.0,  # 6 hours in seconds
     },
 }
+if AUDIT_LOG_PURGE_ENABLED:
+    CELERY_BEAT_SCHEDULE['purge-logs-daily'] = {
+        'task': 'accounts.tasks.purge_old_logs',
+        'schedule': crontab(hour=AUDIT_LOG_PURGE_HOUR, minute=AUDIT_LOG_PURGE_MINUTE),
+    }

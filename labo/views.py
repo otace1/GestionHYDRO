@@ -1,15 +1,15 @@
 import base64
 import io
 import json
+import math
 from datetime import datetime, timedelta, time
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
-from django.db import transaction
+from django.db import IntegrityError, transaction, models
 from django.db.models import Q, F, Case, When, Value, CharField, Count, Subquery, OuterRef, Exists
 from django.db.models.functions import ExtractMonth, ExtractYear, Coalesce
-from django.http import HttpResponse
-from django.http import JsonResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -17,22 +17,48 @@ from django.conf import settings
 from django.core.cache import cache
 import boto3
 from django.core.files.storage import default_storage
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.cache import never_cache
 from django_tables2 import RequestConfig
 from django_tables2.export.export import TableExport
 from django_tables2.paginators import LazyPaginator
 from openpyxl import Workbook
 
 from accounts.models import AffectationVille, AffectationLaboratoire, ListeLaboratoire, MyUser, UserActivityLog
-from enreg.models import *
+from enreg.certificate_verification import (
+    build_certificate_qr_data_uri,
+    ensure_certificate_verification_token,
+    get_certificate_verification_url,
+)
+from enreg.certificate_pdf import render_certificate_pdf_content, render_certificate_pdf_response
+from enreg.models import (
+    TypeUniteTransport, Nationalites, Banques, Voie, Ville, Importateur, Entrepot, Produit, Cargaison,
+    Entrepot_echantillon, LaboReception, Resultat, Dechargement, BureauDGDA, Paiement, LiquidationModel,
+    Liquidation, SealState, InspectionSeal, Inspection, Compartiment, ShoreTank, Shore, ShoreBefore,
+    ShoreAfter, ControlNatureProduit, ParametresProduits, AffectationParametre, ResultatAnalyse, ImpressionResultat
+)
 from hydrocarbures.celery import app
 from celery.result import AsyncResult
 from labo.utils import render_to_pdf, render_to_pdf_content
 from .codeLabo import generate_labo_code
-from .forms import *
+from .forms import (
+    NatureProduitLaboratoire, ReceptionEchantillon, ModificationEchantillon, RapportLabo, Mogas, Gasoil,
+    JetA1, PetroleLampant, FiltresDate, CorrectionProduit
+)
 from .numCq import numCq
-from .tables import *
-from .tasks import export_reception_rapports_to_xlsx, generate_certificates_pdf_task
+from .tables import (
+    LaboratoireReception, TableauEchantillonRecu, AffichageAnalyse, AffichageAnalyseRefaire,
+    AffichageValidation1, AffichageVal1, DetailsAnalyse, AffichageValidation2, AffichageValidation2Go,
+    AffichageTableauImpression, AffichageTableauReImpression, TableEnvoiGo, RapportLaboTable,
+    EchantReception, SaisieResultat, AffichageDetailResultat, RapportsLaboratoireReception,
+    RapportLaboratoireEnAttenteReception, RapportLaboratoireEnAttenteResultat,
+    RapportLaboratoireEnAttenteValidation, RapportLaboratoireEnchPrintedCert, rapportActiviteCQ
+)
+from .tasks import (
+    export_reception_rapports_to_xlsx, generate_certificates_pdf_task,
+    generate_impression_report_task,
+)
+from .impression_report import parse_impression_report_filters
 from .reports import get_report_context
 import os
 import tempfile
@@ -57,49 +83,33 @@ def idempotency_check(key, timeout=10):
     cache.set(key, True, timeout)
     return True
 
+
+def mark_certificate_as_printed(idcargaison):
+    """
+    Mark a certificate as printed without losing the first print date.
+    Returns True when the certificate had already been printed before this call.
+    """
+    today = timezone.now().date()
+    with transaction.atomic():
+        records = ImpressionResultat.objects.select_for_update().filter(idcargaison_id=idcargaison)
+        if not records.exists():
+            ImpressionResultat.objects.create(idcargaison_id=idcargaison, isPrinted=True, printDate=today)
+            return False
+        already_printed = records.filter(isPrinted=True).exists()
+        records.exclude(isPrinted=True).update(isPrinted=True)
+        records.filter(printDate__isnull=True).update(printDate=today)
+        return already_printed
+
 # Methode d'affichage des echantillons a la reception
 @login_required(login_url='login')
+@require_GET
 def affichageenchantillon(request):
-    template = 'labo.html'
-    # Build Entrepôt choices filtered by user's ville affectations
     user = request.user
-    try:
-        # User's allowed villes via AffectationVille
-        user_ville_ids = list(
-            AffectationVille.objects.filter(username_id=user.id).values_list('ville_id', flat=True)
-        )
-    except Exception:
-        user_ville_ids = []
-
-    # Import Entrepot model from enreg app if not already
-    try:
-        from enreg.models import Entrepot
-    except Exception:
-        Entrepot = None
-
-    entrepots_qs = []
-    if Entrepot:
-        entrepots_qs = Entrepot.objects.filter(ville_id__in=user_ville_ids).order_by('nomentrepot')
-
-    selected_entrepot_id = request.GET.get('entrepot_id', 'all')
-
-    # Determine if any filter has been applied to control table visibility
-    has_filters_applied = False
-    if (
-            selected_entrepot_id not in (None, '', 'all') or
-            (request.GET.get('num_dossier') or '').strip() or
-            (request.GET.get('num_re') or '').strip() or
-            (request.GET.get('immatriculation') or '').strip() or
-            (request.GET.get('qrcode') or '').strip()
-    ):
-        has_filters_applied = True
-
-    context = {
-        "entrepots": entrepots_qs,
-        "selected_entrepot_id": selected_entrepot_id,
-        "has_filters_applied": has_filters_applied,
-    }
-    return render(request, template, context)
+    if user.role_id not in (1, 4):
+        return JsonResponse({"success": False, "error": "Accès refusé."}, status=403)
+    allowed_villes = AffectationVille.objects.filter(username_id=user.pk).values('ville_id')
+    entrepots = Entrepot.objects.filter(ville_id__in=allowed_villes).order_by('nomentrepot')
+    return render(request, 'labo.html', {'entrepots': entrepots})
 
 
 # If you use these exceptions elsewhere; otherwise remove try/except blocks
@@ -124,25 +134,79 @@ def affichageenchantillonResponse(request):
         ct = (request.headers.get("Content-Type") or "").lower()
         if "application/json" in ct:
             try:
-                return json.loads(request.body.decode("utf-8") or "{}") or {}
-            except Exception:
-                return {}
+                if len(request.body) > 4096:
+                    raise ValueError('Requête trop volumineuse.')
+                payload = json.loads(request.body.decode("utf-8") or "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError('Filtres invalides.')
+                return payload
+            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                raise ValueError('JSON invalide.') from exc
         # regular form POST
         return request.POST
 
-    params = get_payload()
+    try:
+        params = get_payload()
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
 
     def _s(key, default=""):
         v = params.get(key, default)
         if v is None:
             return default
-        return str(v).strip()
+        if not isinstance(v, (str, int)) or isinstance(v, bool):
+            raise ValueError('Filtre invalide.')
+        value = str(v).strip()
+        if len(value) > 250:
+            raise ValueError('Filtre trop long.')
+        return value
 
-    def _i(key, default=0):
-        try:
-            return int(str(params.get(key, default)).strip())
-        except Exception:
-            return default
+    def _i(key, default=0, maximum=1000000):
+        value = _s(key, str(default))
+        if not value.isascii() or not value.isdecimal() or len(value) > 10:
+            raise ValueError('Pagination invalide.')
+        number = int(value)
+        if number > maximum:
+            raise ValueError('Pagination trop élevée.')
+        return number
+
+    try:
+        entrepot_name = _s("entrepot")
+        num_dossier = _s("num_dossier")
+        num_re = _s("num_re")
+        immat = _s("immatriculation")
+        qrcode = _s("qrcode")
+        f = _s("f")
+        search_value = _s("search") or _s("search[value]")
+        entrepot_id_param = _s("entrepot_id")
+        order_col = _s("order[0][column]") or _s("sort")
+        order_dir = (_s("order[0][dir]") or _s("dir", "desc")).lower()
+        if order_dir not in ('asc', 'desc'):
+            raise ValueError('Tri invalide.')
+        def positive_id(value):
+            if not value.isascii() or not value.isdecimal() or len(value) > 10:
+                raise ValueError('Identifiant numérique invalide.')
+            number = int(value)
+            if number < 1 or number > 2147483647:
+                raise ValueError('Identifiant numérique invalide.')
+            return number
+        dossier_number = positive_id(num_dossier) if num_dossier else None
+        re_number = positive_id(num_re) if num_re else None
+        entrepot_id_selected = positive_id(entrepot_id_param) if entrepot_id_param not in ('', 'all', '0') else 0
+        search_number = positive_id(search_value) if search_value.isascii() and search_value.isdecimal() else None
+        f_number = positive_id(f) if f.isascii() and f.isdecimal() else None
+        start = _i('start', 0, 100000)
+        length = _i('length', 10, 200)
+        if 'page' in params or 'page_size' in params:
+            page = _i('page', 1, 1000)
+            length = _i('page_size', 10, 200)
+            if page < 1 or length < 1:
+                raise ValueError('Pagination invalide.')
+            start = (page - 1) * length
+        if not any((entrepot_name, num_dossier, num_re, immat, qrcode, f, search_value, entrepot_id_selected)):
+            raise ValueError('Appliquez au moins un filtre.')
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
 
     # 1. Optimize scoping: Pre-fetch allowed entrepôt IDs to avoid deep joins in the main query
     allowed_entrepot_ids = Entrepot.objects.filter(
@@ -161,34 +225,15 @@ def affichageenchantillonResponse(request):
     # Filters (POST only)
     # ---------------------------
     # Accept both new keys and legacy keys (so frontend variations still work)
-    entrepot_name = _s("entrepot")  # legacy text
-    num_dossier = _s("num_dossier")
-    num_re = _s("num_re")
-    immat = _s("immatriculation")
-    qrcode = _s("qrcode")
-    f = _s("f")
-
-    entrepot_id_param = _s("entrepot_id")
-    try:
-        entrepot_id_selected = int(entrepot_id_param) if entrepot_id_param not in ("", "all", "0") else 0
-    except Exception:
-        entrepot_id_selected = 0
-
     # 3. Apply Filters (using exact matches for numeric fields where possible)
     if entrepot_name:
         qs = qs.filter(nom_entrepot__iexact=entrepot_name)
 
     if num_dossier:
-        if num_dossier.isdigit():
-            qs = qs.filter(numdos=int(num_dossier))
-        else:
-            qs = qs.filter(numdos__icontains=num_dossier)
+        qs = qs.filter(numdos=dossier_number)
 
     if num_re:
-        if num_re.isdigit():
-            qs = qs.filter(entrepot_echantillon__numrappechauto=int(num_re))
-        else:
-            qs = qs.filter(entrepot_echantillon__numrappechauto__icontains=num_re)
+        qs = qs.filter(entrepot_echantillon__numrappechauto=re_number)
 
     if immat:
         qs = qs.filter(immatriculation__icontains=immat)
@@ -198,23 +243,21 @@ def affichageenchantillonResponse(request):
 
     if f:
         f_q = Q(immatriculation__icontains=f) | Q(declaration__icontains=f)
-        if f.isdigit():
-            f_q |= Q(numdos=int(f))
+        if f_number is not None:
+            f_q |= Q(numdos=f_number)
         qs = qs.filter(f_q)
 
     if entrepot_id_selected > 0:
         qs = qs.filter(entrepot_id=entrepot_id_selected)
 
     # Optional: generic search text (POST key = search)
-    search_value = _s("search") or _s("search[value]")
     if search_value:
         search_q = Q(nom_entrepot__icontains=search_value) | \
                    Q(immatriculation__icontains=search_value) | \
                    Q(nom_produit__icontains=search_value)
 
-        if search_value.isdigit():
-            val = int(search_value)
-            search_q |= Q(numdos=val) | Q(entrepot_echantillon__numrappechauto=val)
+        if search_number is not None:
+            search_q |= Q(numdos=search_number) | Q(entrepot_echantillon__numrappechauto=search_number)
         else:
             search_q |= Q(qrcode__iexact=search_value)
 
@@ -226,9 +269,6 @@ def affichageenchantillonResponse(request):
     # Accept either:
     # - DataTables keys: order[0][column], order[0][dir]
     # - Simple keys: sort, dir
-    order_col = _s("order[0][column]") or _s("sort")
-    order_dir = (_s("order[0][dir]") or _s("dir", "desc")).lower()
-
     ordering_map = {
         "0": "dateheurecargaison",
         "1": "date_echantillon",
@@ -252,7 +292,7 @@ def affichageenchantillonResponse(request):
     if order_dir == "desc":
         order_field = f"-{order_field}"
 
-    qs = qs.order_by(order_field)
+    qs = qs.order_by(order_field, '-pk')
 
     # ---------------------------
     # Pagination (POST only)
@@ -260,17 +300,8 @@ def affichageenchantillonResponse(request):
     # Accept both:
     # - DataTables: start/length
     # - Page style: page/page_size
-    start = max(_i("start", 0), 0)
-    length = _i("length", 10)
-
-    if "page" in params or "page_size" in params:
-        page = max(_i("page", 1), 1)
-        length = _i("page_size", 10)
-        start = (page - 1) * length
-
     if length <= 0:
-        length = 10
-    length = min(length, 200)  # hard cap for safety
+        return JsonResponse({"success": False, "error": "Pagination invalide."}, status=400)
 
     # ---------------------------
     # Build response (fast)
@@ -306,62 +337,69 @@ def affichageenchantillonResponse(request):
 
 
 @login_required(login_url='login')
-@transaction.atomic
+@require_POST
 def receptionechantillon(request):
-    if request.method == 'POST':
-        try:
-            data = json.loads(request.body)
-        except json.JSONDecodeError:
-            return JsonResponse({'success': False, 'error': 'Invalid JSON'}, status=400)
+    user = request.user
+    if user.role_id not in (1, 4):
+        return JsonResponse({'success': False, 'error': 'Accès refusé.'}, status=403)
+    if len(request.body) > 2048:
+        return JsonResponse({'success': False, 'error': 'Requête trop volumineuse.'}, status=400)
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'error': 'JSON invalide.'}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({'success': False, 'error': 'Données invalides.'}, status=400)
+    raw_pk = data.get('idcargaison')
+    pk_text = str(raw_pk) if isinstance(raw_pk, (str, int)) and not isinstance(raw_pk, bool) else ''
+    if not pk_text.isascii() or not pk_text.isdecimal() or len(pk_text) > 10:
+        return JsonResponse({'success': False, 'error': 'Identifiant invalide.'}, status=400)
+    pk = int(pk_text)
+    if pk < 1 or pk > 2147483647:
+        return JsonResponse({'success': False, 'error': 'Identifiant invalide.'}, status=400)
 
-        pk = data.get('idcargaison')
-        if pk is None:
-            return JsonResponse({'success': False, 'error': 'Missing primary key (pk)'}, status=400)
+    allowed_entrepots = Entrepot.objects.filter(
+        ville__affectationville__username_id=user.pk
+    ).values('identrepot')
+    try:
+        with transaction.atomic():
+            cargo = Cargaison.objects.filter(
+                pk=pk, entrepot_id__in=allowed_entrepots
+            ).select_related('entrepot').select_for_update().first()
+            if cargo is None:
+                return JsonResponse({'success': False, 'error': 'Cargaison introuvable.'}, status=404)
+            if cargo.etat != 'Echantillonner':
+                return JsonResponse({'success': False, 'error': 'Échantillon déjà traité.'}, status=409)
+            sample = Entrepot_echantillon.objects.filter(pk=pk).first()
+            if sample is None:
+                return JsonResponse({'success': False, 'error': 'Échantillon introuvable.'}, status=409)
+            if LaboReception.objects.filter(pk=pk).exists():
+                return JsonResponse({'success': False, 'error': 'Échantillon déjà réceptionné.'}, status=409)
 
-        user = request.user
-        role = user.role_id
+            # A city lock serializes both monthly and annual sequence allocation.
+            Ville.objects.select_for_update().get(pk=cargo.entrepot.ville_id)
+            now = timezone.now()
+            numcertificatqualite = numCq(cargo.entrepot.ville_id)
+            codelabo = generate_labo_code(cargo.entrepot.ville_id)
 
-        if role not in (1, 4):
-            return JsonResponse({'success': False, 'error': 'Unauthorized'}, status=401)
-
-        try:
-            # Optimized fetch with select_related to get ville_id in one query
-            c = Cargaison.objects.select_related('entrepot').get(idcargaison=pk)
-            ville_id = c.entrepot.ville_id
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'success': False, 'error': 'Cargaison not found'}, status=404)
-
-        now = timezone.now()
-        
-        # Generate numbers
-        numcertificatqualite = numCq(ville_id)
-        codelabo = generate_labo_code(ville_id)
-
-        # Update Cargaison status
-        c.etat = "Analyse Labo en cours"
-        c.save(update_fields=['etat'])
-
-        # Create LaboReception (triggers denormalization via its save() method)
-        LaboReception.objects.create(
-            idcargaison_id=pk, 
-            codelabo=codelabo,
-            numcertificatqualite=numcertificatqualite, 
-            datereceptionlabo=now
-        )
-
-        UserActivityLog.objects.create(
-            user=user,
-            action="Sample receiving acknowledgement",
-            object_id=str(pk),
-            description=f"User {user.get_full_name()} confirmed reception of sample for record {pk}. Assigned code: {codelabo}",
-        )
-
-        return JsonResponse({
-            'success': True,
-            'codeLabo': codelabo,
-        })
-    else:
-        return JsonResponse({'success': False, 'error': 'Invalid request method'}, status=405)
+            cargo.etat = 'Analyse Labo en cours'
+            cargo.save(update_fields=['etat'])
+            sample.idcargaison = cargo
+            LaboReception.objects.create(
+                idcargaison=sample,
+                codelabo=codelabo,
+                numcertificatqualite=numcertificatqualite,
+                datereceptionlabo=now,
+            )
+            UserActivityLog.objects.create(
+                user=user,
+                action='Sample receiving acknowledgement',
+                object_id=str(pk),
+                description=f'User {user.get_full_name()} confirmed reception of sample for record {pk}. Assigned code: {codelabo}',
+            )
+    except IntegrityError:
+        return JsonResponse({'success': False, 'error': 'Échantillon déjà réceptionné.'}, status=409)
+    return JsonResponse({'success': True, 'codeLabo': codelabo})
 
 
 # Modification echantillone receptionner
@@ -1297,8 +1335,7 @@ class GestionValidation():
         role = user.role_id
         if role in (5, 1, 6):
             request.session['url'] = request.get_full_path()
-            form = RapportLabo()
-            return render(request, 'labo_validation1.html', {'form': form})
+            return render(request, 'labo_validation1.html', {'can_decide': role in (1, 6)})
         else:
             return redirect('logout')
 
@@ -1343,6 +1380,13 @@ class GestionValidation():
         role = user.role_id
 
         if role == 5 or role == 1 or role == 6 or role == "v2":
+            cargaison = Cargaison.objects.get(idcargaison=pk)
+            return render_certificate_pdf_response(
+                cargaison=cargaison,
+                request=request,
+                province=province,
+                date_impression_document=timezone.localdate(),
+            )
             # Récuperation des dates
             cargaison = Cargaison.objects.get(idcargaison=pk)
             if cargaison.date_reception_labo:
@@ -1898,49 +1942,15 @@ class GestionValidation():
     # Fonction affichage des resultats sur Validation 2
     @login_required(login_url='login')
     def affichagetableauvalidation2(request):
-        user = request.user
-        role = user.role_id
-        # Lists for report filters
-        entrepots_list = Entrepot.objects.filter(ville__affectationville__username_id=user.id).order_by('nomentrepot')
-        produits_list = Produit.objects.all().order_by('nomproduit')
-        importateurs_list = Importateur.objects.all().order_by('nomimportateur')
-
-        # KPI: Attente Réception (échantillonnés mais pas encore reçus au labo)
-        # We use a robust filter including both the status and the controlled flag
-        allowed_entrepot_ids = entrepots_list.values_list('identrepot', flat=True)
-        attente_reception_count = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids,
-            date_reception_labo__isnull=True
-        ).filter(Q(etat="Echantillonner") | Q(rapechctrl=1) | Q(date_echantillon__isnull=False)).count()
-
-        # New KPIs: En cours Analyse & Attente Val 2
-        # - En cours Analyse: Reçus, non encore en Val 1, non terminés
-        # - Attente Val 2: Spécifiquement en attente de validation finale
-        en_cours_analyse_count = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids,
-            date_reception_labo__isnull=False
-        ).filter(
-            # Q(etat="En attente Resultat") |
-            Q(etat="Analyse Labo en cours") | 
-            Q(etat="Refaire")
-        ).count()
-
-        attente_val2_count = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids,
-            etat="Validation en cours 2"
-        ).count()
-
-        if role in (5, 1, 6, 10):
-            return render(request, 'labo_validation2.html', {
-                'entrepots_list': entrepots_list,
-                'produits_list': produits_list,
-                'importateurs_list': importateurs_list,
-                'attente_reception_count': attente_reception_count,
-                'en_cours_analyse_count': en_cours_analyse_count,
-                'attente_val2_count': attente_val2_count,
-            })
-        else:
-            return redirect('logout')
+        if request.user.role_id not in (1, 5, 6, 10):
+            return HttpResponse(status=403)
+        return render(request, 'labo_validation2.html', {
+            'entrepots_list': Entrepot.objects.filter(
+                ville__affectationville__username_id=request.user.id
+            ).order_by('nomentrepot').distinct(),
+            'produits_list': Produit.objects.all().order_by('nomproduit'),
+            'can_decide': request.user.role_id in (1, 10),
+        })
 
 
 # Gestion des impression des CQ
@@ -1949,49 +1959,34 @@ class GestionImpressionLabo():
     # Fonction pour affichage tableu impression des certificats
     @login_required(login_url='login')
     def affichagetableauimpression(request):
-        user = request.user
-        id = user.id
-        role = user.role_id
-
-        if role not in (1, 5):
-            return redirect('logout')
-
-        # Leverage denormalized scoping (Consistent with optimized DataTables view)
-        allowed_entrepot_ids = Entrepot.objects.filter(
-            ville__affectationville__username_id=id
-        ).values_list('identrepot', flat=True)
-
-        base_qs = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids,
-        )
-
-        # Robust printed status control using Exists
-        printed_exists = ImpressionResultat.objects.filter(idcargaison=OuterRef('pk'), isPrinted=True)
-        waiting_print_exists = ImpressionResultat.objects.filter(idcargaison=OuterRef('pk')).exclude(isPrinted=True)
-        base_qs = base_qs.annotate(
-            has_been_printed=Exists(printed_exists),
-            is_waiting_print=Exists(waiting_print_exists)
-        )
-
-        cqNotPrinted = base_qs.filter(is_waiting_print=True).count()
-        cqPrinted = base_qs.filter(has_been_printed=True).count()
-
-        # Lists for report filters
-        entrepots_list = Entrepot.objects.filter(identrepot__in=allowed_entrepot_ids).order_by('nomentrepot')
-        # Efficiently get importateurs linked to these cargaisons
-        importateur_ids = base_qs.values_list('importateur_id', flat=True).distinct()
-        importateurs_list = Importateur.objects.filter(idimportateur__in=importateur_ids).order_by('nomimportateur')
-
+        if request.user.role_id not in (1, 5):
+            return HttpResponse(status=403)
         request.session['url'] = request.get_full_path()
-        template = 'labo_impression.html'
+        return render(request, 'labo_impression.html')
 
-        context = {
-            'cqNotPrinted': cqNotPrinted,
-            'cqPrinted': cqPrinted,
-            'entrepots_list': entrepots_list,
-            'importateurs_list': importateurs_list,
-        }
-        return render(request, template, context)
+    @login_required(login_url='login')
+    def archivesImpression(request):
+        if request.user.role_id not in (1, 5):
+            return HttpResponse(status=403)
+        return render(request, 'labo_archives.html')
+
+    @login_required(login_url='login')
+    @require_GET
+    def impressionFilterOptions(request):
+        if request.user.role_id not in (1, 5):
+            return JsonResponse({'message': 'Accès refusé'}, status=403)
+        allowed_warehouses = Entrepot.objects.filter(
+            ville__affectationville__username_id=request.user.id
+        ).values_list('pk', flat=True)
+        importer_ids = Cargaison.objects.filter(
+            entrepot_id__in=allowed_warehouses
+        ).values_list('importateur_id', flat=True).distinct()
+        return JsonResponse({
+            'entrepots': list(Entrepot.objects.filter(pk__in=allowed_warehouses)
+                             .order_by('nomentrepot').values('identrepot', 'nomentrepot')),
+            'importateurs': list(Importateur.objects.filter(pk__in=importer_ids)
+                                .order_by('nomimportateur').values('idimportateur', 'nomimportateur')),
+        })
 
     # Fonction de recherche des certificat à imprimer
     @login_required(login_url='login')
@@ -2098,6 +2093,25 @@ class GestionImpressionLabo():
         role = user.role_id
         url = request.session['url']
         if role == 5 or role == 1:
+            a = Cargaison.objects.get(idcargaison=pk)
+            a.impression = "1"
+            a.save(update_fields=['impression'])
+            mark_certificate_as_printed(pk)
+            UserActivityLog.objects.create(
+                user=user,
+                action="Certificat Imprimé (Réimpression)",
+                object_id=str(pk),
+                description=f"Certificat pour cargaison {pk} réimprimé par {user.get_full_name()}."
+            )
+            province = ""
+            if a.entrepot and a.entrepot.ville:
+                province = (a.entrepot.ville.province or "").upper()
+            return render_certificate_pdf_response(
+                cargaison=a,
+                request=request,
+                province=province,
+                date_impression_document=timezone.localdate(),
+            )
             td = datetime.today()
             today = td.date()
 
@@ -2119,6 +2133,9 @@ class GestionImpressionLabo():
             b = Entrepot_echantillon.objects.get(idcargaison=pk)
             c = LaboReception.objects.get(idcargaison=pk)
             d = Resultat.objects.get(idcargaison=pk)
+            ensure_certificate_verification_token(a)
+            certificate_verification_url = get_certificate_verification_url(a, request=request)
+            certificate_qr_data_uri = build_certificate_qr_data_uri(certificate_verification_url)
 
             # Fetching into DBS general results
             numcertificatqualite = c.numcertificatqualite
@@ -2140,8 +2157,8 @@ class GestionImpressionLabo():
             a.impression = "1"
             a.save(update_fields=['impression'])
 
-            # Update ImpressionResultat and log activity
-            ImpressionResultat.objects.filter(idcargaison=pk).update(isPrinted=True, printDate=timezone.now().date())
+            # Keep the original first-print date when reprinting archived certificates
+            mark_certificate_as_printed(pk)
             UserActivityLog.objects.create(
                 user=user,
                 action="Certificat Imprimé (Réimpression)",
@@ -2187,6 +2204,10 @@ class GestionImpressionLabo():
                     'numcertificatqualite': numcertificatqualite,
                     'dateanalyse': dateanalyse,
                     'dateimpression': dateimpression,
+                    'date_resultat': a.date_resultat,
+                    'date_impression_document': timezone.localdate(),
+                    'certificate_verification_url': certificate_verification_url,
+                    'certificate_qr_data_uri': certificate_qr_data_uri,
                     'importateur': importateur,
                     'declarant': declarant,
                     'entrepot': entrepot,
@@ -2256,6 +2277,10 @@ class GestionImpressionLabo():
                         'numcertificatqualite': numcertificatqualite,
                         'dateanalyse': dateanalyse,
                         'dateimpression': dateimpression,
+                        'date_resultat': a.date_resultat,
+                        'date_impression_document': timezone.localdate(),
+                        'certificate_verification_url': certificate_verification_url,
+                        'certificate_qr_data_uri': certificate_qr_data_uri,
                         'importateur': importateur,
                         'declarant': declarant,
                         'entrepot': entrepot,
@@ -2332,6 +2357,10 @@ class GestionImpressionLabo():
                             'numcertificatqualite': numcertificatqualite,
                             'dateanalyse': dateanalyse,
                             'dateimpression': dateimpression,
+                            'date_resultat': a.date_resultat,
+                            'date_impression_document': timezone.localdate(),
+                            'certificate_verification_url': certificate_verification_url,
+                            'certificate_qr_data_uri': certificate_qr_data_uri,
                             'importateur': importateur,
                             'declarant': declarant,
                             'entrepot': entrepot,
@@ -2419,6 +2448,10 @@ class GestionImpressionLabo():
                                 'numcertificatqualite': numcertificatqualite,
                                 'dateanalyse': dateanalyse,
                                 'dateimpression': dateimpression,
+                                'date_resultat': a.date_resultat,
+                                'date_impression_document': timezone.localdate(),
+                                'certificate_verification_url': certificate_verification_url,
+                                'certificate_qr_data_uri': certificate_qr_data_uri,
                                 'importateur': importateur,
                                 'declarant': declarant,
                                 'entrepot': entrepot,
@@ -2478,6 +2511,16 @@ class GestionImpressionLabo():
         id = user.id
         role = user.role_id
         if role == 5 or role == 1 or role == 6 or role == "v2":
+            cargaison = Cargaison.objects.get(idcargaison=pk)
+            province = ""
+            if cargaison.entrepot and cargaison.entrepot.ville:
+                province = (cargaison.entrepot.ville.province or "").upper()
+            return render_certificate_pdf_response(
+                cargaison=cargaison,
+                request=request,
+                province=province,
+                date_impression_document=timezone.localdate(),
+            )
 
             # Récuperation des dates
             cargaison = Cargaison.objects.get(idcargaison=pk)
@@ -3088,28 +3131,26 @@ def saisieResultatParametre(request, pk):
 
 
 @login_required(login_url='login')
+@require_POST
 def validationResulat(request):
-    user = request.user
-    if request.method == 'POST':
-        idcargaison = request.POST.get('idcargaison')
-        if not idcargaison:
-            return JsonResponse({'status': 'error', 'message': 'Missing ID'}, status=400)
-
-        # Efficient update
-        updated = Cargaison.objects.filter(idcargaison=idcargaison).update(etat='Validation en cours 1')
-        
-        if updated:
-            UserActivityLog.objects.create(
-                user=user,
-                action="Test result form confirmation",
-                object_id=str(idcargaison),
-                description=f"User {user.get_full_name()} confirmed results for cargaison {idcargaison}",
-            )
-            return JsonResponse({'status': 'success'})
-        else:
-            return JsonResponse({'status': 'error', 'message': 'Cargaison not found'}, status=404)
-    else:
-        return redirect('analyse')
+    cargaison = _analysis_cargo(request, request.POST.get('idcargaison'))
+    if cargaison is None:
+        return JsonResponse({'message': 'Dossier indisponible'}, status=404)
+    with transaction.atomic():
+        updated = Cargaison.objects.filter(
+            pk=cargaison.pk, etat__in=('Analyse Labo en cours', 'Refaire')
+        ).update(etat='Validation en cours 1', date_resultat=Case(
+            When(date_resultat__isnull=True, then=Value(timezone.now())),
+            default=F('date_resultat'), output_field=models.DateTimeField(),
+        ))
+        if not updated:
+            return JsonResponse({'message': 'Ce dossier a déjà changé d’état.'}, status=409)
+        UserActivityLog.objects.create(
+            user=request.user, action='Test result form confirmation',
+            object_id=str(cargaison.pk),
+            description=f'User {request.user.get_full_name()} confirmed results for cargaison {cargaison.pk}',
+        )
+    return JsonResponse({'status': 'success'})
 
 
 @login_required(login_url='login')
@@ -3126,21 +3167,34 @@ def laboManagementReportKPIs(request):
     if role not in (1, 5, 6, 10):
         return JsonResponse({"success": False, "error": "Accès refusé"}, status=403)
     
-    # Payload for filters
-    def get_payload():
-        ct = (request.headers.get("Content-Type") or "").lower()
-        if "application/json" in ct:
-            try:
-                return json.loads(request.body.decode("utf-8") or "{}") or {}
-            except Exception:
-                return {}
-        return request.POST
-    
-    params = get_payload()
+    try:
+        params = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'error': 'Filtres invalides'}, status=400)
+    if not isinstance(params, dict) and not hasattr(params, 'get'):
+        return JsonResponse({'success': False, 'error': 'Filtres invalides'}, status=400)
     date_range = params.get('date_range')
     entrepot_id = params.get('entrepot_id')
     produit_id = params.get('produit_id')
     importateur_id = params.get('importateur_id')
+
+    for raw_id in (entrepot_id, produit_id, importateur_id):
+        if raw_id not in (None, '', 'all') and _validation_cargo_id(raw_id) is None:
+            return JsonResponse({'success': False, 'error': 'Identifiant de filtre invalide'}, status=400)
+    if not isinstance(date_range, str) or len(date_range) > 24:
+        return JsonResponse({'success': False, 'error': 'Période invalide'}, status=400)
+    try:
+        dates = date_range.split(' to ')
+        if len(dates) not in (1, 2):
+            raise ValueError
+        start_date = datetime.strptime(dates[0], '%Y-%m-%d').date()
+        end_date = datetime.strptime(dates[-1], '%Y-%m-%d').date()
+        if end_date < start_date or (end_date - start_date).days > 366:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({'success': False, 'error': 'Période invalide'}, status=400)
+    start_time = timezone.make_aware(datetime.combine(start_date, time.min))
+    end_time = timezone.make_aware(datetime.combine(end_date + timedelta(days=1), time.min))
 
     # Scoping par entrepôts autorisés
     allowed_entrepot_ids = Entrepot.objects.filter(
@@ -3149,20 +3203,7 @@ def laboManagementReportKPIs(request):
     
     base_qs = Cargaison.objects.filter(entrepot_id__in=allowed_entrepot_ids)
 
-    # Application des filtres
-    if date_range:
-        try:
-            if ' to ' in date_range:
-                start_str, end_str = date_range.split(' to ')
-                start_date = datetime.strptime(start_str, '%Y-%m-%d')
-                end_date = datetime.strptime(end_str, '%Y-%m-%d') + timedelta(days=1)
-                # Utilisation de date_reception_labo pour la période comme demandé
-                base_qs = base_qs.filter(date_reception_labo__range=(start_date, end_date))
-            else:
-                day = datetime.strptime(date_range, '%Y-%m-%d')
-                base_qs = base_qs.filter(date_reception_labo__date=day.date())
-        except (ValueError, AttributeError):
-            pass
+    base_qs = base_qs.filter(date_reception_labo__gte=start_time, date_reception_labo__lt=end_time)
 
     if entrepot_id and entrepot_id != 'all':
         base_qs = base_qs.filter(entrepot_id=entrepot_id)
@@ -3278,209 +3319,135 @@ def laboManagementReportKPIs(request):
 @login_required(login_url='login')
 @require_POST
 def laboValidationKPIs(request):
-    user_id = request.user.id
+    if request.user.role_id not in (1, 5, 6, 10):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    stage = request.POST.get('stage', 'all')
+    if stage not in ('1', '2', 'all'):
+        return JsonResponse({'message': 'Niveau invalide'}, status=400)
+
     now = timezone.now()
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     yesterday = now - timedelta(days=1)
-
-    # Leverage denormalized scoping
-    allowed_entrepot_ids = Entrepot.objects.filter(
-        ville__affectationville__username_id=user_id
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=request.user.id
     ).values_list('identrepot', flat=True)
+    response = {}
 
-    base_qs = Cargaison.objects.filter(entrepot_id__in=allowed_entrepot_ids)
-
-    # Level 1 Stats (SCE Hydro)
-    lvl1_pending = base_qs.filter(etat="Validation en cours 1").count()
-    lvl1_late = base_qs.filter(etat="Validation en cours 1", date_reception_labo__lt=yesterday).count()
-    
-    # We can't filter Cargaison by UserActivityLog directly (no FK). 
-    # We count the logs for the current user today.
-    lvl1_done_today = UserActivityLog.objects.filter(
-        user_id=user_id,
-        action__icontains="Validation 1",
-        timestamp__gte=today_start
-    ).count()
-
-    # Level 2 Stats (Chef Labo)
-    lvl2_pending = base_qs.filter(etat="Validation en cours 2").count()
-    lvl2_done_today = base_qs.filter(
-        etat="Conforme aux exigences",
-        dateHeureAnalyseLabo__gte=today_start
-    ).count()
-
-    return JsonResponse({
-        'lvl1': {
-            'pending': lvl1_pending,
-            'late': lvl1_late,
-            'done_today': lvl1_done_today,
-        },
-        'lvl2': {
-            'pending': lvl2_pending,
-            'done_today': lvl2_done_today,
+    if stage in ('1', 'all'):
+        level_one = Cargaison.objects.filter(
+            etat='Validation en cours 1', entrepot_id__in=allowed_warehouses
+        ).aggregate(
+            pending=Count('pk'),
+            late=Count('pk', filter=Q(date_reception_labo__lt=yesterday)),
+        )
+        decisions_today = UserActivityLog.objects.filter(
+            user_id=request.user.id,
+            action__in=(
+                'Validation 1: CONFORME', 'Validation 1: NON CONFORME',
+                'Bulk Validation 1: CONFORME', 'Bulk Validation 1: NON CONFORME',
+            ),
+            timestamp__gte=today_start,
+        ).count()
+        response['lvl1'] = {
+            'pending': level_one['pending'],
+            'late': level_one['late'],
+            'done_today': decisions_today,
         }
-    })
+
+    if stage in ('2', 'all'):
+        response['lvl2'] = {
+            'pending': Cargaison.objects.filter(
+                etat='Validation en cours 2', entrepot_id__in=allowed_warehouses
+            ).count(),
+            'done_today': Cargaison.objects.filter(
+                etat__in=('Conforme aux exigences', 'Non conforme aux exigences'),
+                dateHeureAnalyseLabo__gte=today_start,
+                entrepot_id__in=allowed_warehouses,
+            ).count(),
+        }
+    return JsonResponse(response)
 
 
 @login_required(login_url='login')
 @require_POST
 def laboImpressionKPIs(request):
-    user_id = request.user.id
-    
-    # Leverage denormalized scoping
-    allowed_entrepot_ids = Entrepot.objects.filter(
-        ville__affectationville__username_id=user_id
-    ).values_list('identrepot', flat=True)
+    if request.user.role_id not in (1, 5):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    cache_key = f'labo_impression_kpis_{request.user.id}'
+    cached_counts = cache.get(cache_key)
+    if cached_counts is not None:
+        return JsonResponse(cached_counts)
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=request.user.id
+    ).values_list('pk', flat=True)
+    counts = ImpressionResultat.objects.filter(
+        idcargaison__entrepot_id__in=allowed_warehouses
+    ).aggregate(
+        total=Count('idcargaison_id', distinct=True),
+        completed=Count('idcargaison_id', filter=Q(isPrinted=True), distinct=True),
+        remaining=Count('idcargaison_id', filter=Q(isPrinted=False) | Q(isPrinted__isnull=True), distinct=True),
+    )
+    cache.set(cache_key, counts, timeout=15)
+    return JsonResponse(counts)
 
-    base_qs = Cargaison.objects.filter(
-        entrepot_id__in=allowed_entrepot_ids,
-        impressionresultat__isnull=False
-    ).distinct()
 
-    # Robust printed status control using Exists
-    printed_exists = ImpressionResultat.objects.filter(idcargaison=OuterRef('pk'), isPrinted=True)
-    waiting_print_exists = ImpressionResultat.objects.filter(idcargaison=OuterRef('pk')).exclude(isPrinted=True)
-    
-    total = base_qs.count()
-    completed = base_qs.filter(Exists(printed_exists)).count()
-    remaining = base_qs.filter(Exists(waiting_print_exists)).count()
+def _render_validation_details(request, pk, state):
+    cargaison = _validation_scope(request.user, state).only(
+        'idcargaison', 'produit_id', 'code_labo'
+    ).filter(pk=pk).first()
+    if cargaison is None:
+        return HttpResponse('Dossier indisponible', status=404)
 
-    return JsonResponse({
-        'total': total,
-        'completed': completed,
-        'remaining': remaining
+    assignments = AffectationParametre.objects.filter(
+        idproduit_id=cargaison.produit_id
+    ).select_related('idParametre').order_by('id')
+    results = {
+        result.idParametre_id: result
+        for result in ResultatAnalyse.objects.filter(idcargaison_id=cargaison.pk)
+    }
+    details = []
+    status_counts = {'conforme': 0, 'hors_norme': 0, 'en_attente': 0}
+    for assignment in assignments:
+        parameter = assignment.idParametre
+        result = results.get(parameter.pk)
+        is_alpha = parameter.pk in (2, 8, 22)
+        value = (result.valeurResultatChar if is_alpha else result.valeurResultat) if result else None
+        status = 'En attente'
+        if value is not None and value != '':
+            status = 'Conforme'
+            if not is_alpha and ((assignment.valeurMin is not None and value < assignment.valeurMin) or
+                                 (assignment.valeurMax is not None and value > assignment.valeurMax)):
+                status = 'Hors norme'
+        details.append({
+            'name': parameter.nomParametre,
+            'min': assignment.valeurMin,
+            'max': assignment.valeurMax,
+            'value': value,
+            'status': status,
+        })
+        status_counts[{'Conforme': 'conforme', 'Hors norme': 'hors_norme', 'En attente': 'en_attente'}[status]] += 1
+    return render(request, 'laboDetailsResultat.html', {
+        'code_labo': cargaison.code_labo, 'details': details,
+        'status_counts': status_counts,
     })
 
 
 @login_required(login_url='login')
+@require_GET
+@never_cache
 def affichageDetailsResultats(request, pk):
-    try:
-        # Use only needed fields
-        cargaison = Cargaison.objects.only('idcargaison', 'produit_id', 'code_labo').get(idcargaison=pk)
-    except Cargaison.DoesNotExist:
-        return HttpResponse("Cargaison introuvable.", status=404)
-
-    # Fetch parameters linked to this product via AffectationParametre
-    params_qs = (
-        AffectationParametre.objects
-        .filter(idproduit=cargaison.produit_id)
-        .select_related('idParametre')
-        .order_by('id')
-    )
-
-    # Fetch results for this cargaison in a single query
-    results_dict = {
-        r.idParametre_id: r 
-        for r in ResultatAnalyse.objects.filter(idcargaison_id=pk)
-    }
-
-    data_list = []
-    for ap in params_qs:
-        param = ap.idParametre
-        res = results_dict.get(param.idParametre)
-
-        val_num = res.valeurResultat if res else None
-        val_char = res.valeurResultatChar if res else None
-
-        # Clean up based on parameter type (IDs 2, 8, 22 are Alpha)
-        is_alpha = param.idParametre in [2, 8, 22]
-        if is_alpha:
-            val_num = None
-        else:
-            val_char = None
-
-        # Conformance check logic
-        status = "En attente"
-        if val_num is not None:
-            is_out = False
-            if ap.valeurMax is not None and val_num > ap.valeurMax:
-                is_out = True
-            if ap.valeurMin is not None and val_num < ap.valeurMin:
-                is_out = True
-            
-            status = "Hors norme" if is_out else "Conforme"
-        elif val_char:
-            status = "Conforme"
-
-        data_list.append({
-            'codelabo': cargaison.code_labo,
-            'nomParametre': param.nomParametre,
-            'valeurMin': ap.valeurMin,
-            'valeurMax': ap.valeurMax,
-            'valeurResultatChar': val_char,
-            'valeurResultat': val_num,
-            'etatValeur': status
-        })
-
-    table = AffichageDetailResultat(data_list, prefix='_1')
-    # No pagination needed for a single analysis details modal usually, but keeping it if list is long
-    RequestConfig(request, paginate=False).configure(table)
-
-    return render(request, 'laboDetailsResultat.html', {'table': table})
+    if request.user.role_id not in (1, 5, 6):
+        return HttpResponse(status=403)
+    return _render_validation_details(request, pk, 'Validation en cours 1')
 
 
 @login_required(login_url='login')
+@require_GET
+@never_cache
 def affichageDetailsResultatsDroite(request, pk):
-    # Same logic as above, can reuse if exactly identical, 
-    # but often specialized for different validation stages.
-    # For now, optimizing similarly.
-    try:
-        cargaison = Cargaison.objects.only('idcargaison', 'produit_id', 'code_labo').get(idcargaison=pk)
-    except Cargaison.DoesNotExist:
-        return HttpResponse("Cargaison introuvable.", status=404)
-
-    params_qs = (
-        AffectationParametre.objects
-        .filter(idproduit=cargaison.produit_id)
-        .select_related('idParametre')
-        .order_by('id')
-    )
-
-    results_dict = {
-        r.idParametre_id: r 
-        for r in ResultatAnalyse.objects.filter(idcargaison_id=pk)
-    }
-
-    data_list = []
-    for ap in params_qs:
-        param = ap.idParametre
-        res = results_dict.get(param.idParametre)
-
-        val_num = res.valeurResultat if res else None
-        val_char = res.valeurResultatChar if res else None
-
-        # Clean up based on parameter type (IDs 2, 8, 22 are Alpha)
-        is_alpha = param.idParametre in [2, 8, 22]
-        if is_alpha:
-            val_num = None
-        else:
-            val_char = None
-
-        status = "En attente"
-        if val_num is not None:
-            is_out = False
-            if ap.valeurMax is not None and val_num > ap.valeurMax:
-                is_out = True
-            if ap.valeurMin is not None and val_num < ap.valeurMin:
-                is_out = True
-            status = "Hors norme" if is_out else "Conforme"
-        elif val_char:
-            status = "Conforme"
-
-        data_list.append({
-            'codelabo': cargaison.code_labo,
-            'nomParametre': param.nomParametre,
-            'valeurMin': ap.valeurMin,
-            'valeurMax': ap.valeurMax,
-            'valeurResultatChar': val_char,
-            'valeurResultat': val_num,
-            'etatValeur': status
-        })
-
-    table = AffichageDetailResultat(data_list, prefix='_1')
-    RequestConfig(request, paginate=False).configure(table)
-
-    return render(request, 'laboDetailsResultatDroite.html', {'table': table})
+    if request.user.role_id not in (1, 5, 6, 10):
+        return HttpResponse(status=403)
+    return _render_validation_details(request, pk, 'Validation en cours 2')
 
 
 @login_required(login_url='login')
@@ -4019,1134 +3986,639 @@ def receptionRapportsResponseFiltres(request):
 
 
 ### Ajax Handlers
+def _validation_scope(user, state):
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=user.id
+    ).values_list('identrepot', flat=True)
+    return Cargaison.objects.filter(etat=state, entrepot_id__in=allowed_warehouses)
+
+
+def _validation_cargo_id(raw_id):
+    try:
+        value = int(raw_id)
+    except (TypeError, ValueError):
+        return None
+    return value if 0 < value <= 2147483647 else None
+
+
+def _validation_bulk_ids(request):
+    raw_ids = request.POST.getlist('selectedRowIds[]')
+    if not raw_ids or len(raw_ids) > 100:
+        return None
+    ids = [_validation_cargo_id(raw_id) for raw_id in raw_ids]
+    if any(value is None for value in ids) or len(set(ids)) != len(ids):
+        return None
+    return ids
+
+
+def _validation1_decision(request, decision):
+    if request.user.role_id not in (1, 6):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    cargo_id = _validation_cargo_id(request.POST.get('idcargaison'))
+    if cargo_id is None:
+        return JsonResponse({'message': 'Dossier invalide'}, status=400)
+    with transaction.atomic():
+        changes = {'etat': 'Refaire'} if decision == 'refaire' else {
+            'etat': 'Validation en cours 2',
+            'conformite': 'Conforme aux exigences' if decision == 'conforme' else 'Non conforme aux exigences',
+            'impression': False,
+        }
+        updated = _validation_scope(request.user, 'Validation en cours 1').filter(pk=cargo_id).update(**changes)
+        if not updated:
+            return JsonResponse({'message': 'Dossier indisponible ou déjà traité'}, status=409)
+        UserActivityLog.objects.create(
+            user=request.user,
+            action={'refaire': 'Validation: Request Re-analysis',
+                    'conforme': 'Validation 1: CONFORME',
+                    'nonconforme': 'Validation 1: NON CONFORME'}[decision],
+            object_id=str(cargo_id),
+            description=f'Cargaison {cargo_id}: validation niveau 1 ({decision}).',
+        )
+    return JsonResponse({'status': 'success', 'updated': 1})
+
+
+def _validation1_bulk_decision(request, decision):
+    if request.user.role_id not in (1, 6):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    ids = _validation_bulk_ids(request)
+    if ids is None:
+        return JsonResponse({'message': 'Sélection invalide (100 dossiers maximum)'}, status=400)
+    with transaction.atomic():
+        queryset = _validation_scope(request.user, 'Validation en cours 1').select_for_update().filter(pk__in=ids)
+        available_ids = list(queryset.values_list('pk', flat=True))
+        if len(available_ids) != len(ids):
+            return JsonResponse({'message': 'La sélection contient un dossier indisponible ou déjà traité'}, status=409)
+        changes = {'etat': 'Refaire'} if decision == 'refaire' else {
+            'etat': 'Validation en cours 2',
+            'conformite': 'Conforme aux exigences' if decision == 'conforme' else 'Non conforme aux exigences',
+            'impression': False,
+        }
+        Cargaison.objects.filter(pk__in=available_ids, etat='Validation en cours 1').update(**changes)
+        UserActivityLog.objects.create(
+            user=request.user,
+            action={'refaire': 'Bulk Validation: REFAIRE',
+                    'conforme': 'Bulk Validation 1: CONFORME',
+                    'nonconforme': 'Bulk Validation 1: NON CONFORME'}[decision],
+            description=f'User processed {len(ids)} samples at level 1 ({decision}). IDs: {", ".join(map(str, ids))}',
+        )
+    return JsonResponse({'status': 'success', 'updated': len(ids)})
+
+
 @login_required(login_url='login')
 @require_POST
 def refaireAjx(request):
-    user = request.user
-    role = user.role_id
-    if role in (1, 6, 10):
-        idcargaison = request.POST.get('idcargaison')
-        if not idcargaison:
-            return JsonResponse({'status': 'failure', 'message': 'Missing idcargaison'}, status=400)
-
-        try:
-            # Efficient update
-            updated = Cargaison.objects.filter(idcargaison=idcargaison).update(etat="Refaire")
-            
-            if updated:
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Validation: Request Re-analysis",
-                    object_id=str(idcargaison),
-                    description=f"Cargaison {idcargaison}: User requested re-analysis.",
-                )
-                return JsonResponse({'status': 'success', 'message': 'Cargaison marked as REFAIRE'})
-            else:
-                return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
-
+    if request.user.role_id not in (1, 6, 10):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    cargo_id = _validation_cargo_id(request.POST.get('idcargaison'))
+    if cargo_id is None:
+        return JsonResponse({'message': 'Dossier invalide'}, status=400)
+    states = ('Validation en cours 1', 'Validation en cours 2') if request.user.role_id == 1 else (
+        ('Validation en cours 1',) if request.user.role_id == 6 else ('Validation en cours 2',)
+    )
+    with transaction.atomic():
+        updated = _validation_scope(request.user, states[0]).filter(pk=cargo_id).update(etat='Refaire')
+        if not updated and len(states) == 2:
+            updated = _validation_scope(request.user, states[1]).filter(pk=cargo_id).update(etat='Refaire')
+        if not updated:
+            return JsonResponse({'message': 'Dossier indisponible ou déjà traité'}, status=409)
+        UserActivityLog.objects.create(
+            user=request.user, action='Validation: Request Re-analysis', object_id=str(cargo_id),
+            description=f'Cargaison {cargo_id}: user requested re-analysis.',
+        )
+    return JsonResponse({'status': 'success', 'updated': 1})
 
 # Validation du responsable Division LABO OCC
 @login_required(login_url='login')
 @require_POST
 def conformeAjx(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 6):
-        idcargaison = request.POST.get('idcargaison')
-        if not idcargaison:
-            return JsonResponse({'status': 'failure', 'message': 'Missing idcargaison'}, status=400)
-
-        try:
-            # Efficient update
-            updated = Cargaison.objects.filter(idcargaison=idcargaison).update(
-                etat="Validation en cours 2",
-                conformite="Conforme aux exigences",
-                impression="0"
-            )
-            
-            if updated:
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Validation 1: CONFORME",
-                    object_id=str(idcargaison),
-                    description=f"Cargaison {idcargaison}: First validation set to CONFORME.",
-                )
-                return JsonResponse({'status': 'success', 'message': 'Cargaison marked as CONFORME'})
-            else:
-                return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
-
+    return _validation1_decision(request, 'conforme')
 
 @login_required(login_url='login')
 @require_POST
 def nonconformeAjx(request):
-    user = request.user
-    role = user.role_id
-    if role in (1, 6):
-        idcargaison = request.POST.get('idcargaison')
-        if not idcargaison:
-            return JsonResponse({'status': 'failure', 'message': 'Missing idcargaison'}, status=400)
-
-        try:
-            # Efficient update
-            updated = Cargaison.objects.filter(idcargaison=idcargaison).update(
-                etat="Validation en cours 2",
-                conformite="Non conforme aux exigences",
-                impression="0"
-            )
-            
-            if updated:
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Validation 1: NON CONFORME",
-                    object_id=str(idcargaison),
-                    description=f"Cargaison {idcargaison}: First validation set to NON CONFORME.",
-                )
-                return JsonResponse({'status': 'success', 'message': 'Cargaison marked as NON CONFORME'})
-            else:
-                return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
-
+    return _validation1_decision(request, 'nonconforme')
 
 @login_required(login_url='login')
 @require_POST
 def affichagetableauvalidation1Response(request):
-    user = request.user
-    id = user.id
-    role = user.role_id
-    if role in (5, 1, 6):
-        def get_payload():
-            ct = (request.headers.get("Content-Type") or "").lower()
-            if "application/json" in ct:
-                try:
-                    return json.loads(request.body.decode("utf-8") or "{}") or {}
-                except Exception:
-                    return {}
-            return request.POST
-
-        params = get_payload()
-
-        # 1. Optimize allowed Entrepots (Denormalized scoping)
-        allowed_entrepot_ids = Entrepot.objects.filter(
-            ville__affectationville__username_id=id
-        ).values_list('identrepot', flat=True)
-
-        # 2. Base QuerySet
-        qs = Cargaison.objects.filter(
-            etat="Validation en cours 1",
-            entrepot_id__in=allowed_entrepot_ids,
-        )
-
-        # recordsTotal for DataTables
-        recordsTotal = qs.count()
-
-        # 3. Global search (leveraging denormalized fields and index-friendly queries)
-        search_value = params.get('search', {}).get('value') if isinstance(params.get('search'), dict) else params.get('search[value]')
-        search_value = search_value or params.get('q')
-        
-        if search_value:
-            search_q = Q(nom_importateur__icontains=search_value) | \
-                       Q(nom_entrepot__icontains=search_value) | \
-                       Q(nom_produit__icontains=search_value) | \
-                       Q(immatriculation__icontains=search_value)
-            
-            if search_value.isdigit():
-                val = int(search_value)
-                search_q |= Q(code_labo=val) | Q(num_certificat_qualite=val)
-                
-            qs = qs.filter(search_q)
-
-        # recordsFiltered for DataTables
-        recordsFiltered = qs.count()
-
-        # 4. Final projection and ordering
-        qs = qs.values(
-            'idcargaison',
-            'date_reception_labo',
-            'nom_importateur',
-            'nom_entrepot',
-            'code_labo',
-            'num_certificat_qualite',
-            'nom_produit'
-        ).order_by('-date_reception_labo')
-
-        # 5. Pagination
-        draw = int(params.get('draw', 1))
+    if request.user.role_id not in (1, 5, 6):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    params = request.POST
+    try:
+        draw = int(params.get('draw', 0))
         start = int(params.get('start', 0))
         length = int(params.get('length', 10))
+    except (TypeError, ValueError):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    if not (0 <= draw <= 2147483647 and 0 <= start <= 1000000 and 1 <= length <= 100):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    search_value = (params.get('search[value]') or '').strip()
+    if len(search_value) > 100:
+        return JsonResponse({'message': 'Recherche trop longue'}, status=400)
 
-        if length <= 0:
-            return JsonResponse({
-                'data': [],
-                'draw': draw,
-                'recordsTotal': recordsTotal,
-                'recordsFiltered': recordsFiltered,
-            })
-
-        # Paging using direct slice for performance
-        data = list(qs[start:start+length])
-
-        # 6. Key mapping for frontend compatibility
-        for r in data:
-            dt = r.pop("date_reception_labo", None)
-            r["entrepot_echantillon__laboreception__datereceptionlabo__date"] = dt.date() if dt and hasattr(dt, 'date') else dt
-            
-            r["importateur__nomimportateur"] = r.pop("nom_importateur", None)
-            r["entrepot__nomentrepot"] = r.pop("nom_entrepot", None)
-            r["entrepot_echantillon__laboreception__codelabo"] = r.pop("code_labo", None)
-            r["entrepot_echantillon__laboreception__numcertificatqualite"] = r.pop("num_certificat_qualite", None)
-            r["produit__nomproduit"] = r.pop("nom_produit", None)
-
-        return JsonResponse({
-            'data': data,
-            'draw': draw,
-            'recordsTotal': recordsTotal,
-            'recordsFiltered': recordsFiltered,
-        })
+    queryset = _validation_scope(request.user, 'Validation en cours 1')
+    records_total = queryset.count()
+    if search_value:
+        if search_value.isascii() and search_value.isdecimal():
+            queryset = queryset.filter(
+                Q(code_labo=int(search_value)) | Q(num_certificat_qualite=int(search_value))
+            ) if len(search_value) <= 10 and int(search_value) <= 2147483647 else queryset.none()
+        else:
+            queryset = queryset.filter(
+                Q(nom_importateur__istartswith=search_value) |
+                Q(nom_entrepot__istartswith=search_value) |
+                Q(nom_produit__istartswith=search_value) |
+                Q(immatriculation__istartswith=search_value)
+            )
+        records_filtered = queryset.count()
     else:
-        return redirect('logout')
+        records_filtered = records_total
+
+    rows = list(queryset.order_by('-date_reception_labo', '-pk').values(
+        'idcargaison', 'date_reception_labo', 'nom_importateur', 'nom_entrepot',
+        'code_labo', 'num_certificat_qualite', 'nom_produit'
+    )[start:start + length])
+    for row in rows:
+        received = row.pop('date_reception_labo')
+        row['entrepot_echantillon__laboreception__datereceptionlabo__date'] = received.date() if received else None
+        row['importateur__nomimportateur'] = row.pop('nom_importateur')
+        row['entrepot__nomentrepot'] = row.pop('nom_entrepot')
+        row['entrepot_echantillon__laboreception__codelabo'] = row.pop('code_labo')
+        row['entrepot_echantillon__laboreception__numcertificatqualite'] = row.pop('num_certificat_qualite')
+        row['produit__nomproduit'] = row.pop('nom_produit')
+    return JsonResponse({
+        'draw': draw, 'data': rows,
+        'recordsTotal': records_total, 'recordsFiltered': records_filtered,
+    })
 
 
 @login_required(login_url='login')
 @require_POST
 def affichagetableauvalidation2Response(request):
-    user = request.user
-    id = user.id
-    role = user.role_id
-    if role in (5, 1, 6, 10):
-        def get_payload():
-            ct = (request.headers.get("Content-Type") or "").lower()
-            if "application/json" in ct:
-                try:
-                    return json.loads(request.body.decode("utf-8") or "{}") or {}
-                except Exception:
-                    return {}
-            return request.POST
-
-        params = get_payload()
-
-        # 1. Optimize allowed Entrepots (Denormalized scoping)
-        allowed_entrepot_ids = Entrepot.objects.filter(
-            ville__affectationville__username_id=id
-        ).values_list('identrepot', flat=True)
-
-        # 2. Base QuerySet
-        qs = Cargaison.objects.filter(
-            etat="Validation en cours 2",
-            entrepot_id__in=allowed_entrepot_ids,
-        )
-
-        # recordsTotal for DataTables
-        recordsTotal = qs.count()
-
-        # 3. Global search (leveraging denormalized fields and index-friendly queries)
-        search_value = params.get('search', {}).get('value') if isinstance(params.get('search'), dict) else params.get('search[value]')
-        search_value = search_value or params.get('q')
-        
-        if search_value:
-            search_q = Q(nom_importateur__icontains=search_value) | \
-                       Q(nom_entrepot__icontains=search_value) | \
-                       Q(nom_produit__icontains=search_value) | \
-                       Q(immatriculation__icontains=search_value)
-            
-            if search_value.isdigit():
-                val = int(search_value)
-                search_q |= Q(code_labo=val) | Q(num_certificat_qualite=val)
-                
-            qs = qs.filter(search_q)
-
-        # recordsFiltered for DataTables
-        recordsFiltered = qs.count()
-
-        # 4. Final projection and ordering
-        qs = qs.values(
-            'idcargaison',
-            'date_reception_labo',
-            'nom_importateur',
-            'nom_entrepot',
-            'code_labo',
-            'num_certificat_qualite',
-            'nom_produit'
-        ).order_by('-date_reception_labo')
-
-        # 5. Pagination
-        draw = int(params.get('draw', 1))
+    if request.user.role_id not in (1, 5, 6, 10):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    params = request.POST
+    try:
+        draw = int(params.get('draw', 0))
         start = int(params.get('start', 0))
         length = int(params.get('length', 10))
+    except (TypeError, ValueError):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    if not (0 <= draw <= 2147483647 and 0 <= start <= 1000000 and 1 <= length <= 100):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    search_value = (params.get('search[value]') or '').strip()
+    if len(search_value) > 100:
+        return JsonResponse({'message': 'Recherche trop longue'}, status=400)
 
-        if length <= 0:
-            return JsonResponse({
-                'data': [],
-                'draw': draw,
-                'recordsTotal': recordsTotal,
-                'recordsFiltered': recordsFiltered,
-            })
-
-        # Paging using direct slice for performance
-        data = list(qs[start:start+length])
-
-        # 6. Key mapping for frontend compatibility
-        for r in data:
-            dt = r.pop("date_reception_labo", None)
-            r["entrepot_echantillon__laboreception__datereceptionlabo__date"] = dt.date() if dt and hasattr(dt, 'date') else dt
-            
-            r["importateur__nomimportateur"] = r.pop("nom_importateur", None)
-            r["entrepot__nomentrepot"] = r.pop("nom_entrepot", None)
-            r["entrepot_echantillon__laboreception__codelabo"] = r.pop("code_labo", None)
-            r["entrepot_echantillon__laboreception__numcertificatqualite"] = r.pop("num_certificat_qualite", None)
-            r["produit__nomproduit"] = r.pop("nom_produit", None)
-
-        return JsonResponse({
-            'data': data,
-            'draw': draw,
-            'recordsTotal': recordsTotal,
-            'recordsFiltered': recordsFiltered,
-        })
+    queryset = _validation_scope(request.user, 'Validation en cours 2')
+    records_total = queryset.count()
+    if search_value:
+        if search_value.isascii() and search_value.isdecimal():
+            queryset = queryset.filter(
+                Q(code_labo=int(search_value)) | Q(num_certificat_qualite=int(search_value))
+            ) if len(search_value) <= 10 and int(search_value) <= 2147483647 else queryset.none()
+        else:
+            queryset = queryset.filter(
+                Q(nom_importateur__istartswith=search_value) |
+                Q(nom_entrepot__istartswith=search_value) |
+                Q(nom_produit__istartswith=search_value) |
+                Q(immatriculation__istartswith=search_value)
+            )
+        records_filtered = queryset.count()
     else:
-        return redirect('logout')
+        records_filtered = records_total
+
+    rows = list(queryset.order_by('-date_reception_labo', '-pk').values(
+        'idcargaison', 'date_reception_labo', 'nom_importateur', 'nom_entrepot',
+        'code_labo', 'num_certificat_qualite', 'nom_produit'
+    )[start:start + length])
+    for row in rows:
+        received = row.pop('date_reception_labo')
+        row['entrepot_echantillon__laboreception__datereceptionlabo__date'] = received.date() if received else None
+        row['importateur__nomimportateur'] = row.pop('nom_importateur')
+        row['entrepot__nomentrepot'] = row.pop('nom_entrepot')
+        row['entrepot_echantillon__laboreception__codelabo'] = row.pop('code_labo')
+        row['entrepot_echantillon__laboreception__numcertificatqualite'] = row.pop('num_certificat_qualite')
+        row['produit__nomproduit'] = row.pop('nom_produit')
+    return JsonResponse({
+        'draw': draw, 'data': rows,
+        'recordsTotal': records_total, 'recordsFiltered': records_filtered,
+    })
+
+
+def _validation2_decision(request, decision):
+    if request.user.role_id not in (1, 10):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    cargo_id = _validation_cargo_id(request.POST.get('idcargaison'))
+    if cargo_id is None:
+        return JsonResponse({'message': 'Dossier invalide'}, status=400)
+    with transaction.atomic():
+        cargo = _validation_scope(request.user, 'Validation en cours 2').select_for_update().filter(pk=cargo_id).first()
+        if cargo is None or ImpressionResultat.objects.filter(idcargaison_id=cargo_id).exists():
+            return JsonResponse({'message': 'Dossier indisponible ou déjà traité'}, status=409)
+        conforming = decision == 'conforme'
+        state = 'Conforme aux exigences' if conforming else 'Non conforme aux exigences'
+        ImpressionResultat.objects.create(idcargaison_id=cargo_id, isConforme=conforming, isPrinted=False)
+        Cargaison.objects.filter(pk=cargo_id).update(
+            etat=state, conformite=state, impression='0', dateHeureAnalyseLabo=timezone.now(),
+        )
+        UserActivityLog.objects.create(
+            user=request.user, action=f'Validation 2: {"CONFORME" if conforming else "NON CONFORME"}',
+            object_id=str(cargo_id), description=f'Cargaison {cargo_id}: validation finale ({decision}).',
+        )
+    return JsonResponse({'status': 'success', 'updated': 1})
 
 
 @login_required(login_url='login')
 @require_POST
 def conformeAjx2(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 10):
-        idcargaison = request.POST.get('idcargaison')
-        if not idcargaison:
-            return JsonResponse({'status': 'failure', 'message': 'Missing idcargaison'}, status=400)
-
-        try:
-            with transaction.atomic():
-                c = Cargaison.objects.select_for_update().get(idcargaison=idcargaison)
-
-                # Check if ImpressionResultat exists for the Cargaison
-                if not ImpressionResultat.objects.filter(idcargaison=c).exists():
-                    now = timezone.now()
-                    ImpressionResultat.objects.create(
-                        isConforme=True,
-                        isPrinted=False,
-                        idcargaison=c
-                    )
-
-                    c.etat = "Conforme aux exigences"
-                    c.conformite = "Conforme aux exigences"
-                    c.impression = "0"
-                    c.dateHeureAnalyseLabo = now
-                    c.save(update_fields=['etat', 'impression', 'conformite', 'dateHeureAnalyseLabo'])
-
-                    UserActivityLog.objects.create(
-                        user=user,
-                        action="Validation 2: CONFORME",
-                        description=f"Cargaison {c.idcargaison}: Final validation set to CONFORME.",
-                    )
-
-                    return JsonResponse({'status': 'success', 'message': 'Cargaison marked as CONFORME'})
-
-                return JsonResponse({'status': 'failure', 'message': 'Impression result already exists'}, status=400)
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
+    return _validation2_decision(request, 'conforme')
 
 
 @login_required(login_url='login')
 @require_POST
 def nonconformeAjx2(request):
-    user = request.user
-    role = user.role_id
-    if role in (1, 10):
-        idcargaison = request.POST.get('idcargaison')
-        if not idcargaison:
-            return JsonResponse({'status': 'failure', 'message': 'Missing idcargaison'}, status=400)
-
-        try:
-            with transaction.atomic():
-                c = Cargaison.objects.select_for_update().get(idcargaison=idcargaison)
-
-                if not ImpressionResultat.objects.filter(idcargaison=c).exists():
-                    now = timezone.now()
-                    ImpressionResultat.objects.create(
-                        isConforme=False,
-                        isPrinted=False,
-                        idcargaison=c
-                    )
-
-                    c.etat = "Non conforme aux exigences"
-                    c.conformite = "Non conforme aux exigences"
-                    c.impression = "0"
-                    c.dateHeureAnalyseLabo = now
-                    c.save(update_fields=['etat', 'impression', 'conformite', 'dateHeureAnalyseLabo'])
-
-                    UserActivityLog.objects.create(
-                        user=user,
-                        action="Validation 2: NON CONFORME",
-                        description=f"Cargaison {c.idcargaison}: Final validation set to NON CONFORME.",
-                    )
-
-                    return JsonResponse({'status': 'success', 'message': 'Cargaison marked as NON CONFORME'})
-
-                return JsonResponse({'status': 'failure', 'message': 'Impression result already exists'}, status=400)
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'status': 'failure', 'message': 'Cargaison not found'}, status=404)
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
+    return _validation2_decision(request, 'nonconforme')
 
 
 @login_required(login_url='login')
 @require_POST
 def responseAffichagetableauimpression(request):
-    user = request.user
-    role = user.role_id
-
-    if role not in (1, 5):
-        return JsonResponse({"error": "Forbidden"}, status=403)
-
-    # Payload reading (unified for JSON and Form data)
-    def get_payload():
-        ct = (request.headers.get("Content-Type") or "").lower()
-        if "application/json" in ct:
-            try:
-                return json.loads(request.body.decode("utf-8") or "{}") or {}
-            except Exception:
-                return {}
-        return request.POST
-
-    params = get_payload()
-
-    # 1. Optimize allowed Entrepots (Denormalized scoping)
-    # Return distinct list to avoid duplicates in case of complex assignments
-    allowed_entrepot_ids = Entrepot.objects.filter(
-        ville__affectationville__username_id=user.id
-    ).values_list('identrepot', flat=True).distinct()
-
-    # 2. Base QuerySet with mandatory filters
-    qs = Cargaison.objects.filter(
-        entrepot_id__in=allowed_entrepot_ids
-    )
-
-    # 3. Optional Filters from toolbar
-    date_start = params.get('date_start')
-    date_end = params.get('date_end')
+    if request.user.role_id not in (1, 5):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    try:
+        params = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'message': 'Filtres invalides'}, status=400)
+    if not hasattr(params, 'get'):
+        return JsonResponse({'message': 'Filtres invalides'}, status=400)
+    try:
+        draw = int(params.get('draw', 0))
+        start = int(params.get('start', 0))
+        length = int(params.get('length', 10))
+    except (TypeError, ValueError):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    if not (0 <= draw <= 2147483647 and 0 <= start <= 1000000 and 1 <= length <= 100):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
     printed_status = params.get('printed_status', 'not_printed')
+    if printed_status not in ('not_printed', 'printed', 'all'):
+        return JsonResponse({'message': 'Statut invalide'}, status=400)
+    search = params.get('search')
+    search_value = search.get('value') if isinstance(search, dict) else params.get('search[value]')
+    search_value = search_value or params.get('q') or ''
+    if not isinstance(search_value, str) or len(search_value) > 100:
+        return JsonResponse({'message': 'Recherche invalide'}, status=400)
+    search_value = search_value.strip()
+    dates = []
+    for name in ('date_start', 'date_end'):
+        value = params.get(name) or ''
+        if not isinstance(value, str) or len(value) > 10:
+            return JsonResponse({'message': 'Date invalide'}, status=400)
+        try:
+            dates.append(datetime.strptime(value, '%Y-%m-%d').date() if value else None)
+        except ValueError:
+            return JsonResponse({'message': 'Date invalide'}, status=400)
+    if dates[0] and dates[1] and dates[0] > dates[1]:
+        return JsonResponse({'message': 'Période invalide'}, status=400)
 
-    # Consistent Date Filtering using the date part of the DateTimeField
-    if date_start:
-        qs = qs.filter(date_reception_labo__date__gte=date_start)
-    if date_end:
-        qs = qs.filter(date_reception_labo__date__lte=date_end)
-
-    # Printed status subquery
-    # 'pk' in OuterRef correctly refers to Cargaison.idcargaison (Primary Key)
-    # Removed order_by as it's not needed for Exists check
-    print_records = ImpressionResultat.objects.filter(
-        idcargaison=OuterRef('pk'), 
-        isPrinted=True
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=request.user.id
+    ).values_list('pk', flat=True)
+    print_ids = ImpressionResultat.objects.values('idcargaison_id')
+    if printed_status == 'not_printed':
+        print_ids = print_ids.exclude(isPrinted=True)
+    elif printed_status == 'printed':
+        print_ids = print_ids.filter(isPrinted=True)
+    base = Cargaison.objects.filter(
+        entrepot_id__in=allowed_warehouses, pk__in=print_ids
     )
-    waiting_print_records = ImpressionResultat.objects.filter(
-        idcargaison=OuterRef('pk')
-    ).exclude(isPrinted=True)
-
-    if printed_status == 'not_printed':
-        qs = qs.filter(Exists(waiting_print_records))
-    elif printed_status == 'printed':
-        qs = qs.filter(Exists(print_records))
-
-    # 4. Global search (leveraging denormalized fields)
-    search_value = params.get('search', {}).get('value') if isinstance(params.get('search'), dict) else params.get('search[value]')
-    search_value = (search_value or params.get('q') or "").strip()
+    records_total = base.count()
+    queryset = base
+    if dates[0]:
+        queryset = queryset.filter(date_reception_labo__gte=timezone.make_aware(datetime.combine(dates[0], time.min)))
+    if dates[1]:
+        queryset = queryset.filter(date_reception_labo__lt=timezone.make_aware(datetime.combine(dates[1] + timedelta(days=1), time.min)))
     if search_value:
-        search_q = Q(code_labo__icontains=search_value) | \
-                   Q(num_certificat_qualite__icontains=search_value) | \
-                   Q(nom_importateur__icontains=search_value) | \
-                   Q(nom_entrepot__icontains=search_value) | \
-                   Q(nom_produit__icontains=search_value) | \
-                   Q(immatriculation__icontains=search_value) | \
-                   Q(nom_frontiere__icontains=search_value)
-        
-        # Also try exact match for numeric fields if it's a number
-        if search_value.isdigit():
-            val = int(search_value)
-            search_q |= Q(code_labo=val) | Q(num_certificat_qualite=val)
-            
-        qs = qs.filter(search_q)
-
-    # Stability: Using a stable ordering to prevent pagination drift
-    # recordsTotal and recordsFiltered for DataTables
-    # recordsTotal represents the base set (restricted by permissions and printed status)
-    if printed_status == 'not_printed':
-        recordsTotal = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids
-        ).filter(Exists(waiting_print_records)).count()
-    elif printed_status == 'printed':
-        recordsTotal = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids
-        ).filter(Exists(print_records)).count()
-    else:
-        # Fallback if no specific status is requested
-        recordsTotal = Cargaison.objects.filter(
-            entrepot_id__in=allowed_entrepot_ids
-        ).count()
-
-    recordsFiltered = qs.count()
-
-    # 5. Final projection and pagination
-    # Added idcargaison to order_by for absolute stability
-    qs = qs.values(
-        'idcargaison',
-        'date_reception_labo',
-        'num_certificat_qualite',
-        'code_labo',
-        'nom_produit',
-        'nom_importateur',
-        'nom_entrepot',
-        'immatriculation'
-    ).order_by('date_reception_labo', 'idcargaison')
-
-    draw = int(params.get('draw', 1))
-    start = int(params.get('start', 0))
-    length = int(params.get('length', 10))
-
-    if length > 0:
-        # Paging using direct slice
-        data = list(qs[start:start+length])
-    else:
-        # Return all records (handles length=-1 for "All")
-        data = list(qs[start:])
-
-    # 6. Formatting result for legacy compatibility
-    for r in data:
-        dt = r.pop("date_reception_labo", None)
-        r["dateReceptionLabo"] = dt.date() if dt and hasattr(dt, 'date') else dt
-        
-        r["codelabo"] = r.pop("code_labo", None)
-        r["numcertificatqualite"] = r.pop("num_certificat_qualite", None)
-        r["nomproduit"] = r.pop("nom_produit", None)
-        r["nomimportateur"] = r.pop("nom_importateur", None)
-        r["nomentrepot"] = r.pop("nom_entrepot", None)
-        r["immatriculation"] = r.pop("immatriculation", None)
-
+        if search_value.isascii() and search_value.isdecimal():
+            if len(search_value) <= 10 and int(search_value) <= 2147483647:
+                queryset = queryset.filter(Q(code_labo=int(search_value)) | Q(num_certificat_qualite=int(search_value)))
+            else:
+                queryset = queryset.none()
+        else:
+            queryset = queryset.filter(
+                Q(nom_importateur__istartswith=search_value) |
+                Q(nom_entrepot__istartswith=search_value) |
+                Q(nom_produit__istartswith=search_value) |
+                Q(immatriculation__istartswith=search_value) |
+                Q(nom_frontiere__istartswith=search_value)
+            )
+    records_filtered = queryset.count() if search_value or any(dates) else records_total
+    rows = list(queryset.order_by('date_reception_labo', 'pk').values(
+        'idcargaison', 'date_reception_labo', 'num_certificat_qualite',
+        'code_labo', 'nom_produit', 'nom_importateur', 'nom_entrepot', 'immatriculation'
+    )[start:start + length])
+    for row in rows:
+        received = row.pop('date_reception_labo')
+        row['dateReceptionLabo'] = received.date() if received else None
+        for source, target in (
+            ('code_labo', 'codelabo'), ('num_certificat_qualite', 'numcertificatqualite'),
+            ('nom_produit', 'nomproduit'), ('nom_importateur', 'nomimportateur'),
+            ('nom_entrepot', 'nomentrepot'),
+        ):
+            row[target] = row.pop(source)
     return JsonResponse({
-        'data': data,
-        'draw': draw,
-        'recordsTotal': recordsTotal,
-        'recordsFiltered': recordsFiltered,
+        'data': rows, 'draw': draw,
+        'recordsTotal': records_total, 'recordsFiltered': records_filtered,
     })
-
 
 
 @login_required(login_url='login')
 @require_POST
 def responseArchivesTableau(request):
-    user = request.user
-    role = user.role_id
+    if request.user.role_id not in (1, 5):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    params = request.POST
+    try:
+        draw = int(params.get('draw', 0))
+        start = int(params.get('start', 0))
+        length = int(params.get('length', 10))
+    except (TypeError, ValueError):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    if not (0 <= draw <= 2147483647 and 0 <= start <= 1000000 and 1 <= length <= 100):
+        return JsonResponse({'message': 'Pagination invalide'}, status=400)
+    code = (params.get('code_labo') or '').strip()
+    certificate = (params.get('num_certificat') or '').strip()
+    search = (params.get('search[value]') or '').strip()
+    if any(len(value) > 100 for value in (code, certificate, search)):
+        return JsonResponse({'message': 'Recherche trop longue'}, status=400)
+    dates = []
+    for name in ('date_start', 'date_end'):
+        value = params.get(name) or ''
+        if len(value) > 10:
+            return JsonResponse({'message': 'Date invalide'}, status=400)
+        try:
+            dates.append(datetime.strptime(value, '%Y-%m-%d').date() if value else None)
+        except ValueError:
+            return JsonResponse({'message': 'Date invalide'}, status=400)
+    if dates[0] and dates[1] and dates[0] > dates[1]:
+        return JsonResponse({'message': 'Période invalide'}, status=400)
+    if not any((code, certificate, search, *dates)):
+        return JsonResponse({'message': 'Ajoutez un critère de recherche'}, status=400)
+    for value in (code, certificate):
+        if value and (not value.isascii() or not value.isdecimal() or len(value) > 10 or int(value) > 2147483647):
+            return JsonResponse({'message': 'Code invalide'}, status=400)
 
-    if role not in (1, 5):
-        return JsonResponse({"error": "Forbidden"}, status=403)
-
-    def get_payload():
-        ct = (request.headers.get("Content-Type") or "").lower()
-        if "application/json" in ct:
-            try:
-                return json.loads(request.body.decode("utf-8") or "{}") or {}
-            except Exception:
-                return {}
-        return request.POST
-
-    params = get_payload()
-
-    # 1. Optimize Scoping (Consistent with main printing table)
-    allowed_entrepot_ids = Entrepot.objects.filter(
-        ville__affectationville__username_id=user.id
-    ).values_list('identrepot', flat=True).distinct()
-
-    # 2. Base QuerySet: Only certificates that have been printed
-    # Optimization: Use Exists on a restricted ImpressionResultat queryset
-    # Removed order_by inside Exists as it's redundant.
-    print_records = ImpressionResultat.objects.filter(
-        idcargaison=OuterRef('pk'), 
-        isPrinted=True
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=request.user.id
+    ).values_list('pk', flat=True)
+    printed = ImpressionResultat.objects.filter(isPrinted=True)
+    if dates[0]:
+        printed = printed.filter(printDate__gte=dates[0])
+    if dates[1]:
+        printed = printed.filter(printDate__lte=dates[1])
+    queryset = Cargaison.objects.filter(
+        entrepot_id__in=allowed_warehouses,
+        pk__in=printed.values('idcargaison_id'),
     )
-
-    qs = Cargaison.objects.filter(
-        entrepot_id__in=allowed_entrepot_ids
-    ).annotate(has_been_printed=Exists(print_records)).filter(has_been_printed=True)
-
-    # 3. Apply Filters
-    code_labo = (params.get('code_labo') or "").strip()
-    num_certificat = (params.get('num_certificat') or "").strip()
-    date_start = params.get('date_start')
-    date_end = params.get('date_end')
-
-    if code_labo:
-        if code_labo.isdigit():
-            qs = qs.filter(code_labo=int(code_labo))
+    if code:
+        queryset = queryset.filter(code_labo=int(code))
+    if certificate:
+        queryset = queryset.filter(num_certificat_qualite=int(certificate))
+    if search:
+        if search.isascii() and search.isdecimal():
+            queryset = queryset.filter(
+                Q(code_labo=int(search)) | Q(num_certificat_qualite=int(search))
+            ) if len(search) <= 10 and int(search) <= 2147483647 else queryset.none()
         else:
-            qs = qs.filter(code_labo__icontains=code_labo)
-    if num_certificat:
-        if num_certificat.isdigit():
-            qs = qs.filter(num_certificat_qualite=int(num_certificat))
-        else:
-            qs = qs.filter(num_certificat_qualite__icontains=num_certificat)
-
-    # Subquery for the latest print date (needed for range filtering and ordering)
-    # Correctly order here to get the LATEST print date if multiple exist (unlikely but safe)
-    latest_print_date = print_records.order_by('-idImpression').values('printDate')[:1]
-    qs = qs.annotate(print_date_val=Subquery(latest_print_date))
-
-    # Date range filtering on printed date (ImpressionResultat.printDate is a DateField)
-    if date_start:
-        qs = qs.filter(print_date_val__gte=date_start)
-    if date_end:
-        qs = qs.filter(print_date_val__lte=date_end)
-
-    # Global search (leveraging denormalized fields)
-    search_value = params.get('search', {}).get('value') if isinstance(params.get('search'), dict) else params.get('search[value]')
-    search_value = (search_value or params.get('q') or "").strip()
-    if search_value:
-        search_q = Q(nom_importateur__icontains=search_value) | \
-                   Q(nom_entrepot__icontains=search_value) | \
-                   Q(nom_produit__icontains=search_value) | \
-                   Q(immatriculation__icontains=search_value) | \
-                   Q(code_labo__icontains=search_value) | \
-                   Q(num_certificat_qualite__icontains=search_value)
-        
-        if search_value.isdigit():
-            val = int(search_value)
-            search_q |= Q(code_labo=val) | Q(num_certificat_qualite=val)
-        else:
-            search_q |= Q(nom_frontiere__icontains=search_value)
-
-        qs = qs.filter(search_q)
-
-    # Stability: Using stable ordering
-    recordsTotal = Cargaison.objects.filter(
-        entrepot_id__in=allowed_entrepot_ids
-    ).annotate(has_been_printed=Exists(print_records)).filter(has_been_printed=True).count()
-    recordsFiltered = qs.count()
-
-    # 4. Final selection and Ordering
-    # Added idcargaison for absolute stability
-    qs = qs.values(
-        'idcargaison',
-        'date_reception_labo',
-        'print_date_val',
-        'num_certificat_qualite',
-        'code_labo',
-        'nom_produit',
-        'nom_importateur',
-        'nom_entrepot',
-        'immatriculation'
-    ).order_by('-print_date_val', '-idcargaison')
-
-    # 5. Pagination
-    draw = int(params.get('draw', 1))
-    start = int(params.get('start', 0))
-    length = int(params.get('length', 10))
-
-    if length > 0:
-        data = list(qs[start:start+length])
-    else:
-        data = []
-
-    # 6. Legacy Key Mapping and Formatting
-    for r in data:
-        dt_reception = r.pop("date_reception_labo", None)
-        r["dateReceptionLabo"] = dt_reception.date() if dt_reception and hasattr(dt_reception, 'date') else dt_reception
-        
-        pdate = r.pop("print_date_val", None)
-        r["impressionresultat__printDate"] = pdate.strftime('%Y-%m-%d') if pdate and hasattr(pdate, 'strftime') else (pdate or "—")
-
-        r["codelabo"] = r.pop("code_labo", None)
-        r["numcertificatqualite"] = r.pop("num_certificat_qualite", None)
-        r["nomproduit"] = r.pop("nom_produit", None)
-        r["nomimportateur"] = r.pop("nom_importateur", None)
-        r["nomentrepot"] = r.pop("nom_entrepot", None)
-        r["immatriculation"] = r.pop("immatriculation", None)
-
-    return JsonResponse({
-        'data': data,
-        'draw': draw,
-        'recordsTotal': recordsTotal,
-        'recordsFiltered': recordsFiltered,
-    })
-
+            queryset = queryset.filter(
+                Q(nom_importateur__istartswith=search) |
+                Q(nom_entrepot__istartswith=search) |
+                Q(nom_produit__istartswith=search) |
+                Q(immatriculation__istartswith=search)
+            )
+    count = queryset.count()
+    latest_print_date = printed.filter(
+        idcargaison_id=OuterRef('pk')
+    ).order_by('-idImpression').values('printDate')[:1]
+    rows = list(queryset.annotate(print_date_val=Subquery(latest_print_date))
+                .order_by('-print_date_val', '-pk').values(
+                    'idcargaison', 'print_date_val', 'code_labo', 'num_certificat_qualite',
+                    'nom_importateur', 'nom_entrepot', 'immatriculation', 'nom_produit',
+                )[start:start + length])
+    for row in rows:
+        row['impressionresultat__printDate'] = row.pop('print_date_val')
+        for source, target in (
+            ('code_labo', 'codelabo'), ('num_certificat_qualite', 'numcertificatqualite'),
+            ('nom_importateur', 'nomimportateur'), ('nom_entrepot', 'nomentrepot'),
+            ('nom_produit', 'nomproduit'),
+        ):
+            row[target] = row.pop(source)
+    return JsonResponse({'data': rows, 'draw': draw,
+                         'recordsTotal': count, 'recordsFiltered': count})
 
 
 @login_required(login_url='login')
+@require_POST
 def responseImpressionReport(request):
-    user = request.user
-    role = user.role_id
-    if role not in (1, 5):
-        return JsonResponse({"error": "Forbidden"}, status=403)
+    if request.user.role_id not in (1, 5):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    try:
+        filters = parse_impression_report_filters(request.POST)
+    except ValueError as exc:
+        return JsonResponse({'message': str(exc)}, status=400)
+    try:
+        task = generate_impression_report_task.delay(request.user.id, filters)
+    except Exception:
+        logger.exception('Impression report dispatch failed')
+        return JsonResponse({'message': 'Impossible de lancer le rapport'}, status=503)
+    cache.set(f'impression_report_owner_{task.id}', request.user.id, timeout=86400)
+    UserActivityLog.objects.create(
+        user=request.user, action='Impression Report Task', object_id=task.id,
+        description=f"Rapport d’impressions {filters['date_start']}–{filters['date_end']} lancé.",
+    )
+    return JsonResponse({'task_id': task.id}, status=202)
 
-    # Scoping
-    allowed_entrepot_ids = Entrepot.objects.filter(
-        ville__affectationville__username_id=user.id
-    ).values_list('identrepot', flat=True)
 
-    # Base query for printed certificates
-    qs = ImpressionResultat.objects.filter(
-        idcargaison__entrepot_id__in=allowed_entrepot_ids,
-        isPrinted=True
-    ).select_related('idcargaison', 'idcargaison__importateur', 'idcargaison__entrepot', 'idcargaison__produit')
+def _user_owns_impression_report(user, task_id):
+    if cache.get(f'impression_report_owner_{task_id}') == user.id:
+        return True
+    return UserActivityLog.objects.filter(
+        user_id=user.id, action='Impression Report Task', object_id=task_id,
+    ).exists()
 
-    # Apply filters
-    date_start = request.GET.get('date_start')
-    date_end = request.GET.get('date_end')
-    importateur_id = request.GET.get('importateur')
-    entrepot_id = request.GET.get('entrepot')
-    export_format = request.GET.get('format', 'pdf')
 
-    # Logic for filtering by activity date (UserActivityLog)
-    if date_start or date_end:
-        log_filter = Q(action__startswith="Certificat Imprimé")
-        pd_filter = Q()
-        if date_start:
-            log_filter &= Q(timestamp__date__gte=date_start)
-            pd_filter &= Q(printDate__gte=date_start)
-        if date_end:
-            log_filter &= Q(timestamp__date__lte=date_end)
-            pd_filter &= Q(printDate__lte=date_end)
-            
-        printed_cids = UserActivityLog.objects.filter(log_filter).values_list('object_id', flat=True).distinct()
-        qs = qs.filter(Q(idcargaison_id__in=list(printed_cids)) | pd_filter)
-    
-    if importateur_id:
-        qs = qs.filter(idcargaison__importateur_id=importateur_id)
-    if entrepot_id:
-        qs = qs.filter(idcargaison__entrepot_id=entrepot_id)
-
-    # Order by date
-    qs = qs.order_by('-printDate', '-idImpression')
-
-    # Prepare data for report
-    data_list = []
-    cargaison_ids = [obj.idcargaison_id for obj in qs]
-    
-    # Batch fetch logs (all logs for context, but we will filter for display)
-    logs = UserActivityLog.objects.filter(
-        action__startswith="Certificat Imprimé",
-        object_id__in=[str(cid) for cid in cargaison_ids]
-    ).select_related('user').order_by('timestamp')
-    
-    from collections import defaultdict
-    logs_by_cid = defaultdict(list)
-    for log in logs:
-        logs_by_cid[log.object_id].append(log)
-
-    # Parse date filters for Python-side filtering
-    ds_dt = datetime.strptime(date_start, '%Y-%m-%d').date() if date_start else None
-    de_dt = datetime.strptime(date_end, '%Y-%m-%d').date() if date_end else None
-
-    for imp in qs:
-        cid_str = str(imp.idcargaison_id)
-        cid_logs = logs_by_cid.get(cid_str, [])
-        
-        # Filter logs for the specific period to show correct print_time and count for the report
-        period_logs = []
-        for l in cid_logs:
-            l_date = l.timestamp.date()
-            if (not ds_dt or l_date >= ds_dt) and (not de_dt or l_date <= de_dt):
-                period_logs.append(l)
-
-        num_prints_total = len(cid_logs)
-        num_prints_period = len(period_logs)
-        
-        if period_logs:
-            # Show the latest print in the requested period
-            last_log = period_logs[-1]
-            print_time = last_log.timestamp
-            printed_by = last_log.user.get_full_name() if last_log.user else "N/A"
-        elif cid_logs:
-            # Fallback if somehow filtered out but has logs (should not happen with qs filtering)
-            last_log = cid_logs[-1]
-            print_time = last_log.timestamp
-            printed_by = last_log.user.get_full_name() if last_log.user else "N/A"
-        else:
-            # Fallback for historical data without logs
-            print_time = datetime.combine(imp.printDate, time.min) if imp.printDate else None
-            printed_by = "N/A"
-            num_prints_total = 1
-
-        data_list.append({
-            'reference': imp.idcargaison.num_certificat_qualite or imp.idcargaison.code_labo,
-            'code_labo': imp.idcargaison.code_labo,
-            'type': imp.idcargaison.nom_produit,
-            'beneficiary': imp.idcargaison.nom_importateur,
-            'fournisseur': imp.idcargaison.nom_importateur,
-            'entrepot': imp.idcargaison.nom_entrepot,
-            'print_time': print_time,
-            'printed_by': printed_by,
-            'status': "Réimprimé" if num_prints_total > 1 else "Imprimé",
-            'num_prints': num_prints_total # Keeping total historical count for context
+@login_required(login_url='login')
+@require_GET
+def impressionReportStatus(request, task_id):
+    if len(task_id) > 100 or request.user.role_id not in (1, 5) or not _user_owns_impression_report(request.user, task_id):
+        return JsonResponse({'message': 'Tâche indisponible'}, status=404)
+    task = AsyncResult(task_id, app=app)
+    state = task.state
+    response = {'state': state, 'phase': 'queued', 'percent': 0, 'message': 'En attente du traitement…'}
+    if state == 'PROGRESS':
+        info = task.info if isinstance(task.info, dict) else {}
+        phase = info.get('phase', 'filtering')
+        response.update({
+            'phase': phase, 'percent': info.get('percent', 0),
+            'message': {
+                'filtering': 'Recherche des impressions…',
+                'loading': 'Préparation des données…',
+                'rendering': 'Création du document…',
+                'saving': 'Enregistrement du fichier…',
+            }.get(phase, 'Génération en cours…'),
         })
+    elif state == 'SUCCESS':
+        result = task.result if isinstance(task.result, dict) else {}
+        if result.get('storage_key'):
+            response.update({
+                'phase': 'ready', 'percent': 100, 'message': 'Rapport prêt.',
+                'format': result.get('format'), 'total': result.get('total', 0),
+                'download_url': reverse('impressionReportDownload', kwargs={'task_id': task_id}),
+            })
+        else:
+            response.update({'state': 'FAILURE', 'phase': 'failed',
+                             'message': result.get('error', 'Le rapport n’a pas pu être généré.')})
+    elif state in ('FAILURE', 'REVOKED'):
+        response.update({'state': 'FAILURE', 'phase': 'failed',
+                         'message': 'Échec de génération. Réessayez avec une période plus courte.'})
+    return JsonResponse(response)
 
-    if export_format == 'xlsx':
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "Certificats Imprimés"
-        headers = ["Référence", "Code Labo", "Type", "Bénéficiaire", "Fournisseur", "Entrepôt", "Date/Heure Impression", "Imprimé par", "Statut", "Nbr Impressions"]
-        ws.append(headers)
-        for row in data_list:
-            ws.append([
-                row['reference'],
-                row['code_labo'],
-                row['type'],
-                row['beneficiary'],
-                row['fournisseur'],
-                row['entrepot'],
-                row['print_time'].strftime('%Y-%m-%d %H:%M') if (row['print_time'] and hasattr(row['print_time'], 'strftime')) else "—",
-                row['printed_by'],
-                row['status'],
-                row['num_prints']
-            ])
-        
-        response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        response['Content-Disposition'] = 'attachment; filename="rapport_impressions.xlsx"'
-        wb.save(response)
-        return response
 
-    else:
-        context = {
-            'data': data_list,
-            'date_start': date_start,
-            'date_end': date_end,
-            'generated_at': timezone.now(),
-            'user': user
-        }
-        return render_to_pdf('report/impression_report.html', context)
-
+@login_required(login_url='login')
+@require_GET
+def impressionReportDownload(request, task_id):
+    if len(task_id) > 100 or request.user.role_id not in (1, 5) or not _user_owns_impression_report(request.user, task_id):
+        return HttpResponse('Document indisponible', status=404)
+    task = AsyncResult(task_id, app=app)
+    if task.state != 'SUCCESS':
+        return HttpResponse('Le rapport n’est pas prêt', status=400)
+    result = task.result if isinstance(task.result, dict) else {}
+    storage_key = result.get('storage_key')
+    extension = result.get('format')
+    if not storage_key or extension not in ('pdf', 'xlsx') or not default_storage.exists(storage_key):
+        return HttpResponse('Fichier introuvable', status=404)
+    content_type = ('application/pdf' if extension == 'pdf'
+                    else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    try:
+        return FileResponse(
+            default_storage.open(storage_key, 'rb'), content_type=content_type,
+            as_attachment=extension != 'pdf' or request.GET.get('inline') != '1',
+            filename=result.get('file_name', f'rapport_impressions.{extension}'),
+        )
+    except Exception:
+        logger.exception('Impression report download failed')
+        return HttpResponse('Téléchargement impossible', status=500)
 
 
 @login_required(login_url='login')
 @require_POST
 def confirm_print(request):
-    user = request.user
-    role = user.role_id
-
-    if role not in (1, 5):
-        return JsonResponse({"status": "failure", "message": "Unauthorized"}, status=403)
-
+    if request.user.role_id not in (1, 5):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
     try:
-        data = json.loads(request.body)
-        selected_ids = data.get('selectedRowIds', [])
-        if not selected_ids:
-            # Fallback for single ID
-            pk = data.get('idcargaison')
-            if pk:
-                selected_ids = [pk]
-
-        if not selected_ids:
-            return JsonResponse({"status": "failure", "message": "No IDs provided"}, status=400)
-
-        # Idempotency and logging
-        for pk in selected_ids:
-            lock_key = f"print_lock_confirm_{pk}_{user.id}"
-            if not idempotency_check(lock_key):
-                logger.warning(f"Duplicate print confirmation request ignored: user={user.username}, pk={pk}")
-                continue
-
-            logger.info(f"Certificate print confirmation: user={user.username}, idcargaison={pk}")
-
-            # Update status
-            ImpressionResultat.objects.filter(idcargaison_id=pk).update(isPrinted=True, printDate=timezone.now().date())
-
-            # Log activity
-            UserActivityLog.objects.create(
-                user=user,
-                action="Certificat Imprimé (Confirmé)",
-                object_id=str(pk),
-                description=f"Impression confirmée via l'interface par {user.get_full_name()}."
-            )
-
-        return JsonResponse({"status": "success", "message": "Processed successfully"})
-    except Exception as e:
-        logger.error(f"Error in confirm_print: {str(e)}", exc_info=True)
-        return JsonResponse({"status": "failure", "message": str(e)}, status=500)
+        payload = json.loads(request.body.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'message': 'Données invalides'}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({'message': 'Données invalides'}, status=400)
+    raw_ids = payload.get('selectedRowIds') or [payload.get('idcargaison')]
+    if not isinstance(raw_ids, list) or not 1 <= len(raw_ids) <= 100:
+        return JsonResponse({'message': 'Sélection invalide'}, status=400)
+    ids = [_validation_cargo_id(value) for value in raw_ids]
+    if any(value is None for value in ids) or len(set(ids)) != len(ids):
+        return JsonResponse({'message': 'Sélection invalide'}, status=400)
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=request.user.id
+    ).values_list('pk', flat=True)
+    eligible_ids = ImpressionResultat.objects.exclude(isPrinted=True).values('idcargaison_id')
+    available = Cargaison.objects.filter(
+        pk__in=ids, entrepot_id__in=allowed_warehouses
+    ).filter(pk__in=eligible_ids).count()
+    if available != len(ids):
+        return JsonResponse({'message': 'Certificat indisponible ou déjà imprimé'}, status=409)
+    for cargo_id in ids:
+        lock_key = f'print_lock_confirm_{cargo_id}_{request.user.id}'
+        if not idempotency_check(lock_key):
+            return JsonResponse({'message': 'Impression déjà en cours'}, status=409)
+        mark_certificate_as_printed(cargo_id)
+        UserActivityLog.objects.create(
+            user=request.user, action='Certificat Imprimé (Confirmé)', object_id=str(cargo_id),
+            description=f'Impression confirmée via l’interface pour la cargaison {cargo_id}.',
+        )
+    cache.delete(f'labo_impression_kpis_{request.user.id}')
+    return JsonResponse({'status': 'success', 'updated': len(ids)})
 
 
 # Fonction pour impression Certificat
 @login_required(login_url='login')
+@require_POST
 def impressioncertificat(request):
     user = request.user
-    role = user.role_id
-
-    # Optimization: Use select_related to get ville and province in one query
+    if user.role_id not in (1, 5):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
     try:
-        aff_ville = AffectationVille.objects.select_related('ville').get(username_id=user.id)
-        ville_id = aff_ville.ville_id
-        province = (aff_ville.ville.province or "").upper()
-    except (AffectationVille.DoesNotExist, AttributeError):
-        return redirect('logout')
+        payload = json.loads(request.body.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'message': 'Données invalides'}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({'message': 'Données invalides'}, status=400)
+    cargo_id = _validation_cargo_id(payload.get('idcargaison'))
+    marks_printed = payload.get('mark_printed', True)
+    if cargo_id is None or not isinstance(marks_printed, bool):
+        return JsonResponse({'message': 'Certificat invalide'}, status=400)
 
-    # Optimization: Fetch signers and lab data in one pass
-    signGauche = None
-    signDroite = None
-    laboratoireData = None
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=user.id
+    ).values_list('pk', flat=True)
+    cargo = Cargaison.objects.filter(
+        pk=cargo_id, entrepot_id__in=allowed_warehouses
+    ).values('idcargaison', 'entrepot__ville_id').first()
+    if cargo is None:
+        return JsonResponse({'message': 'Dossier indisponible'}, status=404)
+    impressions = ImpressionResultat.objects.filter(idcargaison_id=cargo_id)
+    eligible = impressions.exclude(isPrinted=True) if marks_printed else impressions.filter(isPrinted=True)
+    if not eligible.exists():
+        return JsonResponse({'message': 'Certificat indisponible pour cette action'}, status=409)
 
-    affects = AffectationLaboratoire.objects.filter(ville_id=ville_id).select_related('userId', 'idLaboratoire')
-    for aff in affects:
-        if aff.signGauche:
-            signGauche = aff.userId
-        else:
-            signDroite = aff.userId
-            laboratoireData = aff.idLaboratoire
+    city_id = cargo['entrepot__ville_id']
+    assignment = AffectationVille.objects.select_related('ville').filter(
+        username_id=user.id, ville_id=city_id
+    ).first()
+    if assignment is None:
+        return JsonResponse({'message': 'Ville non autorisée'}, status=403)
+    sign_left = sign_right = lab = None
+    for signing in AffectationLaboratoire.objects.filter(ville_id=city_id).select_related('userId', 'idLaboratoire'):
+        if signing.signGauche and sign_left is None:
+            sign_left = signing.userId
+        elif not signing.signGauche and sign_right is None:
+            sign_right = signing.userId
+            lab = signing.idLaboratoire
+    if not sign_left or not sign_right or not lab:
+        return JsonResponse({'message': 'Signataires ou laboratoire non configurés pour cette ville'}, status=400)
 
-    if not signGauche:
-        return JsonResponse({'status': 'failure', 'message': f'Signataire GAUCHE non configuré pour la ville {aff_ville.ville.nomville}.'}, status=400)
-    if not signDroite:
-        return JsonResponse({'status': 'failure', 'message': f'Signataire DROIT non configuré pour la ville {aff_ville.ville.nomville}.'}, status=400)
-    if not laboratoireData:
-        return JsonResponse({'status': 'failure', 'message': f'Données de laboratoire non configurées pour la ville {aff_ville.ville.nomville}.'}, status=400)
+    def signer_data(signer):
+        return {key: getattr(signer, key) for key in ('first_name', 'last_name', 'poste', 'fonction')}
 
-    # Recuperation des donnees liees a l'Impression
-    if request.method == 'POST':
-        dataJson = json.loads(request.body)
-        pk = dataJson.get('idcargaison')
-        
-        # Idempotency check for single print
-        lock_key = f"print_lock_gen_{pk}_{user.id}"
-        if not idempotency_check(lock_key):
-            logger.warning(f"Duplicate print generation request ignored: user={user.username}, pk={pk}")
-            return JsonResponse({'status': 'error', 'message': 'Request already in progress or completed.'})
-
-        logger.info(f"Certificate print generation: user={user.username}, idcargaison={pk}")
-
-        try:
-            # Use select_related and leverage denormalized fields
-            cargaison = Cargaison.objects.select_related(
-                'entrepot_echantillon', 
-                'entrepot_echantillon__laboreception'
-            ).get(idcargaison=pk)
-        except Cargaison.DoesNotExist:
-            return JsonResponse({'status': 'error', 'message': 'Cargaison not found'})
-
-        impressionData = ImpressionResultat.objects.filter(idcargaison_id=pk).first()
-
-        # Extract month/year from denormalized date or related object
-        labo_rec = cargaison.entrepot_echantillon.laboreception
-        mois = labo_rec.datereceptionlabo.month if labo_rec and labo_rec.datereceptionlabo else None
-        annee = labo_rec.datereceptionlabo.year if labo_rec and labo_rec.datereceptionlabo else None
-
-        if role == 5 or role == 1:
-            # Denormalized fields
-            produit = cargaison.nom_produit
-            echantillon = cargaison.entrepot_echantillon
-            laboratoire = labo_rec
-
-            # Optimization: Fetch all analysis results in one query
-            results = ResultatAnalyse.objects.filter(idcargaison=pk).values('idParametre_id', 'valeurResultat', 'valeurResultatChar')
-            res_dict = {r['idParametre_id']: r for r in results}
-
-            # Test pour afficher les differents rapports
-            template = ""
-            data = {
-                'laboratoire': laboratoire,
-                'cargaison': cargaison,
-                'echantillon': echantillon,
-                'annee': annee,
-                'mois': mois,
-                'province': province,
-                'signGauche': signGauche,
-                'signDroite': signDroite,
-                'impressionData': impressionData,
-                'laboratoireData': laboratoireData,
-            }
-
-            if produit == 'GASOIL':
-                template = 'report/Report1/gasoilreport.html'
-
-                # Resultat Gasoil Fetching data from the dictionary
-                data.update({
-                    'couleurastm': res_dict.get(8, {}).get('valeurResultatChar', ''),
-                    'aciditetotal': res_dict.get(1, {}).get('valeurResultat', ''),
-                    'soufre': res_dict.get(34, {}).get('valeurResultat', ''),
-                    'massevolumique': res_dict.get(21, {}).get('valeurResultat', ''),
-                    'massevolumique15': res_dict.get(20, {}).get('valeurResultat', ''),
-                    'distillation': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'distillation10': res_dict.get(11, {}).get('valeurResultat', ''),
-                    'distillation20': res_dict.get(12, {}).get('valeurResultat', ''),
-                    'distillation50': res_dict.get(13, {}).get('valeurResultat', ''),
-                    'distillation90': res_dict.get(15, {}).get('valeurResultat', ''),
-                    'pointinitial': res_dict.get(30, {}).get('valeurResultat', ''),
-                    'pointfinal': res_dict.get(29, {}).get('valeurResultat', ''),
-                    'pointeclair': res_dict.get(25, {}).get('valeurResultat', ''),
-                    'viscosite': res_dict.get(38, {}).get('valeurResultat', ''),
-                    'pointecoulement': res_dict.get(26, {}).get('valeurResultat', ''),
-                    'teneureau': res_dict.get(35, {}).get('valeurResultat', ''),
-                    'sediment': res_dict.get(32, {}).get('valeurResultat', ''),
-                    'indicecetane': res_dict.get(19, {}).get('valeurResultat', ''),
-                    'recuperation362': res_dict.get(10, {}).get('valeurResultat', ''),
-                    'cendre': res_dict.get(3, {}).get('valeurResultat', ''),
-                })
-                
-                try:
-                    corrosion_str = res_dict.get(6, {}).get('valeurResultat', '')
-                    data['corrosion'] = int(corrosion_str) if corrosion_str != '' else ''
-                except (ValueError, TypeError):
-                    data['corrosion'] = ''
-
-            elif produit == 'MOGAS':
-                template = 'report/Report1/mogasreport.html'
-                # Resultat MOGAS Fetching data from the dictionary
-                data.update({
-                    'aspect': res_dict.get(2, {}).get('valeurResultatChar', ''),
-                    'odeur': res_dict.get(22, {}).get('valeurResultatChar', ''),
-                    'couleursaybolt': res_dict.get(8, {}).get('valeurResultatChar', ''),
-                    'soufre': res_dict.get(34, {}).get('valeurResultat', ''),
-                    'distillation': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'pointfinal': res_dict.get(29, {}).get('valeurResultat', ''),
-                    'residu': res_dict.get(31, {}).get('valeurResultat', ''),
-                    'pourcent10': res_dict.get(11, {}).get('valeurResultat', ''),
-                    'pourcent20': res_dict.get(12, {}).get('valeurResultat', ''),
-                    'pourcent50': res_dict.get(13, {}).get('valeurResultat', ''),
-                    'pourcent70': res_dict.get(14, {}).get('valeurResultat', ''),
-                    'pourcent90': res_dict.get(15, {}).get('valeurResultat', ''),
-                    'tensionvapeur': res_dict.get(36, {}).get('valeurResultat', ''),
-                    'difftemperature': res_dict.get(9, {}).get('valeurResultat', ''),
-                    'plomb': res_dict.get(24, {}).get('valeurResultat', ''),
-                    'indiceoctane': res_dict.get(18, {}).get('valeurResultat', ''),
-                    'massevolumique15': res_dict.get(20, {}).get('valeurResultat', ''),
-                })
-                
-                try:
-                    corrosion_str = res_dict.get(7, {}).get('valeurResultat', '')
-                    data['corrosion'] = int(corrosion_str) if corrosion_str != '' else ''
-                except (ValueError, TypeError):
-                    data['corrosion'] = ''
-
-            elif produit == 'JET A1':
-                template = 'report/Report1/jeta1report.html'
-
-                # Resultat JET A1 Fetching data from the dictionary
-                data.update({
-                    'aspect': res_dict.get(2, {}).get('valeurResultatChar', ''),
-                    'couleursaybolt': res_dict.get(8, {}).get('valeurResultatChar', ''),
-                    'aciditetotal': res_dict.get(1, {}).get('valeurResultat', ''),
-                    'soufre': res_dict.get(34, {}).get('valeurResultat', ''),
-                    'soufremercaptan': res_dict.get(33, {}).get('valeurResultat', ''),
-                    'docteurtest': res_dict.get(16, {}).get('valeurResultat', ''),
-                    'distillation': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'pointinitial': res_dict.get(30, {}).get('valeurResultat', ''),
-                    'pointfinal': res_dict.get(29, {}).get('valeurResultat', ''),
-                    'pointfumee': res_dict.get(28, {}).get('valeurResultat', ''),
-                    'pointeclair': res_dict.get(25, {}).get('valeurResultat', ''),
-                    'freezingpoint': res_dict.get(17, {}).get('valeurResultat', ''),
-                    'residu': res_dict.get(31, {}).get('valeurResultat', ''),
-                    'perte': res_dict.get(23, {}).get('valeurResultat', ''),
-                    'massevolumique15': res_dict.get(20, {}).get('valeurResultat', ''),
-                    'viscosite': res_dict.get(37, {}).get('valeurResultat', ''),
-                    'pointinflammabilite': res_dict.get(27, {}).get('valeurResultat', ''),
-                    'teneureau': res_dict.get(35, {}).get('valeurResultat', ''),
-                    'conductivite': res_dict.get(4, {}).get('valeurResultat', ''),
-                    'vol10': res_dict.get(11, {}).get('valeurResultat', ''),
-                    'vol20': res_dict.get(12, {}).get('valeurResultat', ''),
-                    'vol30': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol40': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol50': res_dict.get(13, {}).get('valeurResultat', ''),
-                    'vol60': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol70': res_dict.get(14, {}).get('valeurResultat', ''),
-                    'vol80': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol90': res_dict.get(15, {}).get('valeurResultat', ''),
-                })
-                
-                try:
-                    corrosion_str = res_dict.get(5, {}).get('valeurResultat', '')
-                    data['corrosion'] = int(corrosion_str) if corrosion_str != '' else ''
-                except (ValueError, TypeError):
-                    data['corrosion'] = ''
-
-            elif produit == 'PETROLE LAMPANT':
-                template = 'report/Report1/petrolereport.html'
-
-                # Resultat PETROLE LAMPANT Fetching data from the dictionary
-                data.update({
-                    'aspect': res_dict.get(2, {}).get('valeurResultatChar', ''),
-                    'couleursaybolt': res_dict.get(8, {}).get('valeurResultatChar', ''),
-                    'aciditetotal': res_dict.get(1, {}).get('valeurResultat', ''),
-                    'soufre': res_dict.get(34, {}).get('valeurResultat', ''),
-                    'soufremercaptan': res_dict.get(33, {}).get('valeurResultat', ''),
-                    'docteurtest': res_dict.get(16, {}).get('valeurResultat', ''),
-                    'distillation': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'pointinitial': res_dict.get(30, {}).get('valeurResultat', ''),
-                    'pointfinal': res_dict.get(29, {}).get('valeurResultat', ''),
-                    'pointfumee': res_dict.get(28, {}).get('valeurResultat', ''),
-                    'pointeclair': res_dict.get(25, {}).get('valeurResultat', ''),
-                    'freezingpoint': res_dict.get(17, {}).get('valeurResultat', ''),
-                    'residu': res_dict.get(31, {}).get('valeurResultat', ''),
-                    'perte': res_dict.get(23, {}).get('valeurResultat', ''),
-                    'massevolumique15': res_dict.get(20, {}).get('valeurResultat', ''),
-                    'viscosite': res_dict.get(37, {}).get('valeurResultat', ''),
-                    'pointinflammabilite': res_dict.get(27, {}).get('valeurResultat', ''),
-                    'teneureau': res_dict.get(35, {}).get('valeurResultat', ''),
-                    'conductivite': res_dict.get(4, {}).get('valeurResultat', ''),
-                    'vol10': res_dict.get(11, {}).get('valeurResultat', ''),
-                    'vol20': res_dict.get(12, {}).get('valeurResultat', ''),
-                    'vol30': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol40': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol50': res_dict.get(13, {}).get('valeurResultat', ''),
-                    'vol60': res_dict.get(44, {}).get('valeurResultat', ''),
-                    'vol70': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol80': res_dict.get(100, {}).get('valeurResultat', ''),
-                    'vol90': res_dict.get(15, {}).get('valeurResultat', ''),
-                })
-                
-                try:
-                    corrosion_str = res_dict.get(5, {}).get('valeurResultat', '')
-                    data['corrosion'] = int(corrosion_str) if corrosion_str != '' else ''
-                except (ValueError, TypeError):
-                    data['corrosion'] = ''
-
-            if template:
-                # Render PDF content
-                pdf_content = render_to_pdf_content(template, data)
-                if pdf_content:
-                    # Base64 encode the PDF content
-                    pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
-
-                    # Update isPrinted only after successful generation and encoding
-                    ImpressionResultat.objects.filter(idcargaison=pk).update(isPrinted=True, printDate=timezone.now().date())
-                    
-                    # Log activity
-                    UserActivityLog.objects.create(
-                        user=user,
-                        action="Certificat Imprimé",
-                        object_id=str(pk),
-                        description=f"Certificat pour cargaison {pk} (Produit: {produit}) imprimé par {user.get_full_name()}."
-                    )
-
-                    return JsonResponse({'status': 'success', 'pdf_base64': pdf_base64})
-
-        else:
-            return ('logout')
-    else:
-        return redirect('logout')
-
+    lock_key = f'print_lock_gen_{cargo_id}_{user.id}_{int(marks_printed)}'
+    if not cache.add(lock_key, True, timeout=120):
+        return JsonResponse({'message': 'Impression déjà en cours'}, status=409)
+    try:
+        task = generate_certificates_pdf_task.delay(
+            [str(cargo_id)], (assignment.ville.province or '').upper(),
+            signer_data(sign_left), signer_data(sign_right), lab.denominationLaboratoire,
+            marks_printed=marks_printed, user_id=user.id,
+        )
+    except Exception:
+        cache.delete(lock_key)
+        logger.exception('Single certificate task dispatch failed')
+        return JsonResponse({'message': 'Impossible de lancer la génération'}, status=503)
+    cache.set(f'bulk_print_owner_{task.id}', user.id, timeout=86400)
+    cache.set(f'print_task_lock_{task.id}', lock_key, timeout=86400)
+    UserActivityLog.objects.create(
+        user=user, action='Bulk Certificate Print Task', object_id=task.id,
+        description=f'{"Impression" if marks_printed else "Réimpression"} du certificat {cargo_id} lancée.',
+    )
+    return JsonResponse({'task_id': task.id, 'status': 'queued'}, status=202)
 
 
 # Ajax response
@@ -5310,15 +4782,28 @@ def responseAffichageanalyse(request):
 
 
 # Saisie saisieResultat Ajax
+def _analysis_cargo(request, raw_id):
+    """Limit modal operations to the lab user's assigned warehouses and active work."""
+    try:
+        cargo_id = int(raw_id)
+    except (TypeError, ValueError):
+        return None
+    if cargo_id <= 0 or request.user.role_id not in (1, 5):
+        return None
+    return Cargaison.objects.filter(
+        idcargaison=cargo_id,
+        etat__in=('Analyse Labo en cours', 'Refaire'),
+        entrepot__ville__affectationville__username_id=request.user.id,
+    ).first()
+
+
 @login_required(login_url='login')
 @require_POST
 def saisieResultatAjax(request):
     pk = request.POST.get('idcargaison', '')
-    try:
-        # Use only needed fields from Cargaison
-        cargaison = Cargaison.objects.only('idcargaison', 'nom_produit', 'code_labo', 'produit_id').get(idcargaison=pk)
-    except Cargaison.DoesNotExist:
-        return JsonResponse({'data': [], 'codeLabo': None}, status=404)
+    cargaison = _analysis_cargo(request, pk)
+    if cargaison is None:
+        return JsonResponse({'message': 'Dossier indisponible'}, status=404)
 
     nom_produit = cargaison.nom_produit
     code_labo = cargaison.code_labo
@@ -5361,24 +4846,37 @@ def saisieResultatParametreAjax(request):
     idcargaison = request.POST.get('idcargaison')
     input_value = request.POST.get('inputValue')
 
-    if not all([parametre_id, idcargaison]):
-        return JsonResponse({'status': 'error', 'message': 'Missing parameters'}, status=400)
+    cargaison = _analysis_cargo(request, idcargaison)
+    if cargaison is None:
+        return JsonResponse({'message': 'Dossier indisponible'}, status=404)
+    try:
+        parametre_id = int(parametre_id)
+    except (TypeError, ValueError):
+        return JsonResponse({'message': 'Paramètre invalide'}, status=400)
+    if not AffectationParametre.objects.filter(idproduit_id=cargaison.produit_id, idParametre_id=parametre_id).exists():
+        return JsonResponse({'message': 'Paramètre non affecté à ce produit'}, status=400)
 
     # Determine which field to update based on parametreId
     # Hardcoded IDs 2, 8, 22 use valeurResultatChar (string)
     # Others use valeurResultat (float)
     defaults = {}
-    if parametre_id in ['2', '8', '22']:
-        defaults['valeurResultatChar'] = input_value
+    if parametre_id in (2, 8, 22):
+        if input_value is None or len(input_value.strip()) > 64:
+            return JsonResponse({'message': 'Valeur invalide (64 caractères maximum)'}, status=400)
+        defaults['valeurResultatChar'] = input_value.strip()
+        defaults['valeurResultat'] = None
     else:
         try:
-            # Ensure it's a valid float if it's supposed to be numeric
-            defaults['valeurResultat'] = float(input_value) if input_value else None
-        except ValueError:
-            return JsonResponse({'status': 'error', 'message': 'Invalid numeric value'}, status=400)
+            number = float(input_value) if input_value not in (None, '') else None
+            if number is not None and not math.isfinite(number):
+                raise ValueError
+            defaults['valeurResultat'] = number
+            defaults['valeurResultatChar'] = None
+        except (TypeError, ValueError):
+            return JsonResponse({'message': 'Valeur numérique invalide'}, status=400)
 
     ResultatAnalyse.objects.update_or_create(
-        idcargaison_id=idcargaison,
+        idcargaison_id=cargaison.pk,
         idParametre_id=parametre_id,
         defaults=defaults
     )
@@ -5390,7 +4888,7 @@ def saisieResultatParametreAjax(request):
         description=f"User {user.get_full_name()} input result for param {parametre_id} on cargaison {idcargaison}",
     )
 
-    return JsonResponse({'status': 'success'})
+    return JsonResponse({'status': 'success', 'completed': bool(defaults['valeurResultatChar'] if parametre_id in (2, 8, 22) else defaults['valeurResultat'] is not None)})
 
 
 @login_required(login_url='login')
@@ -5591,64 +5089,48 @@ def echantillonRecusResponse(request):
 
 
 @login_required(login_url='login')
+@require_POST
 def correctionNature(request):
-    if request.method == 'POST':
-        produit_id = request.POST.get('produit')
-        idcargaison = request.POST.get('idcargaison')
-        
-        if not produit_id or not idcargaison:
-            return JsonResponse({"message": "Données manquantes"}, status=400)
-            
-        try:
-            # We need the full object to call save() which handles denormalization
-            c = Cargaison.objects.get(idcargaison=idcargaison)
-            c.produit_id = produit_id
-            c.save() # This will update nom_produit and other fields
-            
-            # Log the change
-            UserActivityLog.objects.create(
-                user=request.user,
-                action="Correction Nature Produit",
-                object_id=str(idcargaison),
-                description=f"User {request.user.get_full_name()} corrected product for cargaison {idcargaison} to product ID {produit_id}."
-            )
-            
-            return JsonResponse({"message": "Changement de produit effectué avec succès"}, status=200)
-        except Cargaison.DoesNotExist:
-            return JsonResponse({"message": "Cargaison introuvable"}, status=404)
-        except Exception as e:
-            return JsonResponse({"message": str(e)}, status=500)
-    else:
-        return JsonResponse({"message": "Méthode non autorisée"}, status=405)
+    cargaison = _analysis_cargo(request, request.POST.get('idcargaison'))
+    if cargaison is None:
+        return JsonResponse({'message': 'Dossier indisponible'}, status=404)
+    form = CorrectionProduit(request.POST)
+    if not form.is_valid():
+        return JsonResponse({'message': 'Sélectionnez un produit valide.'}, status=400)
+    produit = form.cleaned_data['produit']
+    if cargaison.produit_id == produit.pk:
+        return JsonResponse({'message': 'Produit déjà sélectionné', 'changed': False})
+    with transaction.atomic():
+        cargaison.produit = produit
+        cargaison.save()
+        UserActivityLog.objects.create(
+            user=request.user, action='Correction Nature Produit',
+            object_id=str(cargaison.pk),
+            description=f'User {request.user.get_full_name()} corrected product for cargaison {cargaison.pk} to product ID {produit.pk}.',
+        )
+    return JsonResponse({'message': 'Produit corrigé', 'changed': True})
 
 
 @login_required(login_url='login')
+@require_POST
 def clearSaisie(request):
-    if request.method == 'POST':
-        parametreId = request.POST.get('rowId')
-        idcargaison = request.POST.get('idcargaison')
-        
-        if not all([parametreId, idcargaison]):
-            return JsonResponse({'status': 'error', 'message': 'Missing data'}, status=400)
-
-        # Efficient clear (delete or set to null)
-        # Using update allows us to be efficient if the record exists
-        # Hardcoded IDs 2, 8, 22 use valeurResultatChar (string)
-        if parametreId in ['2', '8', '22']:
-            ResultatAnalyse.objects.filter(idcargaison_id=idcargaison, idParametre_id=parametreId).update(valeurResultatChar="")
-        else:
-            ResultatAnalyse.objects.filter(idcargaison_id=idcargaison, idParametre_id=parametreId).update(valeurResultat=None)
-
-        UserActivityLog.objects.create(
-            user=request.user,
-            action="Clear test result",
-            object_id=str(idcargaison),
-            description=f"User {request.user.get_full_name()} cleared result for param {parametreId} on cargaison {idcargaison}",
-        )
-
-        return JsonResponse({'status': 'success'})
-    else:
-        return redirect('logout')
+    cargaison = _analysis_cargo(request, request.POST.get('idcargaison'))
+    if cargaison is None:
+        return JsonResponse({'message': 'Dossier indisponible'}, status=404)
+    try:
+        parametre_id = int(request.POST.get('rowId'))
+    except (TypeError, ValueError):
+        return JsonResponse({'message': 'Paramètre invalide'}, status=400)
+    if not AffectationParametre.objects.filter(idproduit_id=cargaison.produit_id, idParametre_id=parametre_id).exists():
+        return JsonResponse({'message': 'Paramètre non affecté à ce produit'}, status=400)
+    ResultatAnalyse.objects.filter(
+        idcargaison_id=cargaison.pk, idParametre_id=parametre_id
+    ).update(valeurResultat=None, valeurResultatChar=None)
+    UserActivityLog.objects.create(
+        user=request.user, action='Clear test result', object_id=str(cargaison.pk),
+        description=f'User {request.user.get_full_name()} cleared result for param {parametre_id} on cargaison {cargaison.pk}',
+    )
+    return JsonResponse({'status': 'success'})
 
 
 @login_required(login_url='login')
@@ -6360,227 +5842,71 @@ def rapportCqfiltresResponseExport(request):
 @login_required(login_url='login')
 @require_POST
 def bulkConforme1(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 6):
-        selected_ids = request.POST.getlist('selectedRowIds[]')
-        if not selected_ids:
-            return JsonResponse({'status': 'failure', 'message': 'No samples selected'}, status=400)
-
-        try:
-            with transaction.atomic():
-                cargaisons = Cargaison.objects.select_for_update().filter(idcargaison__in=selected_ids)
-                count = cargaisons.count()
-
-                cargaisons.update(
-                    etat="Validation en cours 2",
-                    conformite="Conforme aux exigences",
-                    impression="0"
-                )
-
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Bulk Validation 1: CONFORME",
-                    description=f"User validated {count} samples as CONFORME (Step 1). IDs: {', '.join(selected_ids)}",
-                )
-
-            return JsonResponse({'status': 'success', 'message': f'{count} samples processed.'})
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
-
+    return _validation1_bulk_decision(request, 'conforme')
 
 @login_required(login_url='login')
 @require_POST
 def bulkNonConforme1(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 6):
-        selected_ids = request.POST.getlist('selectedRowIds[]')
-        if not selected_ids:
-            return JsonResponse({'status': 'failure', 'message': 'No samples selected'}, status=400)
-
-        try:
-            with transaction.atomic():
-                cargaisons = Cargaison.objects.select_for_update().filter(idcargaison__in=selected_ids)
-                count = cargaisons.count()
-
-                cargaisons.update(
-                    etat="Validation en cours 2",
-                    conformite="Non conforme aux exigences",
-                    impression="0"
-                )
-
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Bulk Validation 1: NON CONFORME",
-                    description=f"User validated {count} samples as NON CONFORME (Step 1). IDs: {', '.join(selected_ids)}",
-                )
-
-            return JsonResponse({'status': 'success', 'message': f'{count} samples processed.'})
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
-
+    return _validation1_bulk_decision(request, 'nonconforme')
 
 @login_required(login_url='login')
 @require_POST
 def bulkRefaire1(request):
-    user = request.user
-    role = user.role_id
+    return _validation1_bulk_decision(request, 'refaire')
 
-    if role in (1, 6):
-        selected_ids = request.POST.getlist('selectedRowIds[]')
-        if not selected_ids:
-            return JsonResponse({'status': 'failure', 'message': 'No samples selected'}, status=400)
-
-        try:
-            with transaction.atomic():
-                cargaisons = Cargaison.objects.select_for_update().filter(idcargaison__in=selected_ids)
-                count = cargaisons.count()
-
-                cargaisons.update(etat="Refaire")
-
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Bulk Validation: REFAIRE",
-                    description=f"User requested re-analysis for {count} samples. IDs: {', '.join(selected_ids)}",
-                )
-
-            return JsonResponse({'status': 'success', 'message': f'{count} samples marked as REFAIRE.'})
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
+def _validation2_bulk_decision(request, decision):
+    if request.user.role_id not in (1, 10):
+        return JsonResponse({'message': 'Accès refusé'}, status=403)
+    ids = _validation_bulk_ids(request)
+    if ids is None:
+        return JsonResponse({'message': 'Sélection invalide (100 dossiers maximum)'}, status=400)
+    with transaction.atomic():
+        available_ids = list(
+            _validation_scope(request.user, 'Validation en cours 2')
+            .select_for_update().filter(pk__in=ids).values_list('pk', flat=True)
+        )
+        if len(available_ids) != len(ids):
+            return JsonResponse({'message': 'La sélection contient un dossier indisponible ou déjà traité'}, status=409)
+        if decision == 'refaire':
+            Cargaison.objects.filter(pk__in=available_ids).update(etat='Refaire')
+        else:
+            if ImpressionResultat.objects.filter(idcargaison_id__in=available_ids).exists():
+                return JsonResponse({'message': 'La sélection contient un dossier déjà traité'}, status=409)
+            conforming = decision == 'conforme'
+            state = 'Conforme aux exigences' if conforming else 'Non conforme aux exigences'
+            ImpressionResultat.objects.bulk_create([
+                ImpressionResultat(idcargaison_id=cargo_id, isConforme=conforming, isPrinted=False)
+                for cargo_id in available_ids
+            ])
+            Cargaison.objects.filter(pk__in=available_ids).update(
+                etat=state, conformite=state, impression='0', dateHeureAnalyseLabo=timezone.now(),
+            )
+        UserActivityLog.objects.create(
+            user=request.user,
+            action={'conforme': 'Bulk Validation 2: CONFORME',
+                    'nonconforme': 'Bulk Validation 2: NON CONFORME',
+                    'refaire': 'Bulk Validation 2: REFAIRE'}[decision],
+            description=f'Validation niveau 2 ({decision}) de {len(ids)} dossiers. IDs: {", ".join(map(str, ids))}',
+        )
+    return JsonResponse({'status': 'success', 'updated': len(ids)})
 
 
 @login_required(login_url='login')
 @require_POST
 def bulkConforme2(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 10):
-        selected_ids = request.POST.getlist('selectedRowIds[]')
-        if not selected_ids:
-            return JsonResponse({'status': 'failure', 'message': 'No samples selected'}, status=400)
-
-        try:
-            now = timezone.now()
-            with transaction.atomic():
-                cargaisons = Cargaison.objects.select_for_update().filter(idcargaison__in=selected_ids)
-                count = 0
-                processed_ids = []
-
-                for c in cargaisons:
-                    if not ImpressionResultat.objects.filter(idcargaison=c).exists():
-                        ImpressionResultat.objects.create(
-                            isConforme=True,
-                            isPrinted=False,
-                            idcargaison=c
-                        )
-                        c.etat = "Conforme aux exigences"
-                        c.conformite = "Conforme aux exigences"
-                        c.impression = "0"
-                        c.dateHeureAnalyseLabo = now
-                        c.save(update_fields=['etat', 'conformite', 'impression', 'dateHeureAnalyseLabo'])
-                        count += 1
-                        processed_ids.append(str(c.idcargaison))
-
-                if count > 0:
-                    UserActivityLog.objects.create(
-                        user=user,
-                        action="Bulk Validation 2: CONFORME",
-                        description=f"User performed final validation (CONFORME) for {count} samples. IDs: {', '.join(processed_ids)}",
-                    )
-
-            return JsonResponse({'status': 'success', 'message': f'{count} samples validated.'})
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
+    return _validation2_bulk_decision(request, 'conforme')
 
 
 @login_required(login_url='login')
 @require_POST
 def bulkNonConforme2(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 10):
-        selected_ids = request.POST.getlist('selectedRowIds[]')
-        if not selected_ids:
-            return JsonResponse({'status': 'failure', 'message': 'No samples selected'}, status=400)
-
-        try:
-            now = timezone.now()
-            with transaction.atomic():
-                cargaisons = Cargaison.objects.select_for_update().filter(idcargaison__in=selected_ids)
-                count = 0
-                processed_ids = []
-
-                for c in cargaisons:
-                    if not ImpressionResultat.objects.filter(idcargaison=c).exists():
-                        ImpressionResultat.objects.create(
-                            isConforme=False,
-                            isPrinted=False,
-                            idcargaison=c
-                        )
-                        c.etat = "Non conforme aux exigences"
-                        c.conformite = "Non conforme aux exigences"
-                        c.impression = "0"
-                        c.dateHeureAnalyseLabo = now
-                        c.save(update_fields=['etat', 'conformite', 'impression', 'dateHeureAnalyseLabo'])
-                        count += 1
-                        processed_ids.append(str(c.idcargaison))
-
-                if count > 0:
-                    UserActivityLog.objects.create(
-                        user=user,
-                        action="Bulk Validation 2: NON CONFORME",
-                        description=f"User performed final validation (NON CONFORME) for {count} samples. IDs: {', '.join(processed_ids)}",
-                    )
-
-            return JsonResponse({'status': 'success', 'message': f'{count} samples validated.'})
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
+    return _validation2_bulk_decision(request, 'nonconforme')
 
 
 @login_required(login_url='login')
 @require_POST
 def bulkRefaire2(request):
-    user = request.user
-    role = user.role_id
-
-    if role in (1, 10):
-        selected_ids = request.POST.getlist('selectedRowIds[]')
-        if not selected_ids:
-            return JsonResponse({'status': 'failure', 'message': 'No samples selected'}, status=400)
-
-        try:
-            with transaction.atomic():
-                cargaisons = Cargaison.objects.select_for_update().filter(idcargaison__in=selected_ids)
-                count = cargaisons.count()
-
-                cargaisons.update(etat="Refaire")
-
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Bulk Validation 2: REFAIRE",
-                    description=f"User requested re-analysis for {count} samples (Step 2). IDs: {', '.join(selected_ids)}",
-                )
-
-            return JsonResponse({'status': 'success', 'message': f'{count} samples marked as REFAIRE.'})
-        except Exception as e:
-            return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
-    else:
-        return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
+    return _validation2_bulk_decision(request, 'refaire')
 
 
 # Fonction pour impression Certificat
@@ -6594,16 +5920,28 @@ def impressionCertificatBulk(request):
     if role not in (1, 5):
         return JsonResponse({'status': 'failure', 'message': 'Unauthorized'}, status=403)
 
-    selected_ids = request.POST.getlist('selectedRowIds[]')
-    if not selected_ids:
-        return JsonResponse({'status': 'failure', 'message': 'No certificates selected'}, status=400)
+    selected_ids = _validation_bulk_ids(request)
+    if selected_ids is None:
+        return JsonResponse({'message': 'Sélection invalide (100 certificats maximum)'}, status=400)
+    allowed_warehouses = Entrepot.objects.filter(
+        ville__affectationville__username_id=user.id
+    ).values_list('pk', flat=True)
+    pending_ids = ImpressionResultat.objects.exclude(isPrinted=True).values('idcargaison_id')
+    cargos = Cargaison.objects.filter(
+        pk__in=selected_ids, entrepot_id__in=allowed_warehouses
+    ).filter(pk__in=pending_ids).values_list('pk', 'entrepot__ville_id')
+    available = list(cargos)
+    if len(available) != len(selected_ids) or len({city for _, city in available}) != 1:
+        return JsonResponse({'message': 'Sélection indisponible ou répartie sur plusieurs villes'}, status=409)
 
     try:
         # Get user's assigned ville and province
         try:
-            aff_ville = AffectationVille.objects.get(username_id=user.id)
-            ville_id = aff_ville.ville_id
-            ville_obj = Ville.objects.get(idville=ville_id)
+            ville_id = available[0][1]
+            aff_ville = AffectationVille.objects.select_related('ville').filter(username_id=user.id, ville_id=ville_id).first()
+            if aff_ville is None:
+                return JsonResponse({'message': 'Ville non autorisée'}, status=403)
+            ville_obj = aff_ville.ville
             province = (ville_obj.province or "").upper()
         except (AffectationVille.DoesNotExist, Ville.DoesNotExist):
             return JsonResponse({'status': 'failure', 'message': 'User not assigned to a city or city not found.'}, status=400)
@@ -6625,9 +5963,6 @@ def impressionCertificatBulk(request):
             signDroite = affect1.userId
             signGauche = affect2.userId
 
-            print('SIGNATAIRE TESTS')
-            print(f"Signataires configurés: Droite={signDroite}, Gauche={signGauche}")
-            
             lab_data = affect1.idLaboratoire
             lab_name = lab_data.denominationLaboratoire
         except Exception as e:
@@ -6658,7 +5993,7 @@ def impressionCertificatBulk(request):
         logger.info(f"Starting bulk print task for user {user.username} with {len(selected_ids)} certificates")
         try:
             result = generate_certificates_pdf_task.delay(
-                selected_ids, 
+                [str(cargo_id) for cargo_id in selected_ids],
                 province, 
                 sign_gauche_payload, 
                 sign_droite_payload, 
@@ -6666,72 +6001,112 @@ def impressionCertificatBulk(request):
                 user_id=user.id
             )
             logger.info(f"Task started: {result.id}")
+            cache.set(f'bulk_print_owner_{result.id}', user.id, timeout=86400)
+            UserActivityLog.objects.create(
+                user=user, action='Bulk Certificate Print Task', object_id=result.id,
+                description=f'Génération groupée de {len(selected_ids)} certificats lancée.',
+            )
         except Exception as celery_err:
             logger.error(f"Celery task delay failed: {str(celery_err)}")
-            return JsonResponse({'status': 'failure', 'message': f'Celery error: {str(celery_err)}'}, status=500)
+            return JsonResponse({'status': 'failure', 'message': 'Impossible de lancer la génération'}, status=500)
 
         return JsonResponse({'task_id': result.id})
 
     except Exception as e:
-        return JsonResponse({'status': 'failure', 'message': str(e)}, status=500)
+        logger.exception('Bulk certificate generation failed')
+        return JsonResponse({'status': 'failure', 'message': 'Impossible de lancer la génération'}, status=500)
+
+
+def _user_owns_print_task(user, task_id):
+    if cache.get(f'bulk_print_owner_{task_id}') == user.id:
+        return True
+    return UserActivityLog.objects.filter(
+        user_id=user.id, action='Bulk Certificate Print Task', object_id=task_id,
+    ).exists()
 
 
 @login_required(login_url='login')
+@require_GET
 def bulkPrintStatus(request, task_id):
     """
     Poll the status of a bulk print Celery task.
     """
+    if len(task_id) > 100 or request.user.role_id not in (1, 5) or not _user_owns_print_task(request.user, task_id):
+        return JsonResponse({'message': 'Tâche indisponible'}, status=404)
     task = AsyncResult(task_id, app=app)
     state = task.state
+    if state in ('SUCCESS', 'FAILURE', 'REVOKED'):
+        lock_key = cache.get(f'print_task_lock_{task_id}')
+        if lock_key:
+            cache.delete(lock_key)
+            cache.delete(f'print_task_lock_{task_id}')
     
     response_data = {
         'state': state,
         'current': 0,
         'total': 0,
         'percent': 0,
-        'message': '',
-        'result': None
+        'message': 'En attente du traitement…',
+        'phase': 'queued',
+        'failed': 0,
     }
 
     if state == 'PROGRESS':
-        meta = task.info
+        meta = task.info if isinstance(task.info, dict) else {}
+        phase = meta.get('phase', 'rendering')
+        labels = {
+            'preparing': 'Préparation des certificats…',
+            'rendering': 'Génération des pages PDF…',
+            'assembling': 'Assemblage du document…',
+            'saving': 'Enregistrement du PDF…',
+            'finalizing': 'Finalisation des impressions…',
+        }
         response_data.update({
             'current': meta.get('done', 0),
             'total': meta.get('total', 0),
             'percent': meta.get('percent', 0),
-            'message': 'Génération des certificats...'
+            'failed': meta.get('failed', 0),
+            'phase': phase,
+            'message': labels.get(phase, 'Génération en cours…'),
         })
     elif state == 'SUCCESS':
-        result = task.result
+        result = task.result if isinstance(task.result, dict) else {}
         response_data.update({
             'percent': 100,
             'current': result.get('done', 0),
             'total': result.get('total', 0),
-            'message': 'Document prêt.',
-            'result': result,
-            'download_url': reverse('downloadCertificatesBulk', kwargs={'task_id': task_id})
+            'failed': result.get('failed', 0),
+            'phase': 'ready',
+            'message': 'Document prêt.' if result.get('storage_key') else 'Aucun document disponible.',
+            'download_url': reverse('downloadCertificatesBulk', kwargs={'task_id': task_id}) if result.get('storage_key') else None,
         })
-    elif state == 'FAILURE':
+    elif state in ('FAILURE', 'REVOKED'):
+        response_data['state'] = 'FAILURE'
+        response_data['phase'] = 'failed'
         response_data['message'] = 'Échec de génération. Veuillez réessayer.'
+    elif state == 'STARTED':
+        response_data['phase'] = 'preparing'
+        response_data['message'] = 'Préparation des certificats…'
 
     return JsonResponse(response_data)
 
 
 @login_required(login_url='login')
+@require_GET
 def downloadCertificatesBulk(request, task_id):
     """
     Download the generated bulk PDF.
     """
     user = request.user
-    if user.role_id not in (1, 5):
-        return HttpResponse("Non autorisé", status=403)
+    if len(task_id) > 100 or user.role_id not in (1, 5) or not _user_owns_print_task(user, task_id):
+        return HttpResponse("Document indisponible", status=404)
 
     task = AsyncResult(task_id, app=app)
     if task.state != 'SUCCESS':
         return HttpResponse("Le document n'est pas encore prêt ou a échoué.", status=400)
 
     result = task.result
-    if not result or 'storage_key' not in result:
+    if not isinstance(result, dict) or not result.get('storage_key'):
         return HttpResponse("Fichier introuvable.", status=404)
 
     storage_key = result['storage_key']
@@ -6741,9 +6116,12 @@ def downloadCertificatesBulk(request, task_id):
         return HttpResponse("Le fichier n'existe plus.", status=404)
 
     try:
-        file_content = default_storage.open(storage_key).read()
-        response = HttpResponse(file_content, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="{file_name}"'
-        return response
-    except Exception as e:
-        return HttpResponse(f"Erreur: {str(e)}", status=500)
+        return FileResponse(
+            default_storage.open(storage_key, 'rb'),
+            content_type='application/pdf',
+            as_attachment=request.GET.get('inline') != '1',
+            filename=file_name,
+        )
+    except Exception:
+        logger.exception('Bulk certificate download failed')
+        return HttpResponse('Téléchargement impossible', status=500)

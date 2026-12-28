@@ -3,108 +3,765 @@
 {% load l10n %}
 
 {% block content %}
-
 <style>
-  /* Card entrance animation */
-  .card-animated {
-    opacity: 0;
-    transform: translateY(10px);
-    animation: cardFadeUp .55s ease forwards;
-  }
-  @keyframes cardFadeUp { to { opacity: 1; transform: translateY(0); } }
-
-  /* Slight elevation & hover */
-  .card-elevate { transition: transform .18s ease, box-shadow .18s ease; }
-  .card-elevate:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(0,0,0,.08); }
-
-  /* Header glow */
-  .latest-header { position: relative; overflow: hidden; }
-  .latest-header:after{
-    content:"";
-    position:absolute;
-    top:-40%;
-    right:-20%;
-    width:260px;
-    height:260px;
-    background: radial-gradient(circle, rgba(23,162,184,.22) 0%, rgba(23,162,184,0) 70%);
-    pointer-events:none;
-  }
-
-  /* Icon pill */
-  .icon-pill{
-    width:40px;height:40px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    color:#fff;
-    box-shadow: 0 10px 20px rgba(23,162,184,.18);
-  }
-
-  /* Rounded tool buttons */
-  .btn-tool-rounded{
-    width:34px;height:34px;
-    border-radius:10px;
-    border: 1px solid rgba(0,0,0,.06);
-    background: #fff;
-  }
-  .btn-tool-rounded:hover{ background:#f8f9fa; }
-
-  /* Table styling */
-  .latest-table thead th { font-weight: 800; letter-spacing: .2px; }
-  .latest-table tbody tr { transition: background .15s ease; }
-  .latest-table tbody tr:hover { background: rgba(23,162,184,.06) !important; }
-
-  /* Loading overlay */
-  .table-loading-overlay{
-    position:absolute;
-    inset:0;
-    background: rgba(255,255,255,.88);
-    backdrop-filter: blur(2px);
-    z-index: 20;
-    display:none;
-    padding: 16px;
-  }
-  .table-loading-overlay .loading-text{ margin-top: 10px; font-weight: 600; }
-
-  /* Skeleton shimmer rows */
-  .skeleton .sk-row{
-    height: 14px;
-    border-radius: 10px;
-    margin: 10px 0;
-    background: linear-gradient(90deg, #f1f3f5 25%, #e9ecef 37%, #f1f3f5 63%);
-    background-size: 400% 100%;
-    animation: shimmer 1.2s ease infinite;
-  }
-  @keyframes shimmer{
-    0%{ background-position: 100% 0; }
-    100%{ background-position: 0 0; }
-  }
+  /* Compact cargo control board: restrained surfaces, clear operational states. */
+  .ads-dashboard { --ink:#203341; --petrol:#174b61; --muted:#637985; --line:#d7e2e6; --paper:#fff; --mist:#f3f7f8; --amber:#b66a20; color:var(--ink); font-family:"Source Sans Pro",sans-serif; font-variant-numeric:tabular-nums; }
+  .ads-dashboard .container-fluid { width:100%; max-width:none; padding:18px 22px 34px; }
+  .ads-dashboard .card { border:1px solid var(--line) !important; border-radius:9px; box-shadow:none !important; background:var(--paper); margin-bottom:14px !important; overflow:hidden; }
+  .ads-dashboard .card-header { min-height:44px; padding:10px 16px !important; background:var(--paper); border-bottom:1px solid var(--line) !important; }
+  .ads-dashboard .card-header .card-title { color:var(--ink); font-size:1.05rem; line-height:1.3; font-weight:700; }
+  .ads-dashboard .card-header .card-title i { color:var(--petrol) !important; }
+  .ads-dashboard .card-body { padding:14px 16px; }
+  .ads-dashboard .card-footer { padding:0 16px 14px; background:#fff; }
+  .ads-dashboard .card-tools .btn-tool { width:28px; height:28px; border-radius:5px; border:1px solid var(--line); color:var(--muted); padding:0; }
+  .ads-dashboard .dashboard-hero-card { border-top:4px solid var(--petrol) !important; }
+  .ads-dashboard .dashboard-hero-card > .card-body { padding:15px 18px !important; }
+  .ads-dashboard .hero-title { color:var(--ink); font-size:1.55rem; font-weight:700; line-height:1.15; margin-bottom:4px !important; }
+  .ads-dashboard .hero-subtitle { color:var(--muted); font-size:.9rem; margin-bottom:10px !important; }
+  .ads-dashboard .hero-actions .btn { min-height:34px; margin-bottom:0 !important; }
+  .ads-dashboard .btn-modern { border-radius:5px; font-weight:600; padding:6px 12px; box-shadow:none; }
+  .ads-dashboard .btn-primary, .ads-dashboard .btn-info { background:var(--petrol); border-color:var(--petrol); color:#fff; }
+  .ads-dashboard .btn-primary:hover, .ads-dashboard .btn-info:hover { background:#103a4d; border-color:#103a4d; }
+  .ads-dashboard .filter-panel { padding:0; border:0; box-shadow:none; background:transparent; }
+  .ads-dashboard .filter-panel-header { margin-bottom:6px !important; }
+  .ads-dashboard .filter-title { color:var(--ink); font-size:.88rem; font-weight:700; }
+  .ads-dashboard .mode-switch { padding:2px; background:var(--mist); border:1px solid var(--line); border-radius:6px; }
+  .ads-dashboard .btn-switch { border:0; border-radius:4px !important; color:var(--muted); font-weight:600; padding:5px 9px; background:transparent; }
+  .ads-dashboard .btn-switch.active { color:var(--petrol); background:#fff; box-shadow:0 1px 3px rgba(23,75,97,.12); }
+  .ads-dashboard .form-control-modern { height:34px; border-radius:5px; border:1px solid var(--line); font-size:.91rem; box-shadow:none; }
+  .ads-dashboard :is(a, button, input, select):focus-visible { outline:3px solid #7daebe; outline-offset:2px; }
+  .ads-dashboard .card .row.mb-4 { margin-bottom:13px !important; }
+  .ads-dashboard .card .row.mb-3 { margin-bottom:8px !important; }
+  .ads-dashboard .card h4 { font-size:1.2rem; }
+  .ads-dashboard .card h5 { font-size:1.05rem; }
+  .ads-dashboard .card h6 { font-size:.95rem; }
+  .ads-dashboard .uppercase, .ads-dashboard .text-uppercase { text-transform:none !important; letter-spacing:0 !important; }
+  .ads-dashboard .small { font-size:.86rem; }
+  .ads-dashboard .text-muted { color:var(--muted) !important; }
+  .ads-dashboard .bg-light { background:var(--mist) !important; }
+  .ads-dashboard .bg-navy { background:var(--paper) !important; }
+  .ads-dashboard .bg-navy .text-white { color:var(--ink) !important; }
+  .ads-dashboard .card-header.bg-navy .badge { display:none; }
+  .ads-dashboard .card-header.bg-navy .btn-tool { color:var(--muted) !important; }
+  .ads-dashboard .stat-icon { width:32px !important; height:32px !important; min-width:32px !important; border-radius:5px; box-shadow:none !important; margin-right:9px !important; font-size:.95rem; }
+  .ads-dashboard .card-body > .row > [class*="col-"] > .border.rounded { border:1px solid var(--line) !important; border-radius:6px !important; }
+  .ads-dashboard .card-body > .row > [class*="col-"] > .border.rounded > .bg-light { padding:7px 10px !important; }
+  .ads-dashboard .table { color:var(--ink); }
+  .ads-dashboard .table th { background:var(--mist); border-top:0; color:var(--muted); font-weight:700; vertical-align:middle; white-space:nowrap; }
+  .ads-dashboard .table td, .ads-dashboard .table th { padding:6px 8px; border-color:#e6eef0; }
+  .ads-dashboard .table-hover tbody tr:hover { background:#f1f7f9; }
+  .ads-dashboard .badge { box-shadow:none !important; font-weight:600; }
+  .ads-dashboard .badge-light-soft { color:var(--ink); background:var(--mist); }
+  .ads-dashboard .text-warning { color:var(--amber) !important; }
+  .ads-dashboard .progress { background:#e7eef0; }
+  .ads-dashboard #volumeDistributionChart { max-height:225px; }
+  .ads-dashboard .volume-chart-wrap { height:225px; }
+  .ads-dashboard .volume-legend { padding:11px 13px !important; background:var(--mist) !important; border:1px solid var(--line) !important; border-radius:6px !important; }
+  .ads-dashboard .volume-legend > .mb-3 { margin-bottom:10px !important; }
+  .ads-dashboard .card-footer .font-italic { font-style:normal !important; }
+  .ads-dashboard .alert-danger { color:#754414; background:#fff4e6; border:1px solid #ead4b7 !important; padding:9px 12px; box-shadow:none !important; }
+  .ads-dashboard .alert-danger :is(h6,p,i,.text-white) { color:#754414 !important; }
+  .ads-dashboard .alert-danger i.fa-2x { font-size:1.1rem; }
+  .ads-dashboard .alert-danger p { max-width:90ch; }
+  .ads-dashboard .latest-header::after { display:none; }
+  .ads-dashboard #data-table-compact th { font-size:.8rem; }
+  .ads-dashboard .premium-list .progress { margin-top:3px; }
+  @media (max-width:1199px) { .ads-dashboard .dashboard-hero-card .col-xl-5 { margin-bottom:12px !important; } }
+  @media (max-width:767px) { .ads-dashboard .container-fluid { padding:10px 12px 24px; } .ads-dashboard .dashboard-hero-card > .card-body { padding:12px !important; } .ads-dashboard .hero-title { font-size:1.3rem; } .ads-dashboard .card-body { padding:11px; } .ads-dashboard .card-header { padding:9px 11px !important; } .ads-dashboard .card .row.mb-4 > [class*="col-"] { text-align:left !important; padding:6px 10px; } }
+  @media (prefers-reduced-motion:reduce) { .ads-dashboard * { animation:none !important; transition:none !important; } }
 </style>
 
-<section class="content">
+<section class="content ads-dashboard">
   <div class="container-fluid">
 
     <!-- Header / Actions -->
-    <div class="card card-outline card-primary mb-3">
-      <div class="card-body py-3">
-        <div class="d-flex align-items-start justify-content-between flex-wrap">
-          <div class="mb-2 mb-md-0">
-            <h4 class="mb-1 font-weight-bold">Tableau de bord — Produits pétroliers</h4>
-            <small class="text-muted d-block mb-2">
-              <i class="fas fa-calendar-alt mr-1"></i>
-              Année en cours (YTD) • Janvier 01 - Décembre 31, {{ current_year }}
-            </small>
+    <div class="card dashboard-hero-card border-0 mb-4">
+  <div class="card-body p-4 p-lg-4">
+    <div class="row align-items-center">
 
-            <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#modal-rapport">
-              <i class="fas fa-file-alt mr-1"></i> Rapports
-            </button>
+      <!-- Left: Title / context -->
+      <div class="col-xl-5 col-lg-12 mb-4 mb-xl-0">
+        <div class="d-flex align-items-start">
+          <div>
+            <h1 class="hero-title mb-2">Suivi des cargaisons</h1>
+            <div class="hero-subtitle mb-3">
+              <i class="fas fa-calendar-alt mr-2"></i>
+              {% if active_filters.mode == 'custom' %}
+                Période du {{ active_filters.start_date }} au {{ active_filters.end_date }}
+              {% else %}
+                Année {{ active_filters.year }}
+              {% endif %}
+            </div>
+
+            <div class="d-flex flex-wrap hero-actions">
+              <button type="button" class="btn btn-primary btn-modern mr-2 mb-2" data-toggle="modal" data-target="#modal-rapport">
+                <i class="fas fa-file-alt mr-2"></i> Rapports
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Filter card -->
+      <div class="col-xl-7 col-lg-12">
+        <div class="filter-panel">
+          <div class="filter-panel-header mb-3">
+            <div class="filter-title">
+              <i class="fas fa-calendar-alt mr-2"></i> Période
+            </div>
           </div>
 
-          <div class="d-flex mt-2 mt-md-0">
-            <a href="" class="btn btn-outline-primary btn-sm">
-              <i class="fas fa-chart-line mr-1"></i> Rapport
-            </a>
+          <form id="dateFilterForm" method="GET" class="w-100">
+            <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center flex-wrap">
+
+              <div class="btn-group btn-group-toggle mode-switch mr-md-3 mb-3 mb-md-0" role="group">
+                <button type="button"
+                        class="btn btn-switch {% if active_filters.mode == 'year' %}active{% endif %}"
+                        id="btnModeYear">
+                  Par année
+                </button>
+                <button type="button"
+                        class="btn btn-switch {% if active_filters.mode == 'custom' %}active{% endif %}"
+                        id="btnModeCustom">
+                  Période
+                </button>
+              </div>
+
+              <div id="divYearFilter"
+                   class="flex-grow-1 mb-3 mb-md-0"
+                   {% if active_filters.mode != 'year' %}style="display:none;"{% endif %}>
+                <select name="year" class="form-control form-control-modern" aria-label="Année" onchange="this.form.submit()">
+                  {% for y in active_filters.available_years %}
+                    <option value="{{ y }}" {% if active_filters.year == y or active_filters.mode == 'custom' and current_year == y %}selected{% endif %}>{{ y }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div id="divCustomFilter"
+                   class="w-100"
+                   {% if active_filters.mode != 'custom' %}style="display:none;"{% endif %}>
+                <div class="row no-gutters align-items-center">
+                  <div class="col-md-4 pr-md-2 mb-2 mb-md-0">
+                    <input type="date"
+                           name="start_date"
+                           aria-label="Date de début"
+                           class="form-control form-control-modern"
+                           value="{{ active_filters.start_date }}">
+                  </div>
+
+                  <div class="col-md-4 pr-md-2 mb-2 mb-md-0">
+                    <input type="date"
+                           name="end_date"
+                           aria-label="Date de fin"
+                           class="form-control form-control-modern"
+                           value="{{ active_filters.end_date }}">
+                  </div>
+
+                  <div class="col-md-4">
+                    <button type="submit" class="btn btn-info btn-modern btn-block">
+                      <i class="fas fa-search mr-2"></i> Filtrer
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <input type="hidden" name="mode" id="filterMode" value="{{ active_filters.mode }}">
+            </div>
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+
+
+
+      <!-- Répartition Globale des Volumes -->
+    <div class="card card-outline card-primary card-elevate card-animated mb-4 shadow-sm">
+      <div class="card-header border-0 pb-0">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <h5 class="card-title font-weight-bold mb-1">
+              <i class="fas fa-chart-pie text-primary mr-2"></i> Volumes déclarés par produit
+            </h5>
+            <p class="text-muted small mb-0">Répartition sur la période sélectionnée</p>
+          </div>
+          <div class="card-tools">
+            <button type="button" class="btn btn-tool btn-tool-rounded" data-card-widget="collapse" aria-label="Replier les volumes">
+              <i class="fas fa-minus"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="card-body pt-3">
+        <!-- Summary KPI Row -->
+        <div class="row mb-4">
+          <div class="col-6 col-md-3 border-right text-center">
+            <p class="text-muted small mb-1 uppercase font-weight-bold">Volume Total</p>
+            <div class="d-flex align-items-center justify-content-center">
+              <h4 class="font-weight-bold mb-0 mr-2">{{ totalVolume|floatformat:1 }} <span class="small font-weight-normal text-muted">m³</span></h4>
+              {% if volume_trend != 0 %}
+                <span class="badge {% if volume_trend > 0 %}badge-success{% else %}badge-danger{% endif %} small">
+                  <i class="fas fa-{% if volume_trend > 0 %}arrow-up{% else %}arrow-down{% endif %} mr-1"></i>
+                  {{ volume_trend_abs }}%
+                </span>
+              {% endif %}
+            </div>
+            <div class="small text-muted mt-1">vs {{ ly_totalVolume|floatformat:1 }} m³ (an dernier)</div>
+          </div>
+          <div class="col-6 col-md-3 border-right text-center">
+            <p class="text-muted small mb-1 uppercase font-weight-bold">Top Produit</p>
+            <h4 class="font-weight-bold mb-0 text-primary">{{ top_product_name|default:"N/A" }}</h4>
+            <div class="small text-muted">{{ top_product_vol|floatformat:1 }} m³</div>
+          </div>
+          <div class="col-6 col-md-3 border-right text-center mt-3 mt-md-0">
+            <p class="text-muted small mb-1 uppercase font-weight-bold">Minimum</p>
+            <h4 class="font-weight-bold mb-0">{{ lowest_product_name|default:"N/A" }}</h4>
+            <div class="small text-muted">{{ lowest_product_vol|floatformat:1 }} m³</div>
+          </div>
+          <div class="col-6 col-md-3 text-center mt-3 mt-md-0">
+            <p class="text-muted small mb-1 uppercase font-weight-bold">Catégories</p>
+            <h4 class="font-weight-bold mb-0">{{ product_count|default:"0" }}</h4>
+            <div class="small text-muted">Produits suivis</div>
+          </div>
+        </div>
+
+        <div class="row align-items-center">
+          <!-- Main Chart -->
+          <div class="col-lg-7 mb-4 mb-lg-0">
+            <div class="position-relative volume-chart-wrap">
+              <canvas id="volumeDistributionChart"></canvas>
+              <!-- Center Text for Donut (optional, can be done in Chart.js plugins) -->
+            </div>
+          </div>
+
+          <!-- Detailed Legend / Proportions -->
+          <div class="col-lg-5">
+            <div class="p-3 bg-light rounded-lg border volume-legend">
+              <h6 class="font-weight-bold mb-3">Détails de la répartition</h6>
+
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small font-weight-bold"><i class="fas fa-circle text-primary mr-1"></i> GASOIL</span>
+                  <div class="d-flex align-items-center">
+                    {% if gasoilVolume > ly_gasoilVolume %}
+                       <span class="text-success small mr-2"><i class="fas fa-caret-up"></i></span>
+                    {% elif gasoilVolume < ly_gasoilVolume %}
+                       <span class="text-danger small mr-2"><i class="fas fa-caret-down"></i></span>
+                    {% endif %}
+                    <span class="badge badge-primary">{{ gasoilPercentage|floatformat:1 }}%</span>
+                  </div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted">
+                  <span>{{ gasoilVolume|floatformat:1 }} m³ <span class="small">(vs {{ ly_gasoilVolume|floatformat:0 }})</span></span>
+                  <span>du total</span>
+                </div>
+                <div class="progress progress-xs mt-1">
+                  <div class="progress-bar bg-primary" id="v-prog-gasoil"></div>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small font-weight-bold"><i class="fas fa-circle text-danger mr-1"></i> MOGAS</span>
+                  <div class="d-flex align-items-center">
+                    {% if mogasVolume > ly_mogasVolume %}
+                       <span class="text-success small mr-2"><i class="fas fa-caret-up"></i></span>
+                    {% elif mogasVolume < ly_mogasVolume %}
+                       <span class="text-danger small mr-2"><i class="fas fa-caret-down"></i></span>
+                    {% endif %}
+                    <span class="badge badge-danger">{{ mogasPercentage|floatformat:1 }}%</span>
+                  </div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted">
+                  <span>{{ mogasVolume|floatformat:1 }} m³ <span class="small">(vs {{ ly_mogasVolume|floatformat:0 }})</span></span>
+                  <span>du total</span>
+                </div>
+                <div class="progress progress-xs mt-1">
+                  <div class="progress-bar bg-danger" id="v-prog-mogas"></div>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small font-weight-bold"><i class="fas fa-circle text-success mr-1"></i> JET A1</span>
+                  <div class="d-flex align-items-center">
+                    {% if jetVolume > ly_jetVolume %}
+                       <span class="text-success small mr-2"><i class="fas fa-caret-up"></i></span>
+                    {% elif jetVolume < ly_jetVolume %}
+                       <span class="text-danger small mr-2"><i class="fas fa-caret-down"></i></span>
+                    {% endif %}
+                    <span class="badge badge-success">{{ jetPercentage|floatformat:1 }}%</span>
+                  </div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted">
+                  <span>{{ jetVolume|floatformat:1 }} m³ <span class="small">(vs {{ ly_jetVolume|floatformat:0 }})</span></span>
+                  <span>du total</span>
+                </div>
+                <div class="progress progress-xs mt-1">
+                  <div class="progress-bar bg-success" id="v-prog-jet"></div>
+                </div>
+              </div>
+
+              <div class="mb-0">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small font-weight-bold"><i class="fas fa-circle text-warning mr-1"></i> PÉTROLE LAMPANT</span>
+                  <div class="d-flex align-items-center">
+                    {% if petroleVolume > ly_petroleVolume %}
+                       <span class="text-success small mr-2"><i class="fas fa-caret-up"></i></span>
+                    {% elif petroleVolume < ly_petroleVolume %}
+                       <span class="text-danger small mr-2"><i class="fas fa-caret-down"></i></span>
+                    {% endif %}
+                    <span class="badge badge-warning">{{ petrolePercentage|floatformat:1 }}%</span>
+                  </div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted">
+                  <span>{{ petroleVolume|floatformat:1 }} m³ <span class="small">(vs {{ ly_petroleVolume|floatformat:0 }})</span></span>
+                  <span>du total</span>
+                </div>
+                <div class="progress progress-xs mt-1">
+                  <div class="progress-bar bg-warning" id="v-prog-petrole"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer bg-white border-top-0 pt-0">
+        <div class="p-2 bg-light-blue rounded border-left border-primary d-flex align-items-center">
+          <i class="fas fa-lightbulb text-primary mr-3 ml-1 fa-lg"></i>
+          <span class="small font-italic">{{ volume_insight|default:"Analyse des volumes en cours..." }}</span>
+        </div>
+      </div>
+    </div>
+
+
+{#  <!-- KPI Volume Boxes -->#}
+{#    <div class="row">#}
+{#      <div class="col-lg-3 col-md-6">#}
+{#        <div class="small-box bg-primary">#}
+{#          <div class="inner">#}
+{#            <h3 class="mb-0">{{ gasoilVolume|floatformat:1 }}</h3>#}
+{#            <p class="mb-0">Volume GASOIL (m³) <small class="badge badge-light ml-1" title="Données de l'année en cours">{{ current_year|default:"2026" }}</small></p>#}
+{#          </div>#}
+{#          <div class="icon"><i class="fas fa-gas-pump"></i></div>#}
+{#          <div class="small-box-footer"><span>{{ gasoilPercentage|floatformat:1 }}%</span> du total annuel</div>#}
+{#        </div>#}
+{#      </div>#}
+{##}
+{#      <div class="col-lg-3 col-md-6">#}
+{#        <div class="small-box bg-danger">#}
+{#          <div class="inner">#}
+{#            <h3 class="mb-0">{{ mogasVolume|floatformat:1 }}</h3>#}
+{#            <p class="mb-0">Volume MOGAS (m³) <small class="badge badge-light ml-1" title="Données de l'année en cours">{{ current_year|default:"2026" }}</small></p>#}
+{#          </div>#}
+{#          <div class="icon"><i class="fas fa-tint"></i></div>#}
+{#          <div class="small-box-footer"><span>{{ mogasPercentage|floatformat:1 }}%</span> du total annuel</div>#}
+{#        </div>#}
+{#      </div>#}
+{##}
+{#      <div class="col-lg-3 col-md-6">#}
+{#        <div class="small-box bg-success">#}
+{#          <div class="inner">#}
+{#            <h3 class="mb-0">{{ jetVolume|floatformat:1 }}</h3>#}
+{#            <p class="mb-0">Volume JET A1 (m³) <small class="badge badge-light ml-1" title="Données de l'année en cours">{{ current_year|default:"2026" }}</small></p>#}
+{#          </div>#}
+{#          <div class="icon"><i class="fas fa-plane"></i></div>#}
+{#          <div class="small-box-footer"><span>{{ jetPercentage|floatformat:1 }}%</span> du total annuel</div>#}
+{#        </div>#}
+{#      </div>#}
+{##}
+{#      <div class="col-lg-3 col-md-6">#}
+{#        <div class="small-box bg-warning">#}
+{#          <div class="inner">#}
+{#            <h3 class="mb-0">{{ petroleVolume|floatformat:1 }}</h3>#}
+{#            <p class="mb-0">Volume Pétrole lampant (m³) <small class="badge badge-light ml-1" title="Données de l'année en cours">{{ current_year|default:"2026" }}</small></p>#}
+{#          </div>#}
+{#          <div class="icon"><i class="fas fa-fire"></i></div>#}
+{#          <div class="small-box-footer"><span>{{ petrolePercentage|floatformat:1 }}%</span> du total annuel</div>#}
+{#        </div>#}
+{#      </div>#}
+{#    </div>#}
+
+    <!-- Performance Laboratoire par Région -->
+    <div class="card card-outline card-teal mb-3 card-animated card-elevate">
+      <div class="card-header latest-header border-0">
+        <h5 class="card-title mb-0 font-weight-bold">
+          <i class="fas fa-vials text-teal mr-2"></i>
+          Laboratoire par région
+        </h5>
+        <div class="card-tools">
+          <button type="button" class="btn btn-tool btn-tool-rounded" data-card-widget="collapse" aria-label="Replier le laboratoire">
+            <i class="fas fa-minus"></i>
+          </button>
+        </div>
+      </div>
+      <div class="card-body pt-0">
+        <!-- Lab Summary cards -->
+        <div class="row text-center mb-3">
+          <div class="col-12 col-sm-6 col-md-4 col-lg-3 mb-2">
+            <div class="p-2 rounded bg-light border-left border-info">
+              <div class="text-muted small">Échantillons Reçus</div>
+              <div class="h6 mb-0 font-weight-bold text-info">{{ lab_region_totals.total_received|default:0|localize }}</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-3 mb-2">
+            <div class="p-2 rounded bg-light border-left border-success">
+              <div class="text-muted small">Certificats Imprimés</div>
+              <div class="h6 mb-0 font-weight-bold text-success">{{ lab_region_totals.total_printed|default:0|localize }}</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-3 mb-2">
+            <div class="p-2 rounded bg-light border-left border-primary">
+              <div class="text-muted small">Taux d'achèvement</div>
+              <div class="h6 mb-0 font-weight-bold text-primary">{{ lab_region_totals.overall_rate|default:0 }}%</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-3 mb-2">
+            <div class="p-2 rounded bg-light border-left border-orange">
+              <div class="text-muted small">Délai Moyen (Cycle)</div>
+              <div class="h6 mb-0 font-weight-bold" style="color: #fd7e14;">{{ lab_region_totals.overall_avg_days|default:0 }} <small>j</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <!-- Table 1: Lab Completion by Region -->
+          <div class="col-xl-6 mb-3">
+            <div class="border rounded p-0">
+              <div class="bg-light p-2 border-bottom font-weight-bold small uppercase text-muted">
+                <i class="fas fa-flask mr-1"></i> Taux d’achèvement Laboratoire par Région
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                  <thead class="thead-light">
+                    <tr>
+                      <th>Région</th>
+                      <th class="text-center">Reçus</th>
+                      <th class="text-center">Imprimés</th>
+                      <th class="text-center">Taux %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in lab_region_stats %}
+                    <tr>
+                      <td class="font-weight-bold">{{ r.region }}</td>
+                      <td class="text-center text-info font-weight-bold">{{ r.received|localize }}</td>
+                      <td class="text-center text-success font-weight-bold">{{ r.printed|localize }}</td>
+                      <td class="text-center">
+                        <div class="d-flex align-items-center justify-content-center">
+                           <div class="progress mr-1" style="width: 40px; height: 4px;">
+                             <div class="progress-bar bg-{{ r.level }}" style="width: 100%"></div>
+                           </div>
+                           <span class="font-weight-bold text-{{ r.level }}">{{ r.rate }}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="text-center py-3 text-muted">Aucune donnée</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Table 2: Lab Performance & Bottlenecks -->
+          <div class="col-xl-6 mb-3">
+            <div class="border rounded p-0">
+              <div class="bg-light p-2 border-bottom font-weight-bold small uppercase text-muted">
+                <i class="fas fa-stopwatch mr-1"></i> Délais Moyens (jours) & Goulots d'étranglement
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                  <thead class="thead-light">
+                    <tr>
+                      <th>Région</th>
+                      <th class="text-center">Réception → Résultat</th>
+                      <th class="text-center">Résultat → Impression</th>
+                      <th class="text-center">Cycle complet</th>
+                      <th class="text-center">Goulot d'étranglement</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in lab_region_stats %}
+                    <tr>
+                      <td class="font-weight-bold">{{ r.region }}</td>
+                      <td class="text-center">{{ r.avg_rr }} j</td>
+                      <td class="text-center">{{ r.avg_rp }} j</td>
+                      <td class="text-center text-{{ r.speed_level }} font-weight-bold">{{ r.avg_fc }} j</td>
+                      <td class="text-center">
+                        <span class="badge badge-{{ r.bottleneck_level }} px-2 py-1">
+                          <i class="fas fa-exclamation-circle mr-1"></i> {{ r.bottleneck }}
+                        </span>
+                      </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center py-3 text-muted">Aucune donnée</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Performance Opérationnelle par Région -->
+    <div class="card card-outline card-primary mb-3 card-animated card-elevate">
+      <div class="card-header latest-header border-0">
+        <h5 class="card-title mb-0 font-weight-bold">
+          <i class="fas fa-tasks text-primary mr-2"></i>
+          Opérations par région
+        </h5>
+        <div class="card-tools">
+          <button type="button" class="btn btn-tool btn-tool-rounded" data-card-widget="collapse" aria-label="Replier les opérations">
+            <i class="fas fa-minus"></i>
+          </button>
+        </div>
+      </div>
+      <div class="card-body pt-0">
+        <!-- Global Overdue Alert -->
+        {% if ops_totals.overdue_count > 0 %}
+        <div class="alert alert-danger border-0 shadow-sm mb-3">
+          <div class="d-flex align-items-center">
+            <i class="fas fa-exclamation-triangle fa-2x mr-3 text-white"></i>
+            <div>
+              <h6 class="font-weight-bold mb-1 text-white">Attention : Dossiers en souffrance</h6>
+              <p class="mb-0 text-white small">
+                <strong>{{ ops_totals.overdue_count|localize }}</strong> enregistrements ont dépassé 2 semaines sans accusé de réception de réquisition.
+                Cette situation impacte directement la fluidité des opérations terrain, retarde les étapes suivantes du processus et augmente le volume de dossiers bloqués avant traitement.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Overdue Impact Summary -->
+        <div class="row mb-3">
+          <div class="col-md-4 mb-2">
+            <div class="p-3 rounded bg-white border shadow-sm h-100">
+              <div class="text-muted small font-weight-bold uppercase mb-2">Impact Global</div>
+              <div class="h4 font-weight-bold text-danger mb-1">{{ ops_totals.overall_overdue_pct }}%</div>
+              <div class="text-muted small">Part des dossiers bloqués avant réquisition</div>
+                <div class="progress mt-2" style="height: 5px;">
+                  <div class="progress-bar bg-danger" style="width: {{ ops_totals.overall_overdue_pct }}%;"></div>
+                </div>
+            </div>
+          </div>
+          <div class="col-md-4 mb-2">
+            <div class="p-3 rounded bg-white border shadow-sm h-100">
+              <div class="text-muted small font-weight-bold uppercase mb-2">Délai Moyen d'Attente</div>
+              <div class="h4 font-weight-bold text-dark mb-1">{{ ops_totals.overall_avg_overdue }} <small>jours</small></div>
+              <div class="text-muted small text-danger font-italic">Au-delà du seuil critique de 14 jours</div>
+            </div>
+          </div>
+          <div class="col-md-4 mb-2">
+            <div class="p-3 rounded bg-white border shadow-sm h-100">
+              <div class="text-muted small font-weight-bold uppercase mb-2">Régions les plus touchées</div>
+              {% if most_affected_volume %}
+              <div class="mb-2">
+                <small class="text-muted d-block">Par volume :</small>
+                {% for reg in most_affected_volume %}
+                <span class="badge badge-danger">{{ reg }}</span>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if most_affected_ratio %}
+              <div>
+                <small class="text-muted d-block">Par ratio :</small>
+                {% for reg in most_affected_ratio %}
+                <span class="badge badge-warning">{{ reg }}</span>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Operational Summary cards -->
+        <div class="row text-center mb-3">
+          <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-2">
+            <div class="p-2 rounded bg-light border-left border-secondary">
+              <div class="text-muted small">Total Dossiers</div>
+              <div class="h6 mb-0 font-weight-bold">{{ ops_totals.total|default:0|localize }}</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-2">
+            <div class="p-2 rounded bg-light border-left border-info">
+              <div class="text-muted small">Réquisition</div>
+              <div class="h6 mb-0 font-weight-bold text-info">{{ ops_totals.overall_req_pct|default:0 }}%</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-2">
+            <div class="p-2 rounded bg-light border-left border-warning">
+              <div class="text-muted small">Échantillonnage</div>
+              <div class="h6 mb-0 font-weight-bold text-warning">{{ ops_totals.overall_samp_pct|default:0 }}%</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-2">
+            <div class="p-2 rounded bg-light border-left border-teal">
+              <div class="text-muted small">Inspection</div>
+              <div class="h6 mb-0 font-weight-bold text-teal">{{ ops_totals.overall_insp_pct|default:0 }}%</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-2">
+            <div class="p-2 rounded bg-light border-left border-success">
+              <div class="text-muted small">Déchargement</div>
+              <div class="h6 mb-0 font-weight-bold text-success">{{ ops_totals.overall_dech_pct|default:0 }}%</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-2">
+            <div class="p-2 rounded bg-light border-left border-danger">
+              <div class="text-muted small">Cycle Moyen</div>
+              <div class="h6 mb-0 font-weight-bold text-danger">{{ ops_totals.overall_avg_cycle|default:0 }} <small>j</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <!-- Table 3: Overdue dossiers analysis -->
+          <div class="col-12 mb-3">
+            <div class="border rounded p-0 shadow-sm border-danger-soft">
+              <div class="bg-danger text-white p-2 border-bottom font-weight-bold small uppercase">
+                <i class="fas fa-clock mr-1"></i> Analyse des dossiers en souffrance par région (+14 jours sans réquisition)
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                  <thead class="thead-light text-center uppercase small font-weight-bold">
+                    <tr>
+                      <th class="text-left" style="width: 25%;">Région</th>
+                      <th>Total Dossiers</th>
+                      <th>En souffrance</th>
+                      <th>Ratio (%)</th>
+                      <th>Délai Moyen (jours)</th>
+                      <th>Sévérité</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in ops_region_stats %}
+                    <tr class="{% if r.overdue_count > 0 %}table-warning-soft{% endif %}">
+                      <td class="font-weight-bold">{{ r.region }}</td>
+                      <td class="text-center">{{ r.total|localize }}</td>
+                      <td class="text-center font-weight-bold {% if r.overdue_count > 0 %}text-danger{% endif %}">
+                        {{ r.overdue_count|localize }}
+                      </td>
+                      <td class="text-center">
+                        <div class="d-flex align-items-center justify-content-center">
+                          <span class="mr-2 font-weight-bold text-{{ r.overdue_status }}">{{ r.overdue_pct }}%</span>
+                          <div class="progress" style="width: 50px; height: 4px;">
+                            <div class="progress-bar bg-{{ r.overdue_status }}" style="width: {{ r.overdue_pct }}%;"></div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="text-center">{{ r.avg_overdue }} <small>j</small></td>
+                      <td class="text-center">
+                        {% if r.overdue_pct > 20 %}
+                          <span class="badge badge-danger shadow-sm"><i class="fas fa-exclamation-circle mr-1"></i> Critique</span>
+                        {% elif r.overdue_pct > 5 %}
+                          <span class="badge badge-warning"><i class="fas fa-eye mr-1"></i> Sous surveillance</span>
+                        {% else %}
+                          <span class="badge badge-success"><i class="fas fa-check-circle mr-1"></i> Maîtrisé</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <!-- Table 1: Operational completion -->
+          <div class="col-xl-6 mb-3">
+            <div class="border rounded p-0">
+              <div class="bg-light p-2 border-bottom font-weight-bold small uppercase text-muted">
+                <i class="fas fa-chart-pie mr-1"></i> Taux d'achèvement par étape
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                  <thead class="thead-light">
+                    <tr>
+                      <th>Région</th>
+                      <th class="text-center">Req.</th>
+                      <th class="text-center">Échant.</th>
+                      <th class="text-center">Insp.</th>
+                      <th class="text-center">Déch.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in ops_region_stats %}
+                    <tr>
+                      <td class="font-weight-bold">{{ r.region }}</td>
+                      <td class="text-center">
+                        <span class="badge badge-pill badge-info">{{ r.req_pct }}%</span>
+                      </td>
+                      <td class="text-center">
+                        <span class="badge badge-pill badge-warning">{{ r.samp_pct }}%</span>
+                      </td>
+                      <td class="text-center">
+                        <span class="badge badge-pill badge-teal text-white" style="background-color: #20c997;">{{ r.insp_pct }}%</span>
+                      </td>
+                      <td class="text-center">
+                        <div class="d-flex align-items-center justify-content-center">
+                           <div class="progress mr-1" style="width: 40px; height: 4px;">
+                             <div class="progress-bar bg-{{ r.status }}" style="width: 100%"></div>
+                           </div>
+                           <span class="font-weight-bold text-{{ r.status }}">{{ r.dech_pct }}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Table 2: Operational speed -->
+          <div class="col-xl-6 mb-3">
+            <div class="border rounded p-0">
+              <div class="bg-light p-2 border-bottom font-weight-bold small uppercase text-muted">
+                <i class="fas fa-stopwatch mr-1"></i> Délais moyens (jours) & Goulots d'étranglement
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                  <thead class="thead-light">
+                    <tr>
+                      <th>Région</th>
+                      <th class="text-center">Ent→Req</th>
+                      <th class="text-center">Req→Éch</th>
+                      <th class="text-center">Éch→Insp</th>
+                      <th class="text-center">Insp→Déch</th>
+                      <th class="text-center">Goulot</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in ops_region_stats %}
+                    <tr>
+                      <td class="font-weight-bold">{{ r.region }}</td>
+                      <td class="text-center">{{ r.avg_entry_req }}</td>
+                      <td class="text-center">{{ r.avg_req_samp }}</td>
+                      <td class="text-center">{{ r.avg_samp_insp }}</td>
+                      <td class="text-center">{{ r.avg_insp_dech }}</td>
+                      <td class="text-center">
+                        {% if r.bottleneck != 'N/A' %}
+                          <span class="badge badge-outline-danger border border-danger text-danger px-2" style="font-size: 80%;">{{ r.bottleneck }}</span>
+                        {% else %}
+                          <span class="text-muted">—</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -213,318 +870,239 @@
       </div>
     </div>
 
-    <!-- KPI Volume Boxes -->
-    <div class="row">
-      <div class="col-lg-3 col-md-6">
-        <div class="small-box bg-primary">
-          <div class="inner">
-            <h3 class="mb-0">{{ gasoilVolume|floatformat:1 }}</h3>
-            <p class="mb-0">Volume GASOIL (m³) <small class="badge badge-light ml-1" title="Année {{ current_year }} (YTD)">YTD</small></p>
-          </div>
-          <div class="icon"><i class="fas fa-gas-pump"></i></div>
-          <div class="small-box-footer"><span>{{ gasoilPercentage|floatformat:1 }}%</span> du total</div>
-        </div>
-      </div>
+{#    <!-- Alert: Late Requisitions -->#}
+{#    {% if late_requisition_count > 0 %}#}
+{#    <div class="row">#}
+{#      <div class="col-12">#}
+{#        <a href="{% url 'rapportAttenteReception' %}" class="text-decoration-none">#}
+{#          <div class="alert alert-warning alert-dismissible fade show shadow-sm border-0 d-flex align-items-center mb-4 card-animated" role="alert" style="border-left: 5px solid #ffc107 !important; cursor: pointer;">#}
+{#            <div class="mr-3">#}
+{#              <span class="icon-pill bg-warning shadow-none" style="width: 45px; height: 45px; border-radius: 50%;">#}
+{#                <i class="fas fa-exclamation-triangle fa-lg"></i>#}
+{#              </span>#}
+{#            </div>#}
+{#            <div>#}
+{#              <h5 class="alert-heading font-weight-bold mb-1" style="color: #856404;">Attention : Dossiers en souffrance</h5>#}
+{#              <p class="mb-0 text-dark">#}
+{#                <strong>{{ late_requisition_count }}</strong> enregistrements ont dépassé 2 semaines sans accusé de réception de réquisition.#}
+{#              </p>#}
+{#            </div>#}
+{#            <button type="button" class="close" data-dismiss="alert" aria-label="Close">#}
+{#              <span aria-hidden="true">&times;</span>#}
+{#            </button>#}
+{#          </div>#}
+{#        </a>#}
+{#      </div>#}
+{#    </div>#}
+{#    {% endif %}#}
 
-      <div class="col-lg-3 col-md-6">
-        <div class="small-box bg-danger">
-          <div class="inner">
-            <h3 class="mb-0">{{ mogasVolume|floatformat:1 }}</h3>
-            <p class="mb-0">Volume MOGAS (m³) <small class="badge badge-light ml-1" title="Année {{ current_year }} (YTD)">YTD</small></p>
-          </div>
-          <div class="icon"><i class="fas fa-tint"></i></div>
-          <div class="small-box-footer"><span>{{ mogasPercentage|floatformat:1 }}%</span> du total</div>
-        </div>
-      </div>
 
-      <div class="col-lg-3 col-md-6">
-        <div class="small-box bg-success">
-          <div class="inner">
-            <h3 class="mb-0">{{ jetVolume|floatformat:1 }}</h3>
-            <p class="mb-0">Volume JET A1 (m³) <small class="badge badge-light ml-1" title="Année {{ current_year }} (YTD)">YTD</small></p>
-          </div>
-          <div class="icon"><i class="fas fa-plane"></i></div>
-          <div class="small-box-footer"><span>{{ jetPercentage|floatformat:1 }}%</span> du total</div>
-        </div>
-      </div>
 
-      <div class="col-lg-3 col-md-6">
-        <div class="small-box bg-warning">
-          <div class="inner">
-            <h3 class="mb-0">{{ petroleVolume|floatformat:1 }}</h3>
-            <p class="mb-0">Volume Pétrole lampant (m³) <small class="badge badge-light ml-1" title="Année {{ current_year }} (YTD)">YTD</small></p>
-          </div>
-          <div class="icon"><i class="fas fa-fire"></i></div>
-          <div class="small-box-footer"><span>{{ petrolePercentage|floatformat:1 }}%</span> du total</div>
-        </div>
-      </div>
-    </div>
+{#    <!-- KPI Status -->#}
+{#    <div class="card card-outline card-secondary mb-4">#}
+{#      <div class="card-header">#}
+{#        <h3 class="card-title font-weight-bold mb-0"><i class="fas fa-tasks mr-2"></i> Statuts des dossiers (Global)</h3>#}
+{#      </div>#}
+{#      <div class="card-body py-3">#}
+{#        <div class="row">#}
+{#          <div class="col-lg-2 col-md-4 col-sm-6">#}
+{#            <div class="info-box bg-secondary mb-3">#}
+{#              <span class="info-box-icon"><i class="fas fa-hourglass-start"></i></span>#}
+{#              <div class="info-box-content">#}
+{#                <span class="info-box-text"><b>Att. réquisition</b></span>#}
+{#                <span class="info-box-number" id="kpiAttReq">0</span>#}
+{#              </div>#}
+{#            </div>#}
+{#          </div>#}
+{##}
+{#          <div class="col-lg-2 col-md-4 col-sm-6">#}
+{#            <div class="info-box bg-warning mb-3">#}
+{#              <span class="info-box-icon"><i class="fas fa-vial"></i></span>#}
+{#              <div class="info-box-content">#}
+{#                <span class="info-box-text"><b>Att. échant.</b></span>#}
+{#                <span class="info-box-number" id="kpiAttEch">0</span>#}
+{#              </div>#}
+{#            </div>#}
+{#          </div>#}
+{##}
+{#          <div class="col-lg-2 col-md-4 col-sm-6">#}
+{#            <div class="info-box bg-info mb-3">#}
+{#              <span class="info-box-icon"><i class="fas fa-flask"></i></span>#}
+{#              <div class="info-box-content">#}
+{#                <span class="info-box-text"><b>Analyse en cours</b></span>#}
+{#                <span class="info-box-number" id="kpiAnalyse">0</span>#}
+{#              </div>#}
+{#            </div>#}
+{#          </div>#}
+{##}
+{#          <div class="col-lg-2 col-md-4 col-sm-6">#}
+{#            <div class="info-box bg-dark mb-3">#}
+{#              <span class="info-box-icon"><i class="fas fa-clipboard-check"></i></span>#}
+{#              <div class="info-box-content">#}
+{#                <span class="info-box-text"><b>Inspect. attente</b></span>#}
+{#                <span class="info-box-number" id="kpiInspectAtt">0</span>#}
+{#              </div>#}
+{#            </div>#}
+{#          </div>#}
+{##}
+{#          <div class="col-lg-2 col-md-4 col-sm-6">#}
+{#            <div class="info-box bg-primary mb-3">#}
+{#              <span class="info-box-icon"><i class="fas fa-check-double"></i></span>#}
+{#              <div class="info-box-content">#}
+{#                <span class="info-box-text"><b>Échantillonné</b></span>#}
+{#                <span class="info-box-number" id="kpiEchantillonner">0</span>#}
+{#              </div>#}
+{#            </div>#}
+{#          </div>#}
+{##}
+{#          <div class="col-lg-2 col-md-4 col-sm-6">#}
+{#            <div class="info-box bg-success mb-3">#}
+{#              <span class="info-box-icon"><i class="fas fa-check-circle"></i></span>#}
+{#              <div class="info-box-content">#}
+{#                <span class="info-box-text"><b>Conforme</b></span>#}
+{#                <span class="info-box-number" id="kpiConforme">0</span>#}
+{#              </div>#}
+{#            </div>#}
+{#          </div>#}
+{#        </div>#}
+{#      </div>#}
+{#    </div>#}
 
-    <!-- KPI Status -->
-    <div class="card card-outline card-secondary mb-4">
-      <div class="card-header">
-        <h3 class="card-title font-weight-bold mb-0"><i class="fas fa-tasks mr-2"></i> Statuts des dossiers (YTD) — {{ current_year }}</h3>
-      </div>
-      <div class="card-body py-3">
-        <div class="row">
-          <div class="col-lg-2 col-md-4 col-sm-6">
-            <div class="info-box bg-secondary mb-3">
-              <span class="info-box-icon"><i class="fas fa-hourglass-start"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Att. réquisition</b></span>
-                <span class="info-box-number" id="kpiAttReq">0</span>
-              </div>
-            </div>
-          </div>
 
-          <div class="col-lg-2 col-md-4 col-sm-6">
-            <div class="info-box bg-warning mb-3">
-              <span class="info-box-icon"><i class="fas fa-vial"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Att. échant.</b></span>
-                <span class="info-box-number" id="kpiAttEch">0</span>
-              </div>
-            </div>
-          </div>
 
-          <div class="col-lg-2 col-md-4 col-sm-6">
-            <div class="info-box bg-info mb-3">
-              <span class="info-box-icon"><i class="fas fa-flask"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Analyse en cours</b></span>
-                <span class="info-box-number" id="kpiAnalyse">0</span>
-              </div>
-            </div>
-          </div>
 
-          <div class="col-lg-2 col-md-4 col-sm-6">
-            <div class="info-box bg-dark mb-3">
-              <span class="info-box-icon"><i class="fas fa-clipboard-check"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Inspect. attente</b></span>
-                <span class="info-box-number" id="kpiInspectAtt">0</span>
-              </div>
-            </div>
-          </div>
 
-          <div class="col-lg-2 col-md-4 col-sm-6">
-            <div class="info-box bg-primary mb-3">
-              <span class="info-box-icon"><i class="fas fa-check-double"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Échantillonné</b></span>
-                <span class="info-box-number" id="kpiEchantillonner">0</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="col-lg-2 col-md-4 col-sm-6">
-            <div class="info-box bg-success mb-3">
-              <span class="info-box-icon"><i class="fas fa-check-circle"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Conforme</b></span>
-                <span class="info-box-number" id="kpiConforme">0</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Chart + Distribution -->
-    <div class="row mb-4">
-      <div class="col-lg-8">
-        <div class="card card-outline card-primary h-100">
-          <div class="card-header d-flex align-items-center justify-content-between">
-            <h3 class="card-title font-weight-bold mb-0">
-              <i class="fas fa-chart-area mr-2"></i> Volumes déclarés (YTD) — {{ current_year }}
-            </h3>
-            <div class="card-tools">
-              <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fas fa-minus"></i></button>
-              <button type="button" class="btn btn-tool" data-card-widget="remove"><i class="fas fa-times"></i></button>
-            </div>
-          </div>
-
-          <div class="card-body">
-            <div class="chart" style="position:relative; height:260px;">
-              <canvas id="myChart"></canvas>
-            </div>
-          </div>
-
-          <div class="card-footer text-muted small">
-            Total volume déclaré: <b>{{ totalVolume|floatformat:1 }}</b> m³
+    <!-- Synthèse Exécutive des Activités -->
+    <div class="card card-outline card-navy mb-4 card-animated card-elevate shadow-sm overflow-hidden border-0">
+      <div class="card-header bg-navy border-0 py-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h3 class="card-title font-weight-bold mb-0 text-white">
+            <i class="fas fa-chart-line mr-2"></i> Activités
+          </h3>
+          <div class="card-tools">
+            <span class="badge badge-light-soft text-white opacity-75 mr-2">Année {{ current_year|default:"2026" }}</span>
+            <button type="button" class="btn btn-tool text-white" data-card-widget="collapse" aria-label="Replier les activités">
+              <i class="fas fa-minus"></i>
+            </button>
           </div>
         </div>
       </div>
 
-      <div class="col-lg-4">
-        <div class="card card-outline card-secondary h-100">
-          <div class="card-header">
-            <h3 class="card-title font-weight-bold mb-0">
-              <i class="fas fa-percentage mr-2"></i> Répartition (m³)
-            </h3>
+      <div class="card-body p-0">
+        <!-- Headline KPI Row -->
+        <div class="row m-0 bg-light border-bottom">
+          <div class="col-md-3 border-right p-3">
+            <div class="d-flex align-items-center">
+              <div class="stat-icon bg-primary shadow-sm mr-3" style="width:40px; height:40px; min-width:40px;">
+                <i class="fas fa-calendar-check fa-sm"></i>
+              </div>
+              <div>
+                <span class="text-muted small uppercase font-weight-bold d-block" style="font-size: 0.65rem;">Enregistrements aujourd’hui</span>
+                <span class="h5 mb-0 font-weight-bold text-dark">{{ registrations_today|default:0 }}</span>
+              </div>
+            </div>
           </div>
-
-          <div class="card-body">
-            <div class="mb-3">
-              <div class="d-flex justify-content-between">
-                <span class="font-weight-bold">GASOIL</span>
-                <span><b>{{ gasoilVolume|floatformat:1 }}</b> / {{ totalVolume|floatformat:1 }}</span>
+          <div class="col-md-3 border-right p-3">
+            <div class="d-flex align-items-center">
+              <div class="stat-icon bg-success shadow-sm mr-3" style="width:40px; height:40px; min-width:40px;">
+                <i class="fas fa-cube fa-sm"></i>
               </div>
-              <div class="progress progress-sm">
-                <div class="progress-bar bg-primary" id="progress-gasoil"></div>
-              </div>
-            </div>
-
-            <div class="mb-3">
-              <div class="d-flex justify-content-between">
-                <span class="font-weight-bold">MOGAS</span>
-                <span><b>{{ mogasVolume|floatformat:1 }}</b> / {{ totalVolume|floatformat:1 }}</span>
-              </div>
-              <div class="progress progress-sm">
-                <div class="progress-bar bg-danger" id="progress-mogas"></div>
+              <div>
+                <span class="text-muted small uppercase font-weight-bold d-block" style="font-size: 0.65rem;">Volume déclaré</span>
+                <span class="h5 mb-0 font-weight-bold text-dark">{{ totalVolume|floatformat:1 }} <small class="text-muted">m³</small></span>
               </div>
             </div>
-
-            <div class="mb-3">
-              <div class="d-flex justify-content-between">
-                <span class="font-weight-bold">JET A1</span>
-                <span><b>{{ jetVolume|floatformat:1 }}</b> / {{ totalVolume|floatformat:1 }}</span>
+          </div>
+          <div class="col-md-3 border-right p-3">
+            <div class="d-flex align-items-center">
+              <div class="stat-icon bg-warning shadow-sm mr-3" style="width:40px; height:40px; min-width:40px;">
+                <i class="fas fa-star fa-sm"></i>
               </div>
-              <div class="progress progress-sm">
-                <div class="progress-bar bg-success" id="progress-jet"></div>
+              <div>
+                <span class="text-muted small uppercase font-weight-bold d-block" style="font-size: 0.65rem;">Réquisitions en attente</span>
+                <span class="h6 mb-0 font-weight-bold text-dark d-block">{{ j|default:0 }}</span>
               </div>
             </div>
-
-            <div class="mb-0">
-              <div class="d-flex justify-content-between">
-                <span class="font-weight-bold">PÉTROLE LAMPANT</span>
-                <span><b>{{ petroleVolume|floatformat:1 }}</b> / {{ totalVolume|floatformat:1 }}</span>
+          </div>
+          <div class="col-md-3 p-3">
+            <div class="d-flex align-items-center">
+              <div class="stat-icon bg-info shadow-sm mr-3" style="width:40px; height:40px; min-width:40px;">
+                <i class="fas fa-gas-pump fa-sm"></i>
               </div>
-              <div class="progress progress-sm">
-                <div class="progress-bar bg-warning" id="progress-petrole"></div>
+              <div>
+                <span class="text-muted small uppercase font-weight-bold d-block" style="font-size: 0.65rem;">Produit Dominant</span>
+                <span class="h6 mb-0 font-weight-bold text-dark d-block">{{ top_product_name|default:"—" }}</span>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
 
-    <!-- Latest Records -->
-    <div class="card card-outline card-info card-elevate card-animated mb-4" id="latest-records-card">
-      <div class="card-header d-flex align-items-center justify-content-between latest-header">
-        <div class="d-flex align-items-center">
-          <span class="icon-pill bg-info"><i class="fas fa-clock"></i></span>
-          <div class="ml-2">
-            <h3 class="card-title font-weight-bold mb-0">Derniers enregistrements — {{ current_year }}</h3>
-          </div>
-        </div>
-
-        <div class="card-tools d-flex align-items-center" style="gap:.35rem;">
-          <button type="button" class="btn btn-tool btn-tool-rounded" id="btn-refresh-latest" title="Rafraîchir">
-            <i class="fas fa-rotate-right"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="card-body p-0 position-relative">
-        <div class="table-loading-overlay" id="latest-loading">
-          <div class="skeleton">
-            <div class="sk-row"></div>
-            <div class="sk-row"></div>
-            <div class="sk-row"></div>
-            <div class="sk-row"></div>
-          </div>
-          <div class="loading-text">
-            <span class="spinner-border spinner-border-sm text-info mr-2" role="status" aria-hidden="true"></span>
-            Chargement des derniers enregistrements…
-          </div>
-        </div>
-
-        <div class="table-responsive">
-          <table id="data-table" class="table table-hover table-striped table-bordered mb-0 latest-table" style="width:100%">
-            <thead class="thead-light">
-              <tr>
-                <th>DATE/HEURE</th>
-                <th>FRONTIERE</th>
-                <th>IMPORTATEUR</th>
-                <th>PRODUIT</th>
-                <th class="text-right">VOLUME</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card-footer bg-white d-flex align-items-center justify-content-between small text-muted">
-        <span><i class="fas fa-circle text-success mr-1"></i> Source: Backend</span>
-        <span id="latest-updated-at">Dernière actualisation: —</span>
-      </div>
-    </div>
-
-    <!-- Top importers + product counts -->
-    <div class="row">
-      <div class="col-lg-8">
-        <div class="card card-outline card-primary">
-          <div class="card-header border-transparent">
-            <h3 class="card-title font-weight-bold mb-0">
-              <i class="fas fa-trophy mr-2"></i> Top 10 des importateurs (YTD) — Volume déclaré — {{ current_year }}
-            </h3>
-          </div>
-          <div class="card-body p-3">
-            <div id="importers-progress"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-lg-4">
-        <div class="card card-outline card-secondary">
-          <div class="card-header">
-            <h3 class="card-title font-weight-bold mb-0">
-              <i class="fas fa-boxes mr-2"></i> Cargaisons par produit (YTD) — {{ current_year }}
-            </h3>
-          </div>
-
-          <div class="card-body">
-            <div class="info-box mb-3 bg-warning">
-              <span class="info-box-icon"><i class="fas fa-truck-loading"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Cargaisons GASOIL</b></span>
-                <span class="info-box-number" id="gasoilCount">0</span>
-              </div>
+        <div class="row m-0">
+          <!-- Sub-block 1: Activité Récente (Tableau Premium) -->
+          <div class="col-lg-6 col-md-12 p-3 border-right">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="font-weight-bold mb-0 text-muted uppercase small">
+                <i class="fas fa-history mr-2 text-info"></i> Activité Récente
+              </h6>
+              <button type="button" class="btn btn-xs btn-outline-info" id="btn-refresh-latest" title="Rafraîchir">
+                <i class="fas fa-sync-alt"></i>
+              </button>
             </div>
-
-            <div class="info-box mb-3 bg-success">
-              <span class="info-box-icon"><i class="fas fa-truck-loading"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Cargaisons MOGAS</b></span>
-                <span class="info-box-number" id="mogasCount">0</span>
-              </div>
-            </div>
-
-            <div class="info-box mb-3 bg-danger">
-              <span class="info-box-icon"><i class="fas fa-truck-loading"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Cargaisons JET A1</b></span>
-                <span class="info-box-number" id="jetCount">0</span>
-              </div>
-            </div>
-
-            <div class="info-box mb-0 bg-info">
-              <span class="info-box-icon"><i class="fas fa-truck-loading"></i></span>
-              <div class="info-box-content">
-                <span class="info-box-text"><b>Cargaisons Pétrole lampant</b></span>
-                <span class="info-box-number" id="petroleCount">0</span>
-              </div>
+            <div class="table-responsive" style="max-height: 380px;">
+              <table id="data-table-compact" class="table table-sm table-hover mb-0 border-0" style="font-size: 0.85rem;">
+                <thead>
+                  <tr class="text-muted border-bottom">
+                    <th class="border-0 pb-2 pl-0">IMPORTATEUR</th>
+                    <th class="border-0 pb-2">FRONTIÈRE</th>
+                    <th class="border-0 pb-2">PRODUIT</th>
+                    <th class="border-0 pb-2 text-right">VOL (m³)</th>
+                    <th class="border-0 pb-2 text-right pr-0">HEURE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- Populated via JS -->
+                  <tr><td colspan="5" class="text-center py-5 text-muted">Chargement de l'activité...</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
+          <div class="col-lg-6 col-md-12 p-0">
+            <div class="row m-0 h-100">
+              <!-- Sub-block 2: Top 5 Importateurs -->
+              <div class="col-md-6 p-3 border-right border-bottom border-md-bottom-0">
+                <h6 class="font-weight-bold mb-3 text-muted uppercase small">
+                  <i class="fas fa-medal mr-2 text-primary"></i> Top 5 Importateurs
+                </h6>
+                <div id="importers-ranking-compact" class="premium-list">
+                  <!-- Populated via JS -->
+                  <div class="py-5 text-center text-muted small">Chargement...</div>
+                </div>
+              </div>
+
+              <!-- Sub-block 3: Répartition Produits -->
+              <div class="col-md-6 p-3">
+                <h6 class="font-weight-bold mb-3 text-muted uppercase small">
+                  <i class="fas fa-chart-pie mr-2 text-secondary"></i> Répartition Produits
+                </h6>
+                <div id="product-distribution-compact">
+                  <!-- Populated via JS -->
+                  <div class="py-5 text-center text-muted small">Chargement...</div>
+                </div>
+                <div class="mt-3 p-2 bg-light rounded text-center">
+                  <span class="small text-muted font-weight-bold">Total Cargaisons: </span>
+                  <span class="small font-weight-bold text-navy" id="totalCargaisonsCompact">0</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
   </div>
 </section>
+{{ dashboard_initial_data|json_script:"dashboard-initial-data" }}
 
 {% endblock %}
 
@@ -558,169 +1136,219 @@
     }
 
     // ==========================
-    // Chart (Chart.js v4)
+    // Volume Distribution Chart (Donut)
     // ==========================
-    (function initChart(){
-      const el = document.getElementById('myChart');
+    (function initVolumeChart(){
+      const el = document.getElementById('volumeDistributionChart');
       if(!el || !window.Chart) return;
 
       const gasoil  = Number("{{ gasoilVolume|unlocalize|default:0 }}")  || 0;
       const mogas   = Number("{{ mogasVolume|unlocalize|default:0 }}")   || 0;
       const jet     = Number("{{ jetVolume|unlocalize|default:0 }}")     || 0;
       const petrole = Number("{{ petroleVolume|unlocalize|default:0 }}") || 0;
+      const total   = Number("{{ totalVolume|unlocalize|default:0 }}")   || 1;
 
       new Chart(el, {
-        type: 'bar',
+        type: 'doughnut',
         data: {
           labels: ['GASOIL', 'MOGAS', 'JET A1', 'PÉTROLE LAMPANT'],
           datasets: [{
-            label: 'Volume déclaré (m³)',
             data: [gasoil, mogas, jet, petrole],
             backgroundColor: [
-              'rgba(0, 123, 255, 0.7)',
-              'rgba(220, 53, 69, 0.7)',
-              'rgba(40, 167, 69, 0.7)',
-              'rgba(255, 193, 7, 0.7)'
+              '#007bff', // primary
+              '#dc3545', // danger
+              '#28a745', // success
+              '#ffc107'  // warning
             ],
-            borderColor: ['#007bff','#dc3545','#28a745','#ffc107'],
-            borderWidth: 1
+            hoverOffset: 15,
+            borderWidth: 0
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          scales: { y: { beginAtZero: true } },
-          plugins: { legend: { display: true } }
+          cutout: '75%',
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  let label = context.label || '';
+                  let value = context.raw || 0;
+                  let pct = ((value / total) * 100).toFixed(1);
+                  return ` ${label}: ${value.toLocaleString()} m³ (${pct}%)`;
+                }
+              }
+            }
+          }
         }
       });
 
-      // Progress bars
+      // Update small progress bars
       const gasoilPct  = Number("{{ gasoilPercentage|unlocalize|default:0 }}")  || 0;
       const mogasPct   = Number("{{ mogasPercentage|unlocalize|default:0 }}")   || 0;
       const jetPct     = Number("{{ jetPercentage|unlocalize|default:0 }}")     || 0;
       const petrolePct = Number("{{ petrolePercentage|unlocalize|default:0 }}") || 0;
 
-      $('#progress-gasoil').css('width', gasoilPct + '%');
-      $('#progress-mogas').css('width', mogasPct + '%');
-      $('#progress-jet').css('width', jetPct + '%');
-      $('#progress-petrole').css('width', petrolePct + '%');
+      $('#v-prog-gasoil').css('width', gasoilPct + '%');
+      $('#v-prog-mogas').css('width', mogasPct + '%');
+      $('#v-prog-jet').css('width', jetPct + '%');
+      $('#v-prog-petrole').css('width', petrolePct + '%');
     })();
 
-    // ==========================
-    // DataTable: last records
-    // ==========================
-    const dt = $('#data-table').DataTable({
-      lengthChange: false,
-      searching: false,
-      ordering: false,
-      processing: true,
-      serverSide: true,
-      responsive: true,
-      paging: false,
-      info: false,
-      ajax: {
-        url: "{% url 'lastRecords' %}",
+    // ===============================================
+    // Consolidation: Dashboard Metrics (Activité, Importateurs & Produits)
+    // ===============================================
+
+    // Helper to get active filters
+    function getActiveFilters() {
+      var mode = $('#filterMode').val();
+      var filters = { mode: mode };
+      if (mode === 'custom') {
+        filters.start_date = $('input[name="start_date"]').val();
+        filters.end_date = $('input[name="end_date"]').val();
+      } else {
+        filters.year = $('select[name="year"]').val();
+      }
+      return filters;
+    }
+
+    function fetchDashboardMetrics() {
+      // Show loading states if needed
+      $('#btn-refresh-latest i').addClass('fa-spin');
+
+      $.ajax({
+        url: "{% url 'dashboard_metrics' %}",
         type: "POST",
         headers: { "X-CSRFToken": getCookie('csrftoken') || "{{ csrf_token }}" },
-        beforeSend: function(){ setLatestLoading(true); },
-        complete: function(){ setLatestLoading(false); setUpdatedAt(); }
-      },
-      columns: [
-        { data: "dateheurecargaison" },
-        { data: "frontiere__nomville" },
-        { data: "importateur__nomimportateur" },
-        { data: "produit__nomproduit" },
-        { 
-          data: "volume", 
-          className: "text-right",
-          render: function(data){
-            return parseFloat(data || 0).toLocaleString(undefined, {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1
-            });
-          }
+        data: JSON.stringify(getActiveFilters()),
+        contentType: "application/json",
+        success: function(response) {
+          updateDashboardUI(response);
+          $('#btn-refresh-latest i').removeClass('fa-spin');
+        },
+        error: function(xhr, status, error) {
+          console.error("Error fetching dashboard metrics:", error);
+          $('#btn-refresh-latest i').removeClass('fa-spin');
         }
-      ]
-    });
-
-    $('#btn-refresh-latest').on('click', function(){
-      setLatestLoading(true);
-      dt.ajax.reload(function(){
-        setLatestLoading(false);
-        setUpdatedAt();
-      }, false);
-    });
-
-    // ==========================
-    // Top importers progress
-    // ==========================
-    function updateImportersProgress(data) {
-      $('#importers-progress').empty();
-
-      var totalVolume = (data || []).reduce(function (acc, importer) {
-        return acc + (importer.total_volume || 0);
-      }, 0);
-
-      $.each((data || []), function (index, importer) {
-        var vol = importer.total_volume || 0;
-        var percentage = totalVolume > 0 ? (vol / totalVolume) * 100 : 0;
-
-        var html =
-          '<div class="mb-3">' +
-            '<div class="d-flex justify-content-between">' +
-              '<span class="font-weight-bold">' + (importer.importateur__nomimportateur || '-') + '</span>' +
-              '<span><b>' + vol.toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '</b></span>' +
-            '</div>' +
-            '<div class="progress progress-sm">' +
-              '<div class="progress-bar bg-primary" style="width: ' + percentage + '%"></div>' +
-            '</div>' +
-          '</div>';
-
-        $('#importers-progress').append(html);
       });
     }
 
-    $.ajax({
-      url: "{% url 'topImporters' %}",
-      type: "POST",
-      headers: { "X-CSRFToken": getCookie('csrftoken') || "{{ csrf_token }}" },
-      success: function (response) { updateImportersProgress(response.data); },
-      error: function (xhr, status, error) { console.error("Error fetching topImporters:", error); }
+    function updateDashboardUI(data) {
+          // 1. Update Latest Records Table
+          var tbody = $('#data-table-compact tbody');
+          tbody.empty();
+          if (data.latest_records && data.latest_records.length > 0) {
+            data.latest_records.forEach(function(row) {
+              var d = new Date(row.dateheurecargaison);
+              var dateStr = d.toLocaleDateString();
+              var timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+              var cargoRow = $('<tr class="border-bottom-faint">');
+              $('<td class="pl-0 py-2">').append(
+                $('<div class="font-weight-bold text-navy text-truncate">')
+                  .css('max-width', '150px')
+                  .attr('title', row.nom_importateur || '')
+                  .text(row.nom_importateur || '—')
+              ).appendTo(cargoRow);
+              $('<td class="py-2 text-muted">').text(row.nom_frontiere || '—').appendTo(cargoRow);
+              $('<td class="py-2">').append(
+                $('<span class="badge badge-light-soft border">').text(row.nom_produit || '—')
+              ).appendTo(cargoRow);
+              $('<td class="py-2 text-right font-weight-bold text-dark">').text(Number(row.volume || 0).toLocaleString()).appendTo(cargoRow);
+              $('<td class="py-2 text-right pr-0 text-muted small">').text(timeStr).appendTo(cargoRow);
+              tbody.append(cargoRow);
+            });
+          } else {
+            tbody.append('<tr><td colspan="5" class="text-center py-5">Aucune activité récente pour cette année</td></tr>');
+          }
+
+          // 2. Update Top Importers
+          var containerImp = $('#importers-ranking-compact');
+          containerImp.empty();
+          if (!data.top_importers || data.top_importers.length === 0) {
+            containerImp.append('<div class="p-4 text-center text-muted">Aucun importateur</div>');
+          } else {
+            data.top_importers.forEach(function(imp, index) {
+              var rank = index + 1;
+              var badgeClass = rank === 1 ? 'badge-primary' : 'badge-light';
+              var importerName = imp['importateur__nomimportateur'] || imp['nom_importateur'] || '—';
+              var importerRow = $('<div class="d-flex align-items-center p-2 border-bottom">');
+              $('<div class="mr-2">').append(
+                $('<span class="badge rounded-circle">').addClass(badgeClass)
+                  .css({width:'22px', height:'22px', display:'inline-flex', alignItems:'center', justifyContent:'center'})
+                  .text(rank)
+              ).appendTo(importerRow);
+              var importerContent = $('<div class="flex-grow-1 overflow-hidden">').appendTo(importerRow);
+              var importerHeading = $('<div class="d-flex justify-content-between mb-0">').appendTo(importerContent);
+              $('<span class="small font-weight-bold text-truncate mr-2">').attr('title', importerName).text(importerName).appendTo(importerHeading);
+              $('<span class="small font-weight-bold text-primary">').text(imp.share + '%').appendTo(importerHeading);
+              $('<div class="progress">').css('height', '3px').append(
+                $('<div class="progress-bar">').css('width', Math.max(0, Math.min(100, Number(imp.share) || 0)) + '%')
+              ).appendTo(importerContent);
+              containerImp.append(importerRow);
+            });
+          }
+
+          // 3. Update Product Distribution
+          var dist = data.product_distribution;
+          if (dist) {
+            $('#totalCargaisonsCompact').text(dist.total.toLocaleString());
+
+            var containerProd = $('#product-distribution-compact');
+            containerProd.empty();
+
+            var products = [
+              { name: 'GASOIL', icon: 'fa-gas-pump', color: 'warning', count: dist.counts.gasoilCount, pct: dist.percentages.gasoil },
+              { name: 'MOGAS', icon: 'fa-tint', color: 'danger', count: dist.counts.mogasCount, pct: dist.percentages.mogas },
+              { name: 'JET A1', icon: 'fa-plane', color: 'success', count: dist.counts.jetCount, pct: dist.percentages.jet },
+              { name: 'PÉTROLE', icon: 'fa-fire', color: 'orange', count: dist.counts.petroleCount, pct: dist.percentages.petrole }
+            ];
+
+            products.forEach(function(p) {
+              containerProd.append(
+                '<div class="mb-3">' +
+                  '<div class="d-flex justify-content-between align-items-center mb-1">' +
+                    '<span class="small font-weight-bold text-muted"><i class="fas ' + p.icon + ' mr-2 text-' + p.color + '"></i>' + p.name + '</span>' +
+                    '<span class="small font-weight-bold">' + p.count.toLocaleString() + ' <small class="text-muted">(' + p.pct + '%)</small></span>' +
+                  '</div>' +
+                  '<div class="progress" style="height: 4px;">' +
+                    '<div class="progress-bar bg-' + p.color + '" style="width: ' + p.pct + '%"></div>' +
+                  '</div>' +
+                '</div>'
+              );
+            });
+          }
+
+          // 4. Update KPI status counts
+          var k = data.kpi_counts;
+          if (k) {
+            $('#kpiAttReq').text((k.attente_requisition || 0).toLocaleString());
+            $('#kpiAttEch').text((k.attente_echantillonage || 0).toLocaleString());
+            $('#kpiAnalyse').text((k.analyse_labo_cours || 0).toLocaleString());
+            $('#kpiInspectAtt').text((k.inspection_en_attente || 0).toLocaleString());
+            $('#kpiEchantillonner').text((k.echantillonner || 0).toLocaleString());
+            $('#kpiConforme').text((k.conforme_exigences || 0).toLocaleString());
+          }
+    }
+
+    $('#btn-refresh-latest').on('click', fetchDashboardMetrics);
+
+    // On load, use the data already provided by the server in the context
+    $(document).ready(function() {
+        try {
+          var initialData = document.getElementById('dashboard-initial-data');
+          if (initialData) updateDashboardUI(JSON.parse(initialData.textContent));
+        } catch(e) { console.error("Error initializing dashboard data:", e); }
     });
 
     // ==========================
-    // Product counts
+    // Update filtering logic to trigger the combined fetch
     // ==========================
-    $.ajax({
-      url: "{% url 'productCount' %}",
-      type: "POST",
-      headers: { "X-CSRFToken": getCookie('csrftoken') || "{{ csrf_token }}" },
-      success: function (response) {
-        $('#gasoilCount').text((response.data.gasoilCount || 0).toLocaleString());
-        $('#mogasCount').text((response.data.mogasCount || 0).toLocaleString());
-        $('#jetCount').text((response.data.jetCount || 0).toLocaleString());
-        $('#petroleCount').text((response.data.petroleCount || 0).toLocaleString());
-      },
-      error: function (xhr) { console.error("productCount error:", xhr.responseText); }
-    });
-
-    // ==========================
-    // KPI status counts
-    // ==========================
-    $.ajax({
-      url: "{% url 'kpiStatusCounts' %}",
-      type: "POST",
-      headers: { "X-CSRFToken": getCookie('csrftoken') || "{{ csrf_token }}" },
-      success: function (response) {
-        var d = response && response.data ? response.data : {};
-        $('#kpiAttReq').text((d.attente_requisition || 0).toLocaleString());
-        $('#kpiAttEch').text((d.attente_echantillonage || 0).toLocaleString());
-        $('#kpiAnalyse').text((d.analyse_labo_cours || 0).toLocaleString());
-        $('#kpiInspectAtt').text((d.inspection_en_attente || 0).toLocaleString());
-        $('#kpiEchantillonner').text((d.echantillonner || 0).toLocaleString());
-        $('#kpiConforme').text((d.conforme_exigences || 0).toLocaleString());
-      },
-      error: function (xhr, status, error) { console.error('kpiStatusCounts error:', error); }
+    window.addEventListener('filterChanged', function() {
+      fetchDashboardMetrics();
     });
 
     // ==========================
@@ -965,6 +1593,36 @@
             $btn.prop('disabled', false).removeClass('disabled');
           }, 800);
         });
+    });
+
+    // ==========================
+    // Date Filter Mode Toggle
+    // ==========================
+    $(function() {
+      function setFilterMode(mode) {
+        var custom = mode === 'custom';
+        $('#btnModeYear').toggleClass('active', !custom).attr('aria-pressed', String(!custom));
+        $('#btnModeCustom').toggleClass('active', custom).attr('aria-pressed', String(custom));
+        $('#divYearFilter').toggle(!custom).find('select').prop('disabled', custom);
+        $('#divCustomFilter').toggle(custom).find('input').prop('disabled', !custom);
+        $('#filterMode').val(mode);
+      }
+      $('#btnModeYear').on('click', function() { setFilterMode('year'); });
+      $('#btnModeCustom').on('click', function() { setFilterMode('custom'); });
+      setFilterMode($('#filterMode').val() === 'custom' ? 'custom' : 'year');
+      // Initialize modal-rapport with active filters
+      $('#modal-rapport').on('show.bs.modal', function() {
+        var filters = getActiveFilters();
+        if (filters.mode === 'custom') {
+          $('#id_date_from').val(filters.start_date);
+          $('#id_date_to').val(filters.end_date);
+        } else {
+          // For year mode, set start/end of that year
+          var year = filters.year || new Date().getFullYear();
+          $('#id_date_from').val(year + '-01-01');
+          $('#id_date_to').val(year + '-12-31');
+        }
+      });
     });
 
   });

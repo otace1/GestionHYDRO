@@ -1,0 +1,64 @@
+<style>
+  .print-page, .print-modal { --print-ink:#173844; --print-muted:#60767f; --print-line:#d9e3e6; --print-accent:#147d83; --print-soft:#edf5f5; }
+  .print-page { width:100%; padding:16px 22px 28px; color:var(--print-ink); }
+  .print-page .print-shell { width:100%; max-width:none; }
+  .print-page .print-heading { margin-bottom:15px; }
+  .print-page .print-heading h1 { margin:0 0 3px; font-size:1.55rem; font-weight:700; letter-spacing:-.025em; }
+  .print-page .print-heading p { margin:0; color:var(--print-muted); font-size:.88rem; }
+  .print-page .print-summary { display:flex; flex-wrap:wrap; align-items:center; gap:18px; margin-bottom:15px; padding:10px 16px; border:1px solid var(--print-line); border-radius:8px; background:#fff; }
+  .print-page .print-stat { display:flex; align-items:baseline; gap:7px; }
+  .print-page .print-stat + .print-stat { padding-left:18px; border-left:1px solid var(--print-line); }
+  .print-page .print-stat strong { font-size:1.18rem; font-weight:700; }
+  .print-page .print-stat span { color:var(--print-muted); font-size:.8rem; }
+  .print-page .print-stat.is-waiting strong { color:#a16a16; }
+  .print-page .print-panel { overflow:hidden; border:1px solid var(--print-line); border-radius:8px; background:#fff; }
+  .print-page .print-panel-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-bottom:1px solid var(--print-line); }
+  .print-page .print-panel-head h2 { margin:0 0 2px; font-size:1rem; font-weight:700; }
+  .print-page .print-panel-head p { margin:0; color:var(--print-muted); font-size:.82rem; }
+  .print-page .print-panel-links, .print-page .print-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+  .print-page .print-actions { padding:9px 16px; border-bottom:1px solid var(--print-line); background:#f7f9fa; }
+  .print-page .print-selected { min-width:95px; margin-right:3px; color:var(--print-muted); font-size:.8rem; font-weight:600; }
+  .print-page .btn, .print-modal .btn { min-height:32px; padding:5px 10px; border-radius:5px !important; font-size:.8rem; font-weight:600; box-shadow:none !important; }
+  .print-page .print-primary, .print-modal .print-primary { border:1px solid var(--print-accent); background:var(--print-accent); color:#fff; }
+  .print-page .print-primary:hover, .print-modal .print-primary:hover { background:#116d73; color:#fff; }
+  .print-page .print-secondary, .print-modal .print-secondary { border:1px solid #bdcdd2; background:#fff; color:#48616a; }
+  .print-page .print-secondary:hover, .print-modal .print-secondary:hover { background:#f0f5f5; color:#284b56; }
+  .print-page .print-filterbar, .print-modal .print-filterbar { display:flex; flex-wrap:wrap; align-items:end; gap:9px; padding:10px 16px; border-bottom:1px solid var(--print-line); }
+  .print-page .print-field, .print-modal .print-field { min-width:155px; flex:1; margin:0; color:var(--print-muted); font-size:.78rem; }
+  .print-page .print-field.is-search { flex:2; min-width:230px; }
+  .print-page .print-field .form-control, .print-modal .print-field .form-control { height:34px; margin-top:4px; border:1px solid #cbd9dd; border-radius:5px; color:var(--print-ink); font-size:.82rem; }
+  .print-page .print-filter-actions { display:flex; gap:6px; }
+  .print-page .print-table-wrap, .print-modal .print-table-wrap { position:relative; width:100%; overflow-x:auto; }
+  .print-page .print-table, .print-modal .print-table { width:100% !important; min-width:1050px; margin:0; border:0; font-size:.8rem; }
+  .print-page .print-table thead th, .print-modal .print-table thead th { padding:9px 10px; border:0; border-bottom:1px solid var(--print-line); background:#f4f7f8; color:#536d76; font-size:.72rem; font-weight:700; white-space:nowrap; }
+  .print-page .print-table tbody td, .print-modal .print-table tbody td { padding:7px 10px; border:0; border-bottom:1px solid #e8eef0; color:var(--print-ink); vertical-align:middle; white-space:nowrap; }
+  .print-page .print-table tbody tr:nth-child(even), .print-modal .print-table tbody tr:nth-child(even) { background:#fafcfc; }
+  .print-page .print-table tbody tr:hover, .print-modal .print-table tbody tr:hover { background:var(--print-soft); }
+  .print-page .tick-box, .print-modal .tick-box { width:16px; height:16px; margin:0; accent-color:var(--print-accent); }
+  .print-page .print-loadbar, .print-modal .print-loadbar { display:none; position:absolute; inset:0 0 auto; height:3px; background:var(--print-accent); z-index:2; }
+  .print-page .print-pagination, .print-modal .print-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; min-height:49px; padding:10px 16px; }
+  .print-page .dataTables_info, .print-modal .dataTables_info { padding:0 !important; color:var(--print-muted); font-size:.78rem; }
+  .print-page .pagination, .print-modal .pagination { margin:0 !important; gap:4px; }
+  .print-page .page-link, .print-modal .page-link { min-width:30px; padding:4px 8px; border:1px solid var(--print-line); border-radius:4px; color:var(--print-ink); font-size:.78rem; text-align:center; }
+  .print-page .page-item.active .page-link, .print-modal .page-item.active .page-link { background:var(--print-accent); border-color:var(--print-accent); color:#fff; }
+  .print-modal .modal-dialog { max-width:1000px; }
+  .print-modal.print-report-modal .modal-dialog, .print-modal.print-progress-modal .modal-dialog { max-width:540px; }
+  .print-modal .modal-content { overflow:hidden; border:1px solid var(--print-line); border-radius:8px; box-shadow:0 18px 48px rgba(23,56,68,.16); }
+  .print-modal .modal-header { padding:12px 18px; border-bottom:1px solid var(--print-line); background:#fff; }
+  .print-modal .modal-title { margin:0; color:var(--print-ink); font-size:1rem; font-weight:700; }
+  .print-modal .modal-body { max-height:70vh; overflow:auto; background:#fff; }
+  .print-modal .modal-footer { padding:10px 18px; border-top:1px solid var(--print-line); background:#f7f9fa; }
+  .print-modal .form-control { border:1px solid #cbd9dd; border-radius:5px; }
+  .print-modal .form-group label { color:var(--print-muted); font-size:.78rem; font-weight:600; }
+  .print-modal .print-progress-steps { display:flex; gap:8px; margin:16px 0; }
+  .print-modal .print-progress-steps span { flex:1; padding:7px 4px; border-top:3px solid var(--print-line); color:var(--print-muted); font-size:.75rem; text-align:center; }
+  .print-modal .print-progress-steps span.is-current { border-color:var(--print-accent); color:var(--print-ink); font-weight:700; }
+  .print-modal .print-progress-steps span.is-done { border-color:#39855d; color:#286b49; }
+  .print-modal .print-progress-value { min-width:46px; color:var(--print-accent); font-size:1.1rem; font-weight:700; text-align:right; }
+  .print-modal .print-progress-track { height:9px; overflow:hidden; border-radius:99px; background:#e6eef0; }
+  .print-modal .print-progress-track .progress-bar { background:var(--print-accent); }
+  .print-modal .print-progress-result { padding:12px; border:1px solid #c9dfd3; border-radius:6px; background:#f2f8f4; }
+  .print-page :is(button,input,a):focus-visible, .print-modal :is(button,input,a,select):focus-visible { outline:2px solid var(--print-accent); outline-offset:2px; }
+  @media (max-width:700px) { .print-page { padding:14px 12px 24px; } .print-page .print-stat + .print-stat { padding-left:0; border-left:0; } .print-page .print-panel-head { align-items:stretch; flex-direction:column; } .print-page .print-panel-links .btn { flex:1; } .print-modal .modal-dialog { margin:8px; } }
+  @media (prefers-reduced-motion:reduce) { .print-page *, .print-modal * { scroll-behavior:auto !important; } }
+</style>

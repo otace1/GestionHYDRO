@@ -2,6 +2,7 @@ import base64
 import datetime
 import io
 import json
+import logging
 import uuid
 from datetime import date
 
@@ -10,13 +11,16 @@ from celery.result import AsyncResult
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
 from django.db import transaction
-from django.db.models import Q, Sum, Prefetch, Value, Max, OuterRef, Subquery, Count, F
-from django.db.models.fields import CharField
+from django.db.models import Q, Sum, Prefetch, Value, Max, OuterRef, Subquery, Exists, Count, F, ExpressionWrapper, Avg, DateTimeField
+from django.db.models.fields import CharField, DateField, DurationField
 from django.db.models.functions import Round, Coalesce, Cast
-from django.forms import FloatField
-from django.http import JsonResponse
+from django.forms import FloatField, DecimalField
+from django.http import FileResponse, JsonResponse
+from django.core.files.storage import default_storage
+from django.urls import reverse
 from django.shortcuts import render, redirect, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_GET
 try:
     from django_tables2 import RequestConfig  # type: ignore
@@ -39,7 +43,9 @@ from shydro.utils import render_to_pdf, render_to_pdf_content
 from .forms import *
 from .numact import num_cert_inspection
 # from .numact import numeroactcurrent
-from .numdossier import numDossier
+from .numdossier import next_dossier_number
+from .filtering import CargoFilterForm
+from . import rapport_activite
 from .tables import *
 
 from django.core.cache import cache
@@ -58,9 +64,12 @@ def affichageTableau(request):
         return render(request, 'shydro.html', {})
 
     template = 'shydro.html'
+    city_ids = list(AffectationVille.objects.filter(username_id=uid)
+                    .order_by('ville_id').values_list('ville_id', flat=True))
+    city_signature = hashlib.sha256(json.dumps(city_ids).encode('utf-8')).hexdigest()
     
     # 1. Dashboard Metrics Caching
-    cache_key_metrics = f"shydro:metrics:{uid}"
+    cache_key_metrics = f"shydro:metrics:{cache.get('shydro:pending:version', 'initial')}:{uid}:{city_signature}"
     metrics = cache.get(cache_key_metrics)
     
     if metrics is None:
@@ -68,7 +77,7 @@ def affichageTableau(request):
             # Optimize counting using aggregates where possible
             # base_qs filtered by user's assigned cities
             base_qs = Cargaison.objects.filter(
-                entrepot__ville__affectationville__username_id=uid
+                entrepot__ville_id__in=city_ids
             )
             
             # Aggregated counts for Cargaison
@@ -81,7 +90,7 @@ def affichageTableau(request):
             
             # Counts for ImpressionResultat (related to user's assigned cargo)
             agg_impression = ImpressionResultat.objects.filter(
-                idcargaison__entrepot__ville__affectationville__username_id=uid
+                idcargaison__entrepot__ville_id__in=city_ids
             ).aggregate(
                 d=Count('idImpression', filter=Q(idcargaison__etat="Conforme aux exigences")),
                 n=Count('idImpression', filter=Q(isConforme=0, control=0))
@@ -90,7 +99,7 @@ def affichageTableau(request):
             # Count for Entrepot_echantillon
             p = Entrepot_echantillon.objects.filter(
                 idcargaison__etat='Echantillonner',
-                idcargaison__entrepot__ville__affectationville__username_id=uid
+                idcargaison__entrepot__ville_id__in=city_ids
             ).count()
             
             metrics = {
@@ -104,6 +113,7 @@ def affichageTableau(request):
             }
             cache.set(cache_key_metrics, metrics, 300) # 5 minutes
         except Exception:
+            logging.exception('Shydro dashboard metrics failed')
             metrics = {'e':0,'l':0,'i':0,'c':0,'d':0,'n':0,'p':0}
 
     # 2. Dropdown Options Caching
@@ -124,11 +134,11 @@ def affichageTableau(request):
         cache.set("shydro:options:produits", produits, 900)
 
     # User-specific list (Entrepot) - cache for 15 mins
-    cache_key_entrepots = f"shydro:options:entrepots:{uid}"
+    cache_key_entrepots = f"shydro:options:entrepots:{uid}:{city_signature}"
     entrepots = cache.get(cache_key_entrepots)
     if entrepots is None:
         entrepots = list(Entrepot.objects.filter(
-            ville__affectationville__username_id=uid
+            ville_id__in=city_ids
         ).order_by('nomentrepot').values('pk', 'nomentrepot'))
         cache.set(cache_key_entrepots, entrepots, 900)
 
@@ -144,85 +154,73 @@ def affichageTableau(request):
 
 
 @login_required(login_url='login')
+@require_POST
 def responseAffichageTableau(request):
     params = request.POST
     uid = request.user.id
 
-    def _s(k): return (params.get(k) or '').strip()
-    def _has_min(v, n=2): return bool(v) and len(v) >= n
+    if request.user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
 
-    # DataTables params
-    try:
-        draw = int(params.get('draw', 1))
-        start = max(0, int(params.get('start', 0)))
-        length = min(100, max(1, int(params.get('length', 20))))
-    except Exception:
-        draw, start, length = 1, 0, 20
+    form_data = params.copy()
+    for key, default in (('draw', '1'), ('start', '0'), ('length', '20')):
+        if key not in form_data:
+            form_data[key] = default
+    form_data['search_value'] = params.get('search[value]', '')
+    form = CargoFilterForm(form_data)
+    if not form.is_valid():
+        message = next(iter(form.errors.values()))[0]
+        return JsonResponse({'error': message}, status=400)
 
-    # Read filters
-    df = _s('flt_date_from')
-    dt = _s('flt_date_to')
-    fr = _s('flt_frontiere')
-    imp = _s('flt_importateur')
-    ent = _s('flt_entrepot')
-    prd = _s('flt_produit')
-    imm = _s('flt_immat')
-    dec = _s('flt_declaration')
-    dos = _s('flt_numdos')
-    search = _s('search[value]')
+    values = form.cleaned_data
+    draw, start, length = (values[key] for key in ('draw', 'start', 'length'))
+    df, dt = values['flt_date_from'], values['flt_date_to']
+    fr, imp, ent, prd = (values[key] for key in (
+        'flt_frontiere', 'flt_importateur', 'flt_entrepot', 'flt_produit'))
+    imm, dec, dos, search = (values[key] for key in (
+        'flt_immat', 'flt_declaration', 'flt_numdos', 'search_value'))
 
     has_any_filter = any([df, dt, fr, imp, ent, prd, imm, dec, dos])
-    if not has_any_filter and not _has_min(search):
+    if not has_any_filter and not search:
         return JsonResponse({'draw': draw, 'recordsTotal': 0, 'recordsFiltered': 0, 'data': []})
 
-    # Allowed entrepots (cached)
-    cache_key_ent = f"u:{uid}:allowed_entrepots"
-    allowed_entrepots = cache.get(cache_key_ent)
-    if allowed_entrepots is None:
-        allowed_entrepots = list(
-            Entrepot.objects.filter(ville__affectationville__username_id=uid)
-            .values_list('identrepot', flat=True)
-        )
-        cache.set(cache_key_ent, allowed_entrepots, 900)
-
+    # Resolve assignments on every request; a cached permission list would
+    # remain valid after an administrator revokes a city assignment.
+    allowed_entrepots = list(Entrepot.objects.filter(
+        ville__affectationville__username_id=uid
+    ).order_by('pk').values_list('pk', flat=True))
     if not allowed_entrepots:
         return JsonResponse({'draw': draw, 'recordsTotal': 0, 'recordsFiltered': 0, 'data': []})
-
     qs = (
         Cargaison.objects
         .filter(etat="En attente requisition", entrepot_id__in=allowed_entrepots)
     )
 
-    # Date filters (INDEX-FRIENDLY)
+    # Inclusive date range using the indexed datetime column.
     if df:
-        try:
-            dfrom = datetime.datetime.strptime(df, "%Y-%m-%d").date()
-            qs = qs.filter(dateheurecargaison__gte=datetime.datetime.combine(dfrom, datetime.time.min))
-        except Exception: pass
+        qs = qs.filter(dateheurecargaison__gte=timezone.make_aware(
+            datetime.datetime.combine(df, datetime.time.min)))
 
     if dt:
-        try:
-            dto = datetime.datetime.strptime(dt, "%Y-%m-%d").date()
-            qs = qs.filter(dateheurecargaison__lte=datetime.datetime.combine(dto, datetime.time.max))
-        except Exception: pass
+        qs = qs.filter(dateheurecargaison__lte=timezone.make_aware(
+            datetime.datetime.combine(dt, datetime.time.max)))
 
-    # Use denormalized fields
-    if fr:  qs = qs.filter(nom_frontiere__iexact=fr)
-    if imp: qs = qs.filter(nom_importateur__iexact=imp)
-    if ent: qs = qs.filter(nom_entrepot__iexact=ent)
-    if prd: qs = qs.filter(nom_produit__iexact=prd)
+    # Foreign keys are indexed and remain stable when display names change.
+    if fr: qs = qs.filter(frontiere_id=fr)
+    if imp: qs = qs.filter(importateur_id=imp)
+    if ent: qs = qs.filter(entrepot_id=ent)
+    if prd: qs = qs.filter(produit_id=prd)
 
-    if _has_min(imm): qs = qs.filter(immatriculation__istartswith=imm)
-    if _has_min(dec): qs = qs.filter(declaration__istartswith=dec)
+    if imm: qs = qs.filter(immatriculation__istartswith=imm)
+    if dec: qs = qs.filter(declaration__istartswith=dec)
     
-    if _has_min(dos):
-        s_num = str(dos).strip()
-        d_q = Q(numdossier__istartswith=s_num) | Q(numreq__istartswith=s_num)
-        if s_num.isdigit():
-            d_q |= Q(numdos=int(s_num))
+    if dos:
+        d_q = Q(numdossier__istartswith=dos) | Q(numreq__istartswith=dos)
+        if dos.isascii() and dos.isdigit() and len(dos) <= 10 and int(dos) <= 2147483647:
+            d_q |= Q(numdos=int(dos))
         qs = qs.filter(d_q)
 
-    if _has_min(search):
+    if search:
         s = search
         search_q = Q(declaration__istartswith=s) | \
                    Q(immatriculation__istartswith=s) | \
@@ -232,20 +230,27 @@ def responseAffichageTableau(request):
                    Q(nom_frontiere__istartswith=s) | \
                    Q(numreq__istartswith=s)
         
-        if s.isdigit():
+        if s.isascii() and s.isdigit() and len(s) <= 10 and int(s) <= 2147483647:
             search_q |= Q(numdos=int(s))
             
         qs = qs.filter(search_q)
 
     # Count (briefly cached)
-    count_key = f"shydro:cnt:{uid}:{hash((df,dt,fr,imp,ent,prd,imm,dec,dos,search))}"
+    version = cache.get('shydro:pending:version', 'initial')
+    permission_digest = hashlib.sha256(json.dumps(allowed_entrepots).encode('utf-8')).hexdigest()
+    filter_digest = hashlib.sha256(json.dumps(
+        [df.isoformat() if df else '', dt.isoformat() if dt else '',
+         fr, imp, ent, prd, imm, dec, dos, search],
+        ensure_ascii=False,
+    ).encode('utf-8')).hexdigest()
+    count_key = f"shydro:cnt:{version}:{uid}:{permission_digest}:{filter_digest}"
     records_filtered = cache.get(count_key)
     if records_filtered is None:
         records_filtered = qs.count()
         cache.set(count_key, records_filtered, 60)
 
     # recordsTotal (cached)
-    records_total_key = f"shydro:total_count_active:{uid}"
+    records_total_key = f"shydro:total_count_active:{version}:{uid}:{permission_digest}"
     records_total = cache.get(records_total_key)
     if records_total is None:
         records_total = Cargaison.objects.filter(etat="En attente requisition", entrepot_id__in=allowed_entrepots).count()
@@ -253,14 +258,14 @@ def responseAffichageTableau(request):
 
     # Page fetch
     rows = (
-        qs.order_by('-dateheurecargaison')
+        qs.order_by('-dateheurecargaison', '-idcargaison')
           .values(
               'idcargaison', 'dateheurecargaison',
               'nom_importateur', 'nom_entrepot',
               'nom_produit', 'volume',
               'immatriculation', 'declaration', 'numreq'
           )[start:start+length]
-    )
+    ) if start < records_filtered else []
 
     data = []
     for r in rows:
@@ -288,65 +293,62 @@ def responseAffichageTableau(request):
 
 # Fonction numrequisition
 @login_required(login_url='login')
+@require_POST
 def numreq(request):
-    """
-    Optimized function to assign a requisition number and generate a dossier number.
-    Uses select_related to minimize DB hits and avoids redundant user fetches.
-    """
     user = request.user
-    role = user.role_id
-
-    # Authorized roles: 1 (Admin), 7 (Chef Cellule), 11 (Agent Cellule)
-    if role not in (1, 7, 11):
-        return redirect('logout')
-
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Invalid request method'}, status=400)
+    if user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
 
     try:
         data = json.loads(request.body)
-        numreq_val = (data.get('jsonData') or '').strip().upper()
-        pk = data.get('idcargaison')
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Données JSON invalides'}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Données JSON invalides'}, status=400)
+    reference = data.get('jsonData')
+    cargo_id = data.get('idcargaison')
+    if not isinstance(reference, str) or not reference.strip() or len(reference.strip()) > 255:
+        return JsonResponse({'error': 'Référence de réquisition invalide'}, status=400)
+    if (isinstance(cargo_id, bool) or not isinstance(cargo_id, (str, int))
+            or len(str(cargo_id)) > 10 or not str(cargo_id).isdigit() or int(cargo_id) < 1):
+        return JsonResponse({'error': 'Cargaison invalide'}, status=400)
 
-        if not pk:
-            return JsonResponse({'error': 'Missing idcargaison'}, status=400)
+    try:
+        with transaction.atomic():
+            c = Cargaison.objects.select_related('entrepot').select_for_update().get(pk=int(cargo_id))
+            if not AffectationVille.objects.filter(username_id=user.id, ville_id=c.entrepot.ville_id).exists():
+                return JsonResponse({'error': 'Accès refusé'}, status=403)
+            if c.etat != "En attente requisition":
+                return JsonResponse({'error': 'Cette cargaison a déjà été traitée'}, status=409)
+            if (c.nom_importateur or '').strip().upper() == "AUTRES":
+                return JsonResponse({'error': "Veuillez envoyer a la regularisation pour correction du nom d'importateur."}, status=400)
 
-        # 1. Fetch cargo and related warehouse in a single hit
-        # We need the warehouse's ville_id for numDossier
-        c = Cargaison.objects.select_related('entrepot').get(idcargaison=pk)
+            num_dos = next_dossier_number(c.entrepot.ville_id, c.dateheurecargaison)
+            Cargaison.objects.filter(pk=c.pk).update(
+                numdos=num_dos,
+                numreq=reference.strip().upper(),
+                requisitiondackdate=timezone.now(),
+                requisitionack=user.username,
+                etat="En attente d'echantillonage",
+            )
+            UserActivityLog.objects.create(
+                user=user,
+                action="Control order data creation",
+                description=f"User has authorized a control on record {c.pk} (Dossier: {num_dos})",
+            )
 
-        if (c.nom_importateur or '').strip().upper() == "AUTRES":
-            return JsonResponse({'error': "Veuillez envoyer a la regularisation pour correction du nom d'importateur."}, status=400)
-
-        ville_id = c.entrepot.ville_id
-        td = timezone.now()
-        username = user.username # Already available on request.user
-
-        # 2. Generate Dossier Number (Auto-increment logic usually inside numDossier)
-        num_dos = numDossier(ville_id, int(pk))
-
-        # 3. Efficient Update
-        c.numdos = num_dos
-        c.numreq = numreq_val
-        c.requisitiondackdate = td
-        c.requisitionack = username
-        c.etat = "En attente d'echantillonage"
-        
-        c.save(update_fields=['numreq', 'requisitiondackdate', 'requisitionack', 'numdos', 'etat'])
-
-        # 4. Activity Logging
-        UserActivityLog.objects.create(
-            user=user,
-            action="Control order data creation",
-            description=f"User has authorized a control on record {pk} (Dossier: {num_dos})",
-        )
-
+        try:
+            cache.set('shydro:pending:version', uuid.uuid4().hex, None)
+        except Exception:
+            logging.exception('Shydro cache invalidation failed after requisition registration')
         return JsonResponse({'num': num_dos})
-
     except Cargaison.DoesNotExist:
         return JsonResponse({'error': 'Cargaison not found'}, status=404)
-    except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+    except ValueError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    except Exception:
+        logging.exception('Requisition registration failed')
+        return JsonResponse({'error': "L'enregistrement de la réquisition a échoué"}, status=500)
 
 
 # Fonction codecam
@@ -371,34 +373,9 @@ def codecam(request, pk):
 
 # Methode pour la codification d'une cargaison
 @login_required(login_url='login')
+@require_POST
 def lineupdate(request, pk):
-    url = request.session['url']
-    user = request.user
-    id = user.id
-    name = MyUser.objects.get(id=id)
-    name = name.username
-
-    # Get Town du point de dechargement pour l'attribution automatique des numeros
-    c = Cargaison.objects.get(idcargaison=pk)
-    c = c.entrepot_id
-    c = Entrepot.objects.get(identrepot=c)
-    ville = c.ville_id
-
-    print(ville)
-    # ville = AffectationVille.objects.get(username_id=id)
-    # ville = ville.ville_id
-    role = user.role_id
-    td = datetime.datetime.now()
-    if role == 7 or role == 1:
-        c = Cargaison.objects.get(idcargaison=pk)
-        c.numdos = numDossier(pk, ville)
-        c.requisitiondackdate = td
-        c.requisitionack = name
-        c.etat = "En attente d'echantillonage"
-        c.save(update_fields=['requisitiondackdate', 'requisitionack', 'numdos', 'etat'])
-        return redirect(url)
-    else:
-        return redirect('logout')
+    return JsonResponse({'error': 'Utilisez le formulaire de réquisition'}, status=410)
 
 
 # Methode pour l'affichage des details d'un ligne
@@ -986,240 +963,119 @@ def enAttenteInspection1(request):
 
 
 @login_required(login_url='login')
+@never_cache
+@require_GET
 def rapportActivite(request):
-    user_id = request.user.id
-    template = 'rapportActiviteFirst.html'
-    form = Filters(user=user_id)
-
-    # 1. Dropdown Options Caching (reusing keys from affichageTableau for consistency)
-    # Global lists (Ville, Importateur, Produit) - cache for 15 mins
-    frontieres = cache.get("shydro:options:frontieres")
-    if frontieres is None:
-        try:
-            from enreg.models import Ville
-            frontieres = list(Ville.objects.all().order_by('nomville').values('pk', 'nomville'))
-            cache.set("shydro:options:frontieres", frontieres, 900)
-        except Exception:
-            frontieres = []
-
-    fournisseurs = cache.get("shydro:options:fournisseurs")
-    if fournisseurs is None:
-        try:
-            from enreg.models import Importateur
-            fournisseurs = list(Importateur.objects.all().order_by('nomimportateur').values('pk', 'nomimportateur'))
-            cache.set("shydro:options:fournisseurs", fournisseurs, 900)
-        except Exception:
-            fournisseurs = []
-
-    produits = cache.get("shydro:options:produits")
-    if produits is None:
-        try:
-            from enreg.models import Produit
-            produits = list(Produit.objects.all().order_by('nomproduit').values('pk', 'nomproduit'))
-            cache.set("shydro:options:produits", produits, 900)
-        except Exception:
-            produits = []
-
-    # User-specific list (Entrepot) - cache for 15 mins
-    cache_key_entrepots = f"shydro:options:entrepots:{user_id}"
-    entrepots = cache.get(cache_key_entrepots)
-    if entrepots is None:
-        try:
-            from enreg.models import Entrepot
-            entrepots = list(Entrepot.objects.filter(
-                ville__affectationville__username_id=user_id
-            ).order_by('nomentrepot').values('pk', 'nomentrepot'))
-            cache.set(cache_key_entrepots, entrepots, 900)
-        except Exception:
-            entrepots = []
-
-    return render(request, template, {
-        'form': form,
-        'frontieres': frontieres,
-        'fournisseurs': fournisseurs,
-        'entrepots': entrepots,
-        'produits': produits,
+    if request.user.role_id not in (1, 7, 11, 13):
+        return HttpResponse('Accès refusé.', status=403)
+    return render(request, 'rapportActiviteFirst.html', {
+        'can_reinspect': request.user.role_id in (1, 7, 11),
     })
-
 
 
 @login_required(login_url='login')
 @require_POST
 def responseRapportActivite(request):
+    if request.user.role_id not in (1, 7, 11, 13):
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
     uid = request.user.id
     P = request.POST.get
 
     # DataTables
-    draw = int(P('draw', 1) or 1)
-    start = max(int(P('start', 0) or 0), 0)
-    length = min(max(int(P('length', 20) or 20), 1), 100)  # capped at 100 for performance
+    try:
+        draw = int(P('draw', 1) or 1)
+        start = int(P('start', 0) or 0)
+        length = int(P('length', 20) or 20)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Paramètres de pagination invalides.'}, status=400)
+    if not (0 <= draw <= 2147483647 and 0 <= start <= 1000000 and 1 <= length <= 100):
+        return JsonResponse({'error': 'Paramètres de pagination invalides.'}, status=400)
 
-    def _s(k): return (P(k, '') or '').strip()
-    def _has_min(v, n=2): return bool(v) and len(v) >= n
+    def _empty(total=0, filtered=0):
+        return JsonResponse({'draw': draw, 'recordsTotal': total, 'recordsFiltered': filtered, 'data': []})
 
-    # ✅ Prefer IDs from dropdowns
-    frontiere_id = _s('frontiere_id')
-    importateur_id = _s('importateur_id')
-    entrepot_id = _s('entrepot_id')
-    produit_id = _s('produit_id')
+    params = rapport_activite.clean_params(P)
 
-    # Also handle names if IDs are not sent
-    f_name = _s('frontiere')
-    i_name = _s('importateur')
-    e_name = _s('entrepot')
-    p_name = _s('produit')
+    # Guard: require filters or a 3+ character search
+    if not rapport_activite.has_any_filter(params):
+        return _empty()
 
-    immat = _s('immatriculation')
-    decl = _s('declaration')
-    numd = _s('numdos')
+    allowed_entrepots = rapport_activite.allowed_entrepots_for(uid)
+    try:
+        qs = rapport_activite.filter_queryset(uid, params, allowed_entrepots=allowed_entrepots)
+    except rapport_activite.RapportFilterError as exc:
+        return JsonResponse({'draw': draw, 'error': str(exc)}, status=400)
+    if qs is None:
+        return _empty()
 
-    date_from = _s('date_from')
-    date_to = _s('date_to')
-
-    search_value = _s('search[value]')
-
-    # Guard: require filters or long search (VERY IMPORTANT at 1M+)
-    has_any_filter = any([
-        frontiere_id, importateur_id, entrepot_id, produit_id,
-        f_name, i_name, e_name, p_name,
-        immat, decl, numd, date_from, date_to
-    ])
-    if not has_any_filter and not _has_min(search_value, 3):
-        return JsonResponse({'draw': draw, 'recordsTotal': 0, 'recordsFiltered': 0, 'data': []})
-
-    # Allowed entrepots (cached)
-    ent_key = f"u:{uid}:allowed_entrepots"
-    allowed_entrepots = cache.get(ent_key)
-    if allowed_entrepots is None:
-        allowed_entrepots = list(
-            Entrepot.objects.filter(ville__affectationville__username_id=uid)
-            .values_list('identrepot', flat=True)
-        )
-        cache.set(ent_key, allowed_entrepots, 900)
-
-    if not allowed_entrepots:
-        return JsonResponse({'draw': draw, 'recordsTotal': 0, 'recordsFiltered': 0, 'data': []})
-
-    # recordsTotal = count of items restricted only by user scope (cached)
-    records_total_key = f"shydro:total_count:{uid}"
+    # recordsTotal = count restricted only by user scope (cached)
+    scope_digest = hashlib.sha256(json.dumps(allowed_entrepots).encode('utf-8')).hexdigest()
+    records_total_key = f"shydro:total_count:scope:{scope_digest}"
     records_total = cache.get(records_total_key)
     if records_total is None:
         records_total = Cargaison.objects.filter(entrepot_id__in=allowed_entrepots).count()
         cache.set(records_total_key, records_total, 300)
 
-    qs = Cargaison.objects.filter(entrepot_id__in=allowed_entrepots)
-
-    # ✅ Date range without __date (index-friendly)
-    def _parse_iso(d):
-        try:
-            return datetime.date.fromisoformat(d)
-        except Exception:
-            return None
-
-    df = _parse_iso(date_from) if date_from else None
-    dt = _parse_iso(date_to) if date_to else None
-
-    # Enforce a default window if none provided (recommended)
-    # if not df and not dt:
-    #     df = timezone.localdate() - datetime.timedelta(days=30)
-
-    if df:
-        qs = qs.filter(dateheurecargaison__gte=datetime.datetime.combine(df, datetime.time.min))
-    if dt:
-        qs = qs.filter(dateheurecargaison__lte=datetime.datetime.combine(dt, datetime.time.max))
-
-    # ✅ Exact match using denormalized names if IDs are missing (faster than joins)
-    # However, if we have IDs, we should use them. 
-    try:
-        if frontiere_id and frontiere_id.isdigit():   qs = qs.filter(frontiere_id=int(frontiere_id))
-        elif f_name:       qs = qs.filter(nom_frontiere__iexact=f_name)
-
-        if importateur_id and importateur_id.isdigit(): qs = qs.filter(importateur_id=int(importateur_id))
-        elif i_name:       qs = qs.filter(nom_importateur__iexact=i_name)
-
-        if entrepot_id and entrepot_id.isdigit():    qs = qs.filter(entrepot_id=int(entrepot_id))
-        elif e_name:       qs = qs.filter(nom_entrepot__iexact=e_name)
-
-        if produit_id and produit_id.isdigit():     qs = qs.filter(produit_id=int(produit_id))
-        elif p_name:       qs = qs.filter(nom_produit__iexact=p_name)
-    except Exception:
-        pass
-
-    if immat: qs = qs.filter(immatriculation__istartswith=immat)
-    if decl:  qs = qs.filter(declaration__istartswith=decl)
-    if numd:
-        s_num = str(numd).strip()
-        if s_num:
-            d_q = Q(numdossier__icontains=s_num) | Q(numreq__icontains=s_num)
-            if s_num.isdigit():
-                d_q |= Q(numdos=int(s_num))
-            qs = qs.filter(d_q)
-
-    # Search in denormalized fields
-    if _has_min(search_value, 3):
-        s = search_value
-        search_q = Q(declaration__istartswith=s) | \
-                   Q(immatriculation__istartswith=s) | \
-                   Q(nom_importateur__istartswith=s) | \
-                   Q(nom_entrepot__istartswith=s) | \
-                   Q(nom_produit__istartswith=s) | \
-                   Q(nom_frontiere__istartswith=s) | \
-                   Q(numreq__istartswith=s)
-        
-        # Add numdos to search only if it's a digit to avoid crashes on integer fields
-        if s.isdigit():
-            search_q |= Q(numdos=int(s))
-            
-        qs = qs.filter(search_q)
-
-    # ✅ Ordering: only by indexed local columns (avoid joins in ORDER BY)
-    qs = qs.order_by('-dateheurecargaison', '-idcargaison')
-
-    # ✅ Count (cache it briefly)
-    cnt_key_payload = (
-        df, dt, frontiere_id, importateur_id, entrepot_id, produit_id,
-        f_name, i_name, e_name, p_name,
-        immat, decl, numd, search_value
-    )
-    cnt_key = f"rep:cnt:{uid}:{hash(cnt_key_payload)}"
-    records_filtered = cache.get(cnt_key)
-    if records_filtered is None:
-        records_filtered = qs.count()
-        cache.set(cnt_key, records_filtered, 60)
-
-    # Page IDs
-    page_ids = list(qs.values_list('idcargaison', flat=True)[start:start+length])
-    if not page_ids:
-        return JsonResponse({'draw': draw, 'recordsTotal': records_total, 'recordsFiltered': records_filtered, 'data': []})
-
-    # Heavy aggregates only on the page (OK)
-    page_rows = (
-        Cargaison.objects
-        .filter(idcargaison__in=page_ids)
-        .values(
-            'idcargaison','numdos','declaration',
-            'nom_frontiere', 'nom_entrepot', 'nom_importateur',
-            'immatriculation', 'nom_produit',
-            'dateheurecargaison','volume',
-            'densite_inspection', 'temperature_inspection',
-            'gov_total', 'gsv_total', 'mta_total', 'mtv_total',
-            'date_echantillon', 'date_reception_labo', 'date_analyse', 'date_inspection',
-            'requisitiondackdate', 'dateDechargement'
+    # Count once per filter set: DataTables re-sends the same filters on every page.
+    # hashlib (not hash()) so the key is the same in every worker process.
+    cnt_key_payload = json.dumps([scope_digest, params], sort_keys=True)
+    cnt_key = f"rep:cnt3:{hashlib.sha256(cnt_key_payload.encode('utf-8')).hexdigest()}"
+    cached = cache.get(cnt_key)
+    if cached is None:
+        # One aggregate gives the row count and the totals shown above the table
+        agg = qs.order_by().aggregate(
+            n=Count('idcargaison'),
+            volume=Sum('volume'),
+            gsv=Sum('gsv_total', filter=Q(date_inspection__isnull=False)),
+            decharges=Count('idcargaison', filter=Q(dateDechargement__isnull=False)),
         )
-    )
+        cached = {
+            'count': agg['n'] or 0,
+            'summary': {
+                'count': agg['n'] or 0,
+                'volume': round(agg['volume'] or 0, 3),
+                'gsv': round(agg['gsv'] or 0, 3),
+                'decharges': agg['decharges'] or 0,
+            },
+        }
+        cache.set(cnt_key, cached, 300)
+    records_filtered = cached['count']
+    summary = cached['summary']
 
-    # Keep same order as page_ids
-    idx = {cid: i for i, cid in enumerate(page_ids)}
-    rows_raw = list(page_rows)
-    
-    # Map denormalized fields to expected output keys for DataTables
+    if not records_filtered:
+        return JsonResponse({'draw': draw, 'recordsTotal': records_total, 'recordsFiltered': 0, 'data': [], 'summary': summary})
+
+    page_rows = qs.annotate(
+        has_sampling_report=Exists(Entrepot_echantillon.objects.filter(idcargaison_id=OuterRef('pk'))),
+        has_inspection=Exists(Inspection.objects.filter(idcargaison_id=OuterRef('pk'))),
+        has_inspection_report=Exists(Inspection.objects.filter(
+            idcargaison_id=OuterRef('pk'), dens__isnull=False, temp__isnull=False,
+        )),
+    ).values(
+        'idcargaison', 'numdos', 'declaration',
+        'nom_frontiere', 'nom_entrepot', 'nom_importateur',
+        'immatriculation', 'nom_produit',
+        'dateheurecargaison', 'volume',
+        'densite_inspection', 'temperature_inspection',
+        'gov_total', 'gsv_total', 'mta_total', 'mtv_total',
+        'date_echantillon', 'date_reception_labo', 'dateHeureAnalyseLabo', 'date_inspection',
+        'requisitiondackdate', 'dateDechargement', 'etat', 'conformite',
+        'has_sampling_report', 'has_inspection', 'has_inspection_report',
+    )[start:start + length]
+
+    def _d(value):
+        return timezone.localtime(value).strftime('%d/%m/%Y') if value else ''
+
+    def _iso(value):
+        return timezone.localtime(value).isoformat() if value else None
+
     data = []
-    for r in rows_raw:
-        def _d(dt): return dt.strftime('%d/%m/%Y') if dt else ''
-        
-        gov = r.get('gov_total') or 0
-        gsv = r.get('gsv_total') or 0
-        vcf = round(gsv / gov, 4) if gov > 0 else ''
+    for r in page_rows:
+        # gov_total defaults to 0: only show volumes once the cargo has been inspected
+        inspected = r['date_inspection'] is not None
+        gov = r['gov_total'] or 0
+        gsv = r['gsv_total'] or 0
+        has_volumes = inspected and gov > 0
 
         data.append({
             'idcargaison': r['idcargaison'],
@@ -1230,130 +1086,104 @@ def responseRapportActivite(request):
             'importateur__nomimportateur': r['nom_importateur'] or '',
             'immatriculation': r['immatriculation'] or '',
             'produit__nomproduit': r['nom_produit'] or '',
-            'dateheurecargaison': r['dateheurecargaison'],
             'date_entree_display': _d(r['dateheurecargaison']),
-            'volume': r['volume'] or '',
-            'inspection__dens': r['densite_inspection'] or '',
-            'densite15': r['densite_inspection'] or '',
-            'inspection__temp': r['temperature_inspection'] or '',
-            'volConst': gov,
-            'vol_jauge': gov,
-            'gsvT': gsv,
-            'gsv': gsv,
-            'mtaT': r['mta_total'] or 0,
-            'mta': r['mta_total'] or 0,
-            'mtvT': r['mtv_total'] or 0,
-            'mtv': r['mtv_total'] or 0,
-            'vcf': vcf,
-            'date_echantillon': r['date_echantillon'],
+            'volume': r['volume'],
+            'densite15': rapport_activite.density_kg_m3(r['densite_inspection']),
+            'inspection__temp': r['temperature_inspection'],
+            'vol_jauge': gov if has_volumes else None,
+            'gsv': gsv if has_volumes else None,
+            'mta': r['mta_total'] if has_volumes else None,
+            'mtv': r['mtv_total'] if has_volumes else None,
+            'vcf': round(gsv / gov, 4) if has_volumes else None,
             'date_echant_display': _d(r['date_echantillon']),
-            'date_reception_labo': r['date_reception_labo'],
             'date_recep_labo_display': _d(r['date_reception_labo']),
-            'date_analyse': r['date_analyse'],
-            'date_analyse_display': _d(r['date_analyse']),
-            'date_inspection': r['date_inspection'],
+            # date_analyse is never synced (Resultat is unused); the lab writes dateHeureAnalyseLabo
+            'date_analyse_display': _d(r['dateHeureAnalyseLabo']),
             'date_inspection_display': _d(r['date_inspection']),
             'date_requisition_display': _d(r['requisitiondackdate']),
             'date_dechargement_display': _d(r['dateDechargement']),
+            'heure_entree_display': timezone.localtime(r['dateheurecargaison']).strftime('%H:%M') if r['dateheurecargaison'] else '',
+            'etat': r['etat'] or '',
+            'conformite': r['conformite'] or '',
+            'has_sampling_report': r['has_sampling_report'],
+            'has_inspection': r['has_inspection'],
+            'has_inspection_report': r['has_inspection_report'],
+            # ISO timestamps let the page compute the delay between workflow steps
+            'steps': {
+                'entree': _iso(r['dateheurecargaison']),
+                'requisition': _iso(r['requisitiondackdate']),
+                'echantillon': _iso(r['date_echantillon']),
+                'reception_labo': _iso(r['date_reception_labo']),
+                'analyse': _iso(r['dateHeureAnalyseLabo']),
+                'inspection': _iso(r['date_inspection']),
+                'dechargement': _iso(r['dateDechargement']),
+            },
         })
-
-    rows = sorted(data, key=lambda r: idx.get(r['idcargaison'], 10**9))
 
     return JsonResponse({
         'draw': draw,
         'recordsTotal': records_total,
         'recordsFiltered': records_filtered,
-        'data': rows,
+        'data': data,
+        'summary': summary,
     })
 
 
 
 @login_required(login_url='login')
+@never_cache
+@require_GET
 def filterOptionsRapportActivite(request):
     """
-    JSON endpoint to populate Filters modal dropdowns for Rapport d'activités.
-    Returns lists for: frontieres, fournisseurs, entrepots (scoped to user), produits.
-    Each item contains: id, label, value (label duplicated for convenience on client side).
+    Options used by cargo in the current warehouse perimeter.
+    Deduplicate the four dimension IDs in one cargo scan, then resolve the
+    labels from the small reference tables.
     """
+    if request.user.role_id not in (1, 7, 11, 13):
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
     try:
-        from django.core.cache import cache
         from enreg.models import Ville, Importateur, Entrepot, Produit
         user_id = request.user.id
 
-        cache_key = f"rapport_activ:filters:u{user_id}"
+        allowed_entrepots = rapport_activite.allowed_entrepots_for(user_id)
+        scope_digest = hashlib.sha256(json.dumps(allowed_entrepots).encode('utf-8')).hexdigest()
+        # Users with the same current warehouse perimeter can share this cache
+        # entry; the perimeter is checked afresh before every lookup.
+        cache_key = f"rapport_activ:filters:v4:scope:{scope_digest}"
         cached = cache.get(cache_key)
         if cached:
             return JsonResponse(cached)
 
-        # Scope options strictly to the current user's perimeter using Cargaison
-        from enreg.models import Cargaison
-        base = Cargaison.objects.filter(
-            entrepot__ville__affectationville__username_id=user_id
-        )
+        payload = {'frontieres': [], 'fournisseurs': [], 'entrepots': [], 'produits': []}
+        if allowed_entrepots:
+            base = Cargaison.objects.filter(entrepot_id__in=allowed_entrepots)
+            dimension_ids = [set(), set(), set(), set()]
+            for values in (
+                base.order_by()
+                .values_list('frontiere_id', 'importateur_id', 'entrepot_id', 'produit_id')
+                .distinct()
+                .iterator(chunk_size=2000)
+            ):
+                for ids, value in zip(dimension_ids, values):
+                    ids.add(value)
 
-        # FRONTIÈRES visibles
-        frontieres = []
-        for v in (base
-                  .exclude(nom_frontiere__isnull=True)
-                  .values('frontiere_id', 'nom_frontiere')
-                  .order_by('nom_frontiere')
-                  .distinct()):
-            frontieres.append({
-                'id': v['frontiere_id'],
-                'label': v['nom_frontiere'],
-                'value': v['nom_frontiere'],
-            })
+            def options(model, name_field, ids):
+                queryset = model.objects.filter(pk__in=ids)
+                return [
+                    {'id': row['pk'], 'label': row[name_field], 'value': row[name_field]}
+                    for row in queryset.order_by(name_field, 'pk').values('pk', name_field)
+                ]
 
-        # IMPORTATEURS visibles
-        fournisseurs = []
-        for i in (base
-                  .exclude(nom_importateur__isnull=True)
-                  .values('importateur_id', 'nom_importateur')
-                  .order_by('nom_importateur')
-                  .distinct()):
-            fournisseurs.append({
-                'id': i['importateur_id'],
-                'label': i['nom_importateur'],
-                'value': i['nom_importateur'],
-            })
+            payload['frontieres'] = options(Ville, 'nomville', dimension_ids[0])
+            payload['fournisseurs'] = options(Importateur, 'nomimportateur', dimension_ids[1])
+            payload['entrepots'] = options(Entrepot, 'nomentrepot', dimension_ids[2])
+            payload['produits'] = options(Produit, 'nomproduit', dimension_ids[3])
 
-        # ENTREPÔTS visibles
-        entrepots = []
-        for e in (base
-                  .exclude(nom_entrepot__isnull=True)
-                  .values('entrepot_id', 'nom_entrepot')
-                  .order_by('nom_entrepot')
-                  .distinct()):
-            entrepots.append({
-                'id': e['entrepot_id'],
-                'label': e['nom_entrepot'],
-                'value': e['nom_entrepot'],
-            })
-
-        # PRODUITS visibles
-        produits = []
-        for p in (base
-                  .exclude(nom_produit__isnull=True)
-                  .values('produit_id', 'nom_produit')
-                  .order_by('nom_produit')
-                  .distinct()):
-            produits.append({
-                'id': p['produit_id'],
-                'label': p['nom_produit'],
-                'value': p['nom_produit'],
-            })
-
-        payload = {
-            'frontieres': frontieres,
-            'fournisseurs': fournisseurs,
-            'entrepots': entrepots,
-            'produits': produits,
-        }
-        # Cache for 1 hour (adjust as needed); cheap to rebuild if missed
         cache.set(cache_key, payload, timeout=3600)
         return JsonResponse(payload)
     except Exception as exc:
-        return JsonResponse({'error': 'Failed to load filter options', 'detail': str(exc)}, status=500)
+        logging.getLogger(__name__).exception('filterOptionsRapportActivite failed')
+        return JsonResponse({'error': 'Failed to load filter options'}, status=500)
 
 
 from django.views.decorators.http import require_POST, require_GET
@@ -1369,6 +1199,10 @@ def filterOptionsRapportActiviteAll(request):
     Response schema matches the scoped endpoint: { frontieres, fournisseurs, entrepots, produits }
     where each item is { id, label, value } and lists are sorted A–Z.
     """
+    from ads.utils import can_view_dashboard
+    if not can_view_dashboard(request.user):
+        return JsonResponse({'error': 'Forbidden'}, status=403)
+
     try:
         from django.core.cache import cache
         from enreg.models import Cargaison
@@ -1444,19 +1278,65 @@ def filterOptionsRapportActiviteAll(request):
         cache.set(cache_key, payload, timeout=3600)
         return JsonResponse(payload)
     except Exception as exc:
-        return JsonResponse({'error': 'Failed to load global filter options', 'detail': str(exc)}, status=500)
+        logging.getLogger(__name__).exception('filterOptionsRapportActiviteAll failed')
+        return JsonResponse({'error': 'Failed to load global filter options'}, status=500)
 
+
+
+EXPORT_OWNER_KEY = "export:owner:{}"
 
 
 @login_required(login_url='login')
+@require_POST
 def startRapportActiviteExport(request):
     """
-    Start async export of Rapport d'activités using current filters/search/order.
-    Optimized to handle multiple formats and consolidate extraction logic.
+    Start the Excel export of Rapport d'activités with the filters applied on screen.
+    The task reuses the table's filters and the user's perimeter (shydro.rapport_activite).
     """
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Method not allowed'}, status=405)
-    return _handle_rapport_export(request, version=1)
+    if request.user.role_id not in (1, 7, 11, 13):
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
+    content_length = str(request.META.get('CONTENT_LENGTH', ''))
+    if content_length.isdecimal() and int(content_length) > 16384:
+        return JsonResponse({'error': 'Requête trop volumineuse.'}, status=400)
+    if len(request.body) > 16384:
+        return JsonResponse({'error': 'Requête trop volumineuse.'}, status=400)
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Requête invalide.'}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({'error': 'Requête invalide.'}, status=400)
+
+    search = payload.get('search')
+    payload['search'] = (search.get('value') if isinstance(search, dict) else search) or ''
+    params = rapport_activite.clean_params(payload.get)
+
+    if not rapport_activite.has_any_filter(params):
+        return JsonResponse({'error': 'Sélectionnez au moins un filtre avant d\'exporter.'}, status=400)
+    try:
+        if rapport_activite.filter_queryset(request.user.id, params, max_days=None) is None:
+            return JsonResponse({'error': "Aucun entrepôt n'est affecté à votre compte."}, status=400)
+    except rapport_activite.RapportFilterError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+
+    from shydro.tasks import export_rapport_activite_xlsx
+    throttle_key = f"shydro:activity-export:queue:{request.user.id}"
+    if not cache.add(throttle_key, True, 30):
+        return JsonResponse({'error': 'Un export vient d’être demandé. Réessayez dans quelques instants.'}, status=429)
+    try:
+        res = export_rapport_activite_xlsx.delay(params, request.user.id)
+    except Exception:
+        cache.delete(throttle_key)
+        logging.getLogger(__name__).exception('startRapportActiviteExport: could not queue the export')
+        return JsonResponse({'error': "Impossible de démarrer l'export. Réessayez plus tard."}, status=503)
+
+    # Only the user who started the export may read its status and file link
+    cache.set(EXPORT_OWNER_KEY.format(res.id), request.user.id, 24 * 3600)
+    UserActivityLog.objects.create(
+        user=request.user, action='Shydro Export Task', object_id=res.id,
+        description='Export du rapport d’activités lancé.',
+    )
+    return JsonResponse({'task_id': res.id})
 
 
 @login_required(login_url='login')
@@ -1476,6 +1356,8 @@ def _handle_rapport_export(request, version=1):
             payload = json.loads(request.body.decode('utf-8') or '{}')
         except Exception:
             payload = {}
+        if not isinstance(payload, dict):
+            return JsonResponse({'error': 'Requête invalide.'}, status=400)
 
         # Use common helper for parameter normalization
         def P(key, default=''):
@@ -1504,16 +1386,21 @@ def _handle_rapport_export(request, version=1):
             'order': payload.get('order') or [],
         }
 
-        if version == 2 and params.get('frontiere') and not params.get('entrepot'):
+        if version == 2 and params.get('frontiere_id') and not params.get('entrepot_id'):
             try:
                 from enreg.models import Entrepot
-                ville_id = int(params['frontiere'])
+                ville_id = int(params['frontiere_id'])
                 params['entrepot_ids'] = list(Entrepot.objects.filter(ville__idville=ville_id).values_list('identrepot', flat=True))
             except Exception:
                 pass
 
         from shydro.tasks import export_rapport_activites_task
         res = export_rapport_activites_task.delay(params, user_id)
+        cache.set(EXPORT_OWNER_KEY.format(res.id), user_id, 24 * 3600)
+        UserActivityLog.objects.create(
+            user=request.user, action='Shydro Export Task', object_id=res.id,
+            description='Export du rapport d’activités par ville lancé.',
+        )
         return JsonResponse({'task_id': res.id})
     except Exception as exc:
         return JsonResponse({'error': f'Failed to start export (v{version})', 'detail': str(exc)}, status=500)
@@ -1522,55 +1409,22 @@ def _handle_rapport_export(request, version=1):
 
 @login_required(login_url='login')
 def regularisation(request):
-    """
-    Optimized regularisation view with efficient QuerySet and pre-signed scoping.
-    Uses select_related to avoid N+1 queries during table rendering and form initialization.
-    """
-    user_id = request.user.id
-    template = 'regularisation.html'
+    if request.user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
+    return render(request, 'regularisation.html', {
+        'form3': ImportateurRegularisationForm(),
+        'form4': EntrepotRegularisationForm(),
+    })
 
-    # 1. Resolve allowed entrepôts for this user once (avoids heavy joins in each request)
-    # Reusing the same caching pattern as in regularisation_response for consistency
-    cache_key_ent = f"u:{user_id}:allowed_entrepots"
-    allowed_entrepots = cache.get(cache_key_ent)
-    if allowed_entrepots is None:
-        try:
-            allowed_entrepots = list(
-                Entrepot.objects.filter(
-                    ville__affectationville__username_id=user_id
-                ).values_list('identrepot', flat=True)
-            )
-        except Exception:
-            allowed_entrepots = []
-        cache.set(cache_key_ent, allowed_entrepots, 15 * 60)
 
-    # 2. Optimized QuerySet with select_related
-    # We prefetch all foreign keys used in the Regularisation table and potentially in forms
-    qs = Cargaison.objects.filter(
-        entrepot_id__in=allowed_entrepots if allowed_entrepots else []
-    ).filter(
-        Q(etat='En attente requisition') | Q(etat="En attente d'echantillonage")
-    ).select_related(
-        'importateur', 'entrepot', 'produit', 'frontiere'
-    ).order_by('-dateheurecargaison')
-
-    # 3. Forms Initialization
-    # We only initialize forms that are actually rendered via Django templates/crispy.
-    # Others (re-orientation, transbordement, etc.) are handled via manual HTML/JS in partials.
-    form3 = ImportateurRegularisationForm()
-    form4 = EntrepotRegularisationForm()
-    form5 = RegularisationNouvelleEntree()
-
-    table = Regularisation(qs)
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator, "per_page": 15}).configure(table)
-
-    context = {
-        'table': table,
-        'form3': form3,
-        'form4': form4,
-        'form5': form5,
-    }
-    return render(request, template, context)
+@login_required(login_url='login')
+@require_GET
+def regularisation_create_form(request):
+    if request.user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
+    return render(request, 'regularisation/_new_cargo_fields.html', {
+        'form': RegularisationNouvelleEntree(user=request.user),
+    })
 
 
 
@@ -1578,304 +1432,178 @@ def regularisation(request):
 @login_required(login_url='login')
 @require_POST
 def regularisation_response(request):
-    """
-    Optimized POST-only JSON response for Regularisation DataTable.
-    Leverages indexed fields and caching for scalability.
-    """
-    user_id = request.user.id
+    """Filtered, paginated regularisation rows for the current Hydro assignment."""
+    user = request.user
+    if user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
 
-    # 1. Resolve allowed entrepôts for this user once and cache (avoids heavy joins)
-    cache_key_ent = f"u:{user_id}:allowed_entrepots"
-    allowed_entrepots = cache.get(cache_key_ent)
-    if allowed_entrepots is None:
-        try:
-            allowed_entrepots = list(
-                Entrepot.objects.filter(
-                    ville__affectationville__username_id=user_id
-                ).values_list('identrepot', flat=True)
-            )
-        except Exception:
-            allowed_entrepots = []
-        cache.set(cache_key_ent, allowed_entrepots, 15 * 60)
-
-    # 2. Base queryset (restricted to user + specific etat values)
-    # Using entrepot_id__in is efficient once allowed_entrepots is resolved.
-    base_qs = Cargaison.objects.filter(
-        entrepot_id__in=allowed_entrepots if allowed_entrepots else []
-    ).filter(
-        Q(etat='En attente requisition') | Q(etat="En attente d'echantillonage")
-    )
-
-    # 3. Read and normalize filters
     params = request.POST
-    flt_date_from = (params.get('flt_date_from') or '').strip()
-    flt_date_to = (params.get('flt_date_to') or '').strip()
-    flt_frontiere = (params.get('flt_frontiere') or '').strip()
-    flt_importateur = (params.get('flt_importateur') or '').strip()
-    flt_entrepot = (params.get('flt_entrepot') or '').strip()
-    flt_produit = (params.get('flt_produit') or '').strip()
-    flt_immat = (params.get('flt_immat') or '').strip()
-    flt_declaration = (params.get('flt_declaration') or '').strip()
-    flt_numdos = (params.get('flt_numdos') or '').strip()
-    search_value = (params.get('search[value]') or '').strip()
+    form_data = params.copy()
+    for key, default in (('draw', '1'), ('start', '0'), ('length', '20')):
+        if key not in form_data:
+            form_data[key] = default
+    form_data['search_value'] = params.get('search[value]', '')
+    form = CargoFilterForm(form_data)
+    if not form.is_valid():
+        return JsonResponse({'error': next(iter(form.errors.values()))[0]}, status=400)
 
-    # Function to check for meaningful search/filter input
-    def _has_min(s: str, n: int = 2) -> bool:
-        return bool(s) and len(s) >= n
+    values = form.cleaned_data
+    draw, start, length = (values[key] for key in ('draw', 'start', 'length'))
+    date_from, date_to = values['flt_date_from'], values['flt_date_to']
+    frontiere, importateur, entrepot, produit = (values[key] for key in (
+        'flt_frontiere', 'flt_importateur', 'flt_entrepot', 'flt_produit'))
+    immat, declaration, dossier, search = (values[key] for key in (
+        'flt_immat', 'flt_declaration', 'flt_numdos', 'search_value'))
 
-    # Guard: Return empty if no filters and no valid global search (Original UX requirement)
-    has_any_filter = any([
-        flt_date_from, flt_date_to, flt_frontiere, flt_importateur,
-        flt_entrepot, flt_produit, flt_immat, flt_declaration, flt_numdos
-    ])
-    if not has_any_filter and not _has_min(search_value):
-        try:
-            draw_val = int(params.get('draw', 1) or 1)
-        except Exception:
-            draw_val = 1
-        return JsonResponse({
-            'data': [],
-            'draw': draw_val,
-            'recordsTotal': 0,
-            'recordsFiltered': 0,
-        })
+    if not any((date_from, date_to, frontiere, importateur, entrepot,
+                produit, immat, declaration, dossier, search)):
+        return JsonResponse({'data': [], 'draw': draw,
+                             'recordsTotal': 0, 'recordsFiltered': 0})
 
-    # 4. Apply domain-specific filters (Optimized for index usage)
-    if flt_date_from:
-        try:
-            dt_from = datetime.datetime.strptime(flt_date_from, '%Y-%m-%d').date()
-            base_qs = base_qs.filter(dateheurecargaison__gte=datetime.datetime.combine(dt_from, datetime.time.min))
-        except Exception: pass
-    if flt_date_to:
-        try:
-            dt_to = datetime.datetime.strptime(flt_date_to, '%Y-%m-%d').date()
-            base_qs = base_qs.filter(dateheurecargaison__lte=datetime.datetime.combine(dt_to, datetime.time.max))
-        except Exception: pass
+    allowed = list(Entrepot.objects.filter(
+        ville__affectationville__username_id=user.id
+    ).order_by('pk').values_list('pk', flat=True))
+    if not allowed:
+        return JsonResponse({'data': [], 'draw': draw,
+                             'recordsTotal': 0, 'recordsFiltered': 0})
 
-    # Use istartswith for indexed/high-cardinality fields where possible
-    if _has_min(flt_frontiere):
-        base_qs = base_qs.filter(nom_frontiere__istartswith=flt_frontiere)
-    if _has_min(flt_importateur):
-        base_qs = base_qs.filter(nom_importateur__istartswith=flt_importateur)
-    if _has_min(flt_entrepot):
-        base_qs = base_qs.filter(nom_entrepot__istartswith=flt_entrepot)
-    if _has_min(flt_produit):
-        base_qs = base_qs.filter(nom_produit__istartswith=flt_produit)
-    if _has_min(flt_immat):
-        base_qs = base_qs.filter(immatriculation__istartswith=flt_immat)
-    if _has_min(flt_declaration):
-        base_qs = base_qs.filter(declaration__istartswith=flt_declaration)
-    if _has_min(flt_numdos):
-        # numdos is an indexed integer field in our optimized models, but often filtered as string
-        base_qs = base_qs.filter(numdos__istartswith=flt_numdos)
+    qs = Cargaison.objects.filter(
+        entrepot_id__in=allowed,
+        etat__in=('En attente requisition', "En attente d'echantillonage"),
+    )
+    if date_from:
+        qs = qs.filter(dateheurecargaison__gte=timezone.make_aware(
+            datetime.datetime.combine(date_from, datetime.time.min)))
+    if date_to:
+        qs = qs.filter(dateheurecargaison__lte=timezone.make_aware(
+            datetime.datetime.combine(date_to, datetime.time.max)))
+    if frontiere:
+        qs = qs.filter(frontiere_id=frontiere)
+    if importateur:
+        qs = qs.filter(importateur_id=importateur)
+    if entrepot:
+        qs = qs.filter(entrepot_id=entrepot)
+    if produit:
+        qs = qs.filter(produit_id=produit)
+    if immat:
+        qs = qs.filter(immatriculation__istartswith=immat)
+    if declaration:
+        qs = qs.filter(declaration__istartswith=declaration)
+    if dossier:
+        if not dossier.isascii() or not dossier.isdigit() or len(dossier) > 10 or int(dossier) > 2147483647:
+            return JsonResponse({'error': 'Numéro de dossier invalide'}, status=400)
+        qs = qs.filter(numdos=int(dossier))
 
-    # 5. recordsTotal (Count after domain filters, cached)
-    try:
-        total_cache_payload = {
-            'u': user_id, 'df': flt_date_from, 'dt': flt_date_to, 'fr': flt_frontiere,
-            'impt': flt_importateur, 'ent': flt_entrepot, 'prd': flt_produit,
-            'imm': flt_immat, 'dec': flt_declaration, 'dos': flt_numdos,
-        }
-        total_key = 'reg:tot:' + hashlib.sha256(json.dumps(total_cache_payload, sort_keys=True).encode(), usedforsecurity=False).hexdigest()
-        records_total = cache.get(total_key)
-        if records_total is None:
-            records_total = base_qs.count()
-            cache.set(total_key, records_total, 120)
-    except Exception:
-        records_total = base_qs.count()
+    scope = hashlib.sha256(json.dumps(allowed).encode('utf-8')).hexdigest()
+    filter_data = [
+        date_from.isoformat() if date_from else '',
+        date_to.isoformat() if date_to else '',
+        frontiere, importateur, entrepot, produit, immat, declaration, dossier,
+    ]
+    filter_key = hashlib.sha256(json.dumps(filter_data).encode('utf-8')).hexdigest()
+    version = cache.get('shydro:pending:version', 'initial')
+    total_key = f'reg:tot:v2:{user.id}:{scope}:{version}:{filter_key}'
+    records_total = cache.get(total_key)
+    if records_total is None:
+        records_total = qs.count()
+        cache.set(total_key, records_total, 120)
 
-    # 6. Global Search (Optimized to use denormalized indexed fields and avoid JOINs)
-    if _has_min(search_value):
-        base_qs = base_qs.filter(
-            Q(immatriculation__istartswith=search_value) |
-            Q(declaration__istartswith=search_value) |
-            Q(nom_importateur__istartswith=search_value) |
-            Q(nom_entrepot__istartswith=search_value) |
-            Q(nom_produit__istartswith=search_value) |
-            Q(nom_frontiere__istartswith=search_value) |
-            Q(numdos__istartswith=search_value)
+    if search:
+        search_query = (
+            Q(immatriculation__istartswith=search) |
+            Q(declaration__istartswith=search) |
+            Q(nom_importateur__istartswith=search) |
+            Q(nom_entrepot__istartswith=search) |
+            Q(nom_produit__istartswith=search) |
+            Q(nom_frontiere__istartswith=search)
         )
-
-    # 7. recordsFiltered (Count after global search, cached)
-    try:
-        filtered_cache_payload = {**total_cache_payload, 'q': search_value}
-        filtered_key = 'reg:fil:' + hashlib.sha256(json.dumps(filtered_cache_payload, sort_keys=True).encode(), usedforsecurity=False).hexdigest()
+        if search.isascii() and search.isdigit() and len(search) <= 10 and int(search) <= 2147483647:
+            search_query |= Q(numdos=int(search))
+        qs = qs.filter(search_query)
+        filtered_key = f'reg:fil:v2:{user.id}:{scope}:{version}:{filter_key}:{hashlib.sha256(search.encode()).hexdigest()}'
         records_filtered = cache.get(filtered_key)
         if records_filtered is None:
-            records_filtered = base_qs.count()
+            records_filtered = qs.count()
             cache.set(filtered_key, records_filtered, 120)
-    except Exception:
-        records_filtered = base_qs.count()
+    else:
+        records_filtered = records_total
 
-    # 8. Paging and Ordering
-    try:
-        draw = int(params.get('draw', 1) or 1)
-        start = int(params.get('start', 0) or 0)
-        length = int(params.get('length', 15) or 15)
-    except Exception:
-        draw, start, length = 1, 0, 15
+    rows = (
+        qs.order_by('-dateheurecargaison', '-idcargaison')
+        .values('dateheurecargaison', 'nom_importateur', 'nom_entrepot',
+                'nom_produit', 'volume', 'immatriculation', 'declaration',
+                'idcargaison')[start:start + length]
+    ) if start < records_filtered else []
 
-    # Always order by dateheurecargaison for consistency in regularisation
-    qs_final = base_qs.order_by('-dateheurecargaison')
-
-    # 9. Efficient Data Fetching with .values()
-    # Minimizes memory usage and prevents object instantiation overhead.
-    rows_qs = qs_final.values(
-        'dateheurecargaison',
-        'nom_frontiere',
-        'nom_importateur',
-        'nom_entrepot',
-        'nom_produit',
-        'volume',
-        'immatriculation',
-        'declaration',
-        'idcargaison'
-    )[start:start + max(length, 1)]
-
-    data = []
-    for r in rows_qs:
-        dt = r.get('dateheurecargaison')
-        # Format date for display matching expected front-end key 'dateheurecargaison__date'
-        date_display = dt.strftime('%d/%m/%Y') if dt else ''
-        
-        # Build response with keys matching DataTables 'columns' in regularisation.html
-        data.append({
-            'dateheurecargaison__date': date_display,
-            'frontiere__nomville': r['nom_frontiere'] or '',
-            'importateur__nomimportateur': r['nom_importateur'] or '',
-            'entrepot__nomentrepot': r['nom_entrepot'] or '',
-            'produit__nomproduit': r['nom_produit'] or '',
-            'volume': r['volume'] if r['volume'] is not None else '',
-            'immatriculation': r['immatriculation'] or '',
-            'declaration': r['declaration'] or '',
-            'idcargaison': r['idcargaison']
-        })
-
-    return JsonResponse({
-        'data': data,
-        'draw': draw,
-        'recordsTotal': records_total,
-        'recordsFiltered': records_filtered,
-    })
-
+    data = [{
+        'dateheurecargaison__date': row['dateheurecargaison'].strftime('%d/%m/%Y')
+        if row['dateheurecargaison'] else '',
+        'importateur__nomimportateur': row['nom_importateur'] or '',
+        'entrepot__nomentrepot': row['nom_entrepot'] or '',
+        'produit__nomproduit': row['nom_produit'] or '',
+        'volume': row['volume'] if row['volume'] is not None else '',
+        'immatriculation': row['immatriculation'] or '',
+        'declaration': row['declaration'] or '',
+        'idcargaison': row['idcargaison'],
+    } for row in rows]
+    return JsonResponse({'data': data, 'draw': draw,
+                         'recordsTotal': records_total,
+                         'recordsFiltered': records_filtered})
 
 
 @login_required(login_url='login')
 @require_GET
 def regularisation_filter_options(request):
-    """
-    Returns dropdown options for Regularisation page.
-    Optimized for large datasets using scoping and caching.
-    """
-    user_id = request.user.id
-    cache_key = f"reg:opts:{user_id}"
-    
-    # 1. Try to return from cache first
-    cached_payload = cache.get(cache_key)
-    if cached_payload:
-        t = (request.GET.get('type') or '').strip().lower()
-        if t in {"frontiere", "importateur", "entrepot", "produit"}:
-            mapping = {
-                "frontiere": "frontieres",
-                "importateur": "fournisseurs",
-                "entrepot": "entrepots",
-                "produit": "produits"
-            }
-            return JsonResponse({"items": cached_payload.get(mapping[t], [])})
-        return JsonResponse(cached_payload)
+    """Load compact reference lists, with warehouses scoped to current assignments."""
+    user = request.user
+    if user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
 
     try:
-        from enreg.models import Cargaison, Entrepot
+        limit = min(500, max(1, int(request.GET.get('limit') or 300)))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Limite invalide'}, status=400)
 
-        try:
-            _limit = int(request.GET.get('limit') or 300)
-        except Exception:
-            _limit = 300
-
-        # Optimization: Resolve allowed entrepôts once (avoids heavy joins in each subquery)
-        allowed_entrepots = list(
-            Entrepot.objects.filter(
-                # ville__affectationville__username_id=user_id
-            ).values_list('identrepot', flat=True)
-        )
-        
-        if not allowed_entrepots:
-            return JsonResponse({
-                "frontieres": [], "fournisseurs": [], "entrepots": [], "produits": []
-            })
-
-        base = Cargaison.objects.filter(entrepot_id__in=allowed_entrepots)
-
-        # Build all lists using efficient .values() and distinct()
-        frontieres = list(
-            base.exclude(frontiere__nomville__isnull=True)
-                .exclude(frontiere__nomville='')
-                .values('frontiere__idville', 'frontiere__nomville')
-                .annotate(id=F('frontiere__idville'), label=F('frontiere__nomville'))
-                .values('id', 'label')
-                .order_by('label')
-                .distinct()[:_limit]
-        )
-
-        fournisseurs = list(
-            base.exclude(importateur__nomimportateur__isnull=True)
-                .exclude(importateur__nomimportateur='')
-                .values('importateur__idimportateur', 'importateur__nomimportateur')
-                .annotate(id=F('importateur__idimportateur'), label=F('importateur__nomimportateur'))
-                .values('id', 'label')
-                .order_by('label')
-                .distinct()[:_limit]
-        )
-
-        entrepots = list(
-            base.exclude(entrepot__nomentrepot__isnull=True)
-                .exclude(entrepot__nomentrepot='')
-                .values('entrepot__identrepot', 'entrepot__nomentrepot', 'entrepot__ville_id')
-                .annotate(id=F('entrepot__identrepot'), label=F('entrepot__nomentrepot'), ville_id=F('entrepot__ville_id'))
-                .values('id', 'label', 'ville_id')
-                .order_by('label')
-                .distinct()[:_limit]
-        )
-
-        produits = list(
-            base.exclude(produit__nomproduit__isnull=True)
-                .exclude(produit__nomproduit='')
-                .values('produit__idproduit', 'produit__nomproduit')
-                .annotate(id=F('produit__idproduit'), label=F('produit__nomproduit'))
-                .values('id', 'label')
-                .order_by('label')
-                .distinct()[:_limit]
-        )
-
-        payload = {
-            "frontieres": frontieres,
-            "fournisseurs": fournisseurs,
-            "entrepots": entrepots,
-            "produits": produits,
-        }
-
-        # Cache the full payload for 15 minutes
-        cache.set(cache_key, payload, 15 * 60)
-
-        t = (request.GET.get('type') or '').strip().lower()
-        if t in {"frontiere", "importateur", "entrepot", "produit"}:
-            mapping = {
-                "frontiere": "frontieres",
-                "importateur": "fournisseurs",
-                "entrepot": "entrepots",
-                "produit": "produits"
+    city_ids = list(AffectationVille.objects.filter(username_id=user.id)
+                    .order_by('ville_id').values_list('ville_id', flat=True))
+    if not city_ids:
+        payload = {'frontieres': [], 'fournisseurs': [], 'entrepots': [], 'produits': []}
+    else:
+        scope = hashlib.sha256(json.dumps(city_ids).encode('utf-8')).hexdigest()
+        reference_version = cache.get('reg:refs:version', 'initial')
+        cache_key = f'reg:opts:v2:{reference_version}:{user.id}:{scope}:{limit}'
+        payload = cache.get(cache_key)
+        if payload is None:
+            payload = {
+                'frontieres': [
+                    {'id': row['idville'], 'label': row['nomville']}
+                    for row in Ville.objects.order_by('nomville')
+                    .values('idville', 'nomville')[:limit]
+                ],
+                'fournisseurs': [
+                    {'id': row['idimportateur'], 'label': row['nomimportateur']}
+                    for row in Importateur.objects.order_by('nomimportateur')
+                    .values('idimportateur', 'nomimportateur')[:limit]
+                ],
+                'entrepots': [
+                    {'id': row['identrepot'], 'label': row['nomentrepot']}
+                    for row in Entrepot.objects.filter(ville_id__in=city_ids)
+                    .order_by('nomentrepot').values('identrepot', 'nomentrepot')[:limit]
+                ],
+                'produits': [
+                    {'id': row['idproduit'], 'label': row['nomproduit']}
+                    for row in Produit.objects.order_by('nomproduit')
+                    .values('idproduit', 'nomproduit')[:limit]
+                ],
             }
-            return JsonResponse({"items": payload.get(mapping[t], [])})
+            cache.set(cache_key, payload, 900)
 
-        return JsonResponse(payload)
-
-    except Exception as exc:
-        return JsonResponse(
-            {"error": "Failed to load filter options", "detail": str(exc)},
-            status=500
-        )
-
-
+    kind = (request.GET.get('type') or '').strip().lower()
+    mapping = {'frontiere': 'frontieres', 'importateur': 'fournisseurs',
+               'entrepot': 'entrepots', 'produit': 'produits'}
+    if kind in mapping:
+        return JsonResponse({'items': payload[mapping[kind]]})
+    return JsonResponse(payload)
 
 
 @login_required(login_url='login')
@@ -2175,58 +1903,98 @@ def del_record(request):
 
 
 
+def _owns_shydro_export(user, task_id):
+    if cache.get(EXPORT_OWNER_KEY.format(task_id)) == user.id:
+        return True
+    return UserActivityLog.objects.filter(
+        user_id=user.id, action='Shydro Export Task', object_id=task_id,
+    ).exists()
+
+
+def _export_scope_is_current(user_id, result):
+    scope_ids = result.get('scope_entrepot_ids')
+    if scope_ids is None:
+        return True  # Exports created before scope snapshots were added.
+    if not isinstance(scope_ids, (list, tuple)):
+        return False
+    return set(scope_ids).issubset(set(rapport_activite.allowed_entrepots_for(user_id)))
+
+
+@login_required(login_url='login')
+@never_cache
+@require_GET
 def checkExportTaskStatus(request, task_id):
-    """
-    Poll a Celery task and return a compact JSON status.
-
-    Returns:
-      { state: PENDING|PROGRESS|SUCCESS|FAILURE,
-        progress: number|null,    # 0..100 when available
-        meta: {...}|null,         # raw task meta when in PROGRESS
-        result: {...}|null,       # task result on SUCCESS
-        error: string|null }      # error on FAILURE
-    """
+    if len(task_id) > 100 or not _owns_shydro_export(request.user, task_id):
+        return JsonResponse({'error': 'Export introuvable.'}, status=404)
     task = AsyncResult(task_id, app=app)
-
     state = task.state or 'PENDING'
-
-    # Default payload
-    payload = {
-        'state': state,
-        'progress': None,
-        'meta': None,
-        'result': None,
-        'error': None,
-    }
-
-    if state == 'PENDING':
-        # Task is waiting to be picked or no progress provided yet
-        payload['progress'] = 0
-    elif state == 'PROGRESS':
-        meta = task.info or {}
-        percent = None
-        try:
-            percent = float(meta.get('percent')) if meta and 'percent' in meta else None
-        except Exception:
-            percent = None
-        payload['meta'] = meta
-        payload['progress'] = percent
+    response = {'state': state, 'progress': 0, 'meta': None, 'result': None, 'error': None}
+    if state == 'PROGRESS':
+        meta = task.info if isinstance(task.info, dict) else {}
+        if not _export_scope_is_current(request.user.id, meta):
+            return JsonResponse({'error': 'Export introuvable.'}, status=404)
+        percent = meta.get('percent', 0)
+        response['progress'] = max(0, min(99, float(percent))) if isinstance(percent, (int, float)) else 0
+        response['meta'] = {key: meta[key] for key in ('phase', 'done', 'total') if key in meta}
     elif state == 'SUCCESS':
-        try:
-            result_value = task.get()
-        except Exception as exc:
-            result_value = None
-            payload['error'] = str(exc)
-            payload['state'] = 'FAILURE'
+        result = task.result if isinstance(task.result, dict) else {}
+        if not _export_scope_is_current(request.user.id, result):
+            return JsonResponse({'error': 'Export introuvable.'}, status=404)
+        if result.get('error'):
+            response.update({'state': 'FAILURE', 'error': 'Échec de génération. Réduisez les filtres ou réessayez.'})
+        elif result.get('storage_key'):
+            response.update({
+                'progress': 100,
+                'result': {
+                    'file_url': reverse('downloadRapportActiviteExport', kwargs={'task_id': task_id}),
+                    'file_name': result.get('file_name', 'rapport_activite.xlsx'),
+                    'rows': result.get('rows', 0),
+                },
+            })
+        elif result.get('file_url'):
+            # Older exports still return a storage URL; ownership is checked above.
+            response.update({'progress': 100, 'result': {
+                'file_url': result['file_url'],
+                'file_name': result.get('file_name', 'export.xlsx'),
+                'rows': result.get('rows', 0),
+            }})
         else:
-            payload['result'] = result_value
-            payload['progress'] = 100
-    elif state == 'FAILURE':
-        # Include error details when possible
-        payload['error'] = str(task.result)
+            response.update({'state': 'FAILURE', 'error': 'Fichier indisponible.'})
+    elif state in ('FAILURE', 'REVOKED'):
+        response.update({'state': 'FAILURE', 'error': 'Échec de génération. Réduisez les filtres ou réessayez.'})
+    return JsonResponse(response)
 
-    return JsonResponse(payload)
 
+@login_required(login_url='login')
+@never_cache
+@require_GET
+def downloadRapportActiviteExport(request, task_id):
+    if len(task_id) > 100 or not _owns_shydro_export(request.user, task_id):
+        return HttpResponse('Fichier introuvable', status=404)
+    task = AsyncResult(task_id, app=app)
+    if task.state != 'SUCCESS':
+        return HttpResponse('Export non disponible', status=400)
+    result = task.result if isinstance(task.result, dict) else {}
+    if not _export_scope_is_current(request.user.id, result):
+        return HttpResponse('Fichier introuvable', status=404)
+    storage_key = result.get('storage_key')
+    if not storage_key:
+        return HttpResponse('Fichier introuvable', status=404)
+    try:
+        return FileResponse(
+            default_storage.open(storage_key, 'rb'),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            filename=result.get('file_name', 'rapport_activite.xlsx'),
+        )
+    except FileNotFoundError:
+        return HttpResponse('Fichier introuvable', status=404)
+    except Exception as exc:
+        error_code = getattr(exc, 'response', {}).get('Error', {}).get('Code')
+        if error_code in ('404', 'NoSuchKey', 'NotFound'):
+            return HttpResponse('Fichier introuvable', status=404)
+        logging.getLogger(__name__).exception('Activity report download failed')
+        return HttpResponse('Téléchargement impossible', status=500)
 
 
 @login_required(login_url='login')
@@ -3557,57 +3325,66 @@ def consignation(request, pk):
 
 
 @login_required(login_url='login')
+@require_POST
 def regularisationCargaison(request):
     user = request.user
-    role = user.role_id
-    u = user.id
-    form = RegularisationNouvelleEntree(request.POST or None)
-    if form.is_valid():
-        instance = form.save(commit=False)
-        qrcode = str(uuid.uuid4())
-        instance.qrcode = qrcode
-        instance.user = u
-        instance.etat = "En attente requisition"
-        instance.save()
-        return redirect('regularisation')
-    else:
-        return redirect('logout')
+    if user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
+    form = RegularisationNouvelleEntree(request.POST, user=user)
+    if not form.is_valid():
+        return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+    instance = form.save(commit=False)
+    if not AffectationVille.objects.filter(
+        username_id=user.id, ville_id=instance.entrepot.ville_id
+    ).exists():
+        return JsonResponse({'error': 'Entrepôt hors de vos affectations'}, status=403)
+    instance.qrcode = str(uuid.uuid4())
+    instance.user = str(user.id)
+    instance.etat = "En attente requisition"
+    instance.save()
+    cache.set('shydro:pending:version', uuid.uuid4().hex, None)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({'status': 'success', 'message': 'Cargaison enregistrée.'})
+    return redirect('regularisation')
 
 
 @login_required(login_url='login')
+@require_POST
 def regularisationImportateur(request):
     user = request.user
-    role = user.role_id
-    u = user.id
-    if request.method == 'POST':
-        i = Importateur(
-            nomimportateur=request.POST['nomimportateur'],
-            nifimportateur=request.POST['nifimportateur'],
-            adresseimportateur=request.POST['adresseimportateur'],
-            email=request.POST['email']
-        )
-        i.save()
-        return redirect('regularisation')
-    else:
-        return redirect('logout')
+    if user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
+    form = ImportateurRegularisationForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+    Importateur.objects.create(**form.cleaned_data)
+    cache.set('reg:refs:version', uuid.uuid4().hex, None)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({'status': 'success', 'message': 'Importateur enregistré.'})
+    return redirect('regularisation')
 
 
 @login_required(login_url='login')
+@require_POST
 def regularisationEntrepot(request):
     user = request.user
-    role = user.role_id
-    u = user.id
-    if request.method == 'POST':
-        v = Ville.objects.get(idville=request.POST['ville'])
-        e = Entrepot(
-            nomentrepot=request.POST['nomentrepot'],
-            ville=v,
-            adresseentrepot=request.POST['adresseentrepot']
-        )
-        e.save()
-        return redirect('regularisation')
-    else:
-        return redirect('logout')
+    if user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé'}, status=403)
+    form = EntrepotRegularisationForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+    city = form.cleaned_data['ville']
+    if not AffectationVille.objects.filter(username_id=user.id, ville_id=city.pk).exists():
+        return JsonResponse({'error': 'Ville hors de vos affectations'}, status=403)
+    Entrepot.objects.create(
+        ville=city,
+        nomentrepot=form.cleaned_data['nomentrepot'],
+        adresseentrepot=form.cleaned_data['adresseentrepot'],
+    )
+    cache.set('reg:refs:version', uuid.uuid4().hex, None)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({'status': 'success', 'message': 'Entrepôt enregistré.'})
+    return redirect('regularisation')
 
 
 
@@ -3742,131 +3519,176 @@ def rechercheRapportActivite(request):
     return render(request, template, context)
 
 
+def _activity_report_row_id(request):
+    content_length = str(request.META.get('CONTENT_LENGTH', ''))
+    if content_length.isdecimal() and int(content_length) > 4096:
+        raise ValueError('Requête trop volumineuse.')
+    if len(request.body) > 4096:
+        raise ValueError('Requête trop volumineuse.')
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError('Requête invalide.')
+    if not isinstance(payload, dict):
+        raise ValueError('Requête invalide.')
+    row_id = payload.get('rowId')
+    if isinstance(row_id, bool) or not isinstance(row_id, (str, int)):
+        raise ValueError('Identifiant de cargaison invalide.')
+    row_id = str(row_id)
+    if (
+        len(row_id) > 10 or not row_id.isascii() or not row_id.isdecimal()
+        or not 0 < int(row_id) <= 2147483647
+    ):
+        raise ValueError('Identifiant de cargaison invalide.')
+    return int(row_id)
+
+
 @login_required(login_url='login')
+@require_POST
 def reInspecter(request):
-    user = request.user.id
-    if request.method == 'POST':
-        data = json.loads(request.body)
-        pk = data.get('rowId')
-        print(pk)
-        cargaison = Cargaison.objects.get(idcargaison=pk)
-        try:
-            inspection = Inspection.objects.get(idcargaison=cargaison)
-            if Compartiment.objects.filter(idinspection=inspection).exists():
-                Compartiment.objects.filter(idinspection=inspection).delete()
-                cargaison.etatInspection = 1
-                cargaison.save(update_fields=['etatInspection'])
-                return redirect('rapportActivite')
-            else:
-                cargaison.etatInspection = 1
-                cargaison.save(update_fields=['etatInspection'])
-                return redirect('rapportActivite')
-        except:
-            return redirect('rapportActivite')
-    else:
-        return redirect('rapportActivite')
+    if request.user.role_id not in (1, 7, 11):
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
+    try:
+        row_id = _activity_report_row_id(request)
+    except ValueError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    allowed = rapport_activite.allowed_entrepots_for(request.user.id)
+    with transaction.atomic():
+        cargo = Cargaison.objects.select_for_update().filter(
+            pk=row_id, entrepot_id__in=allowed,
+        ).first()
+        if cargo is None:
+            return JsonResponse({'error': 'Cargaison introuvable.'}, status=404)
+        inspection = Inspection.objects.filter(idcargaison_id=row_id).first()
+        if inspection is None:
+            return JsonResponse({'error': 'Aucune inspection à reprendre.'}, status=409)
+        Compartiment.objects.filter(idinspection_id=inspection.pk).delete()
+        Cargaison.objects.filter(pk=row_id).update(
+            etatInspection=True, gov_total=0, gsv_total=0, mta_total=0, mtv_total=0,
+        )
+        UserActivityLog.objects.create(
+            user=request.user, action='Shydro Reinspection', object_id=str(row_id),
+            description='Compartiments supprimés pour une nouvelle inspection.',
+        )
+    return JsonResponse({'status': 'success'})
+
+
+def _activity_pdf_response(pdf_content, row_id, accept_header):
+    if not pdf_content:
+        return JsonResponse({'status': 'error', 'message': 'Erreur de génération PDF.'}, status=500)
+    if 'application/pdf' in accept_header:
+        return HttpResponse(pdf_content, content_type='application/pdf', headers={
+            'Content-Disposition': f'inline; filename="rapport_{row_id}.pdf"',
+        })
+    return JsonResponse({
+        'status': 'success', 'pdf_base64': base64.b64encode(pdf_content).decode('ascii'),
+    })
 
 
 @login_required(login_url='login')
+@never_cache
+@require_POST
 def impressionRappEch(request):
-    # Generer le rapport d'echantillonage
-    data = json.loads(request.body)
-    pk = data.get('rowId')
-    # print('TEST IMPRESSION')
-    # print(pk)
-
+    if request.user.role_id not in (1, 7, 11, 13):
+        return JsonResponse({'status': 'error', 'message': 'Accès refusé.'}, status=403)
     try:
-        # Generer le rapport d'echantillonage
-        template = 'rapportechantillonage.html'
-        c = Cargaison.objects.get(idcargaison=pk)
-        e = Entrepot_echantillon.objects.get(idcargaison=pk)
-        entrepot = c.entrepot
-        dateechantillonage = e.dateechantillonage
-        dateech = dateechantillonage
-        methodeutilisee = e.methodeutilisee
-        matricule = e.matricule
-        numdos = c.numdos
-        importateur = c.importateur
-        adresseimportateur = c.importateur_id
-        adresseimportateur = Importateur.objects.get(idimportateur=adresseimportateur).adresseimportateur
-        produit = c.produit
-        volume = c.volume
-        provenance = c.provenance.name
-        voie = c.voie.nomvoie
-        immatriculation = c.immatriculation
-        qtelabo = e.qte
-        numrappechauto = e.numrappechauto
-
-        data = {
-            'dateechantillonage': dateechantillonage,
-            'dateech': dateech,
-            'entrepot': entrepot,
-            'numdos': numdos,
-            'methodeutilisee': methodeutilisee,
-            'importateur': importateur,
-            'adresseimportateur': adresseimportateur,
-            'produit': produit,
-            'volume': volume,
-            'provenance': provenance,
-            'voie': voie,
-            'immatriculation': immatriculation,
-            'matricule': matricule,
-            'qtelabo': qtelabo,
-            'numrappechauto': numrappechauto,
-        }
-
-        # Render PDF Files
-        pdf_content = render_to_pdf_content(template, data)
-        if pdf_content:
-            pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
-            return JsonResponse({'status': 'success', 'pdf_base64': pdf_base64})
-        else:
-            return JsonResponse({'status': 'error', 'message': 'Erreur de génération PDF'})
-    except:
-        return JsonResponse({'status': 'error'})
+        row_id = _activity_report_row_id(request)
+    except ValueError as exc:
+        return JsonResponse({'status': 'error', 'message': str(exc)}, status=400)
+    allowed = rapport_activite.allowed_entrepots_for(request.user.id)
+    c = Cargaison.objects.select_related('entrepot', 'importateur', 'produit', 'voie').filter(
+        pk=row_id, entrepot_id__in=allowed,
+    ).first()
+    if c is None:
+        return JsonResponse({'status': 'error', 'message': 'Cargaison introuvable.'}, status=404)
+    e = Entrepot_echantillon.objects.filter(idcargaison_id=row_id).first()
+    if e is None:
+        return JsonResponse({'status': 'error', 'message': 'Rapport d’échantillonnage indisponible.'}, status=404)
+    data = {
+        'dateechantillonage': e.dateechantillonage,
+        'dateech': e.dateechantillonage,
+        'entrepot': c.entrepot,
+        'numdos': c.numdos,
+        'methodeutilisee': e.methodeutilisee,
+        'importateur': c.importateur,
+        'adresseimportateur': c.importateur.adresseimportateur,
+        'produit': c.produit,
+        'volume': c.volume,
+        'provenance': getattr(c.provenance, 'name', ''),
+        'voie': c.voie.nomvoie,
+        'immatriculation': c.immatriculation,
+        'matricule': e.matricule,
+        'qtelabo': e.qte,
+        'numrappechauto': e.numrappechauto,
+    }
+    try:
+        pdf_content = render_to_pdf_content('rapportechantillonage.html', data)
+    except Exception:
+        logging.getLogger(__name__).exception('Sampling report generation failed for cargo %s', row_id)
+        return JsonResponse({'status': 'error', 'message': 'Erreur de génération PDF.'}, status=500)
+    return _activity_pdf_response(pdf_content, row_id, request.headers.get('Accept', ''))
 
 
 @login_required(login_url='login')
+@never_cache
+@require_POST
 def impressionRappInsp(request):
-    user = request.user
-    ville = AffectationVille.objects.get(username_id=user.id)
-    ville = ville.ville_id
-    province = Ville.objects.get(idville=ville)
-    province = province.province
-    province = province.upper()
-
-    template = 'rapport.html'
-    # Generer le rapport d'echantillonage
-    data = json.loads(request.body)
-    pk = data.get('rowId')
-
-    # Request to fecth data into database
+    if request.user.role_id not in (1, 7, 11, 13):
+        return JsonResponse({'status': 'error', 'message': 'Accès refusé.'}, status=403)
     try:
-        cargaison = Cargaison.objects.get(idcargaison=pk)
+        pk = _activity_report_row_id(request)
+    except ValueError as exc:
+        return JsonResponse({'status': 'error', 'message': str(exc)}, status=400)
+    allowed = rapport_activite.allowed_entrepots_for(request.user.id)
+    cargaison = Cargaison.objects.select_related(
+        'voie', 'frontiere', 'produit', 'importateur', 'entrepot__ville',
+    ).filter(pk=pk, entrepot_id__in=allowed).first()
+    if cargaison is None:
+        return JsonResponse({'status': 'error', 'message': 'Cargaison introuvable.'}, status=404)
+    inspection = Inspection.objects.filter(idcargaison_id=pk).first()
+    if inspection is None:
+        return JsonResponse({'status': 'error', 'message': 'Inspection indisponible.'}, status=404)
+    if inspection.temp is None or inspection.dens is None:
+        return JsonResponse({'status': 'error', 'message': 'Mesures d’inspection incomplètes.'}, status=409)
+    ville = cargaison.entrepot.ville_id
+    province = (cargaison.entrepot.ville.province or '').upper()
+    template = 'rapport.html'
+    try:
         voie_entree = cargaison.voie.nomvoie
 
         if cargaison.numCertInspection is None:
-            numCertInspection = num_cert_inspection(ville)
+            # Serialize numbering per city. The previous MAX + save could give
+            # two concurrent reports the same certificate number.
+            with transaction.atomic():
+                Ville.objects.select_for_update().get(pk=ville)
+                current = Cargaison.objects.select_for_update().get(pk=pk)
+                if current.numCertInspection is None:
+                    year = timezone.localdate().year
+                    start = timezone.make_aware(datetime.datetime(year, 1, 1))
+                    end = timezone.make_aware(datetime.datetime(year + 1, 1, 1))
+                    last = Cargaison.objects.filter(
+                        entrepot__ville_id=ville,
+                        dateheurecargaison__gte=start,
+                        dateheurecargaison__lt=end,
+                    ).aggregate(last=Max('numCertInspection'))['last'] or 0
+                    current.numCertInspection = last + 1
+                    Cargaison.objects.filter(pk=pk).update(numCertInspection=current.numCertInspection)
+                numCertInspection = current.numCertInspection
             cargaison.numCertInspection = numCertInspection
-            cargaison.save(update_fields=['numCertInspection'])
         else:
             numCertInspection = cargaison.numCertInspection
 
-        inspection = Inspection.objects.get(idcargaison=pk)
         if inspection.meterbefore is None:
             inspection.meterbefore = 0
         if inspection.meterafter is None:
             inspection.meterafter = 0
-        seal = InspectionSeal.objects.filter(idcargaison=pk)
-        if Resultat.objects.filter(idcargaison_id=pk).exists():
-            resultat_data = Resultat.objects.get(idcargaison_id=pk)
+        seal = list(InspectionSeal.objects.select_related('sealstate').filter(idcargaison_id=pk))
 
-        compartiment = Compartiment.objects.filter(
-            idinspection=inspection.idinspection)  # Filter Database for all the save compartiment
-        govTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('gov', flat=True)), 3))  # gov Total Tanker
-        gsvTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('gsv', flat=True)), 3))  # gsv Total Tanker
-        mtaTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('mta', flat=True)), 3))  # mta Total Tanker
-        mtvTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('mtv', flat=True)), 3))  # mtv Total Tanker
+        compartiment = list(Compartiment.objects.filter(idinspection_id=inspection.pk))
+        govTotal = f"{sum(item.gov or 0 for item in compartiment):.3f}"
+        gsvTotal = f"{sum(item.gsv or 0 for item in compartiment):.3f}"
+        mtaTotal = f"{sum(item.mta or 0 for item in compartiment):.3f}"
+        mtvTotal = f"{sum(item.mtv or 0 for item in compartiment):.3f}"
 
         densite = densite15(inspection.temp, inspection.dens)  # densite 15c
         govMeter = round((inspection.meterafter - inspection.meterbefore) / 1000, 3)  # govmeter
@@ -3893,7 +3715,7 @@ def impressionRappInsp(request):
         gsvLtTanker = round((float(gsvLt) - float(gsvTotal)), 3)  # Difference GSV LT/Tanker
         mtvLtTanker = round((float(mtvLt) - float(mtvTotal)), 3)  # Difference mtv LT/Tanker
         mtaLtTanker = round((float(mtaLt) - float(mtaTotal)), 3)  # Difference mtv LT/Tanker
-        prLtTanker = round((govLtTanker * 100) / govLt, 3)
+        prLtTanker = round((govLtTanker * 100) / govLt, 3) if govLt else 0
         if gsvLt == 0:
             gsvLt = 1
         prGsvLtTanker = round((gsvLtTanker * 100) / float(gsvLt), 3)
@@ -3907,7 +3729,7 @@ def impressionRappInsp(request):
         govTankerMeter = float(govTotal) - float(govMeter)  # Difference Tanker/Meter
         gsvTankerMeter = float(gsvTotal) - float(gsvMeter)  # Difference GSV Tanker/Meter
         mtaTankerMeter = round((float(mtaTotal) - mtaMeter), 3)  # Difference MTA Tanker/Meter
-        prTankerMeter = round((govTankerMeter * 100) / float(govTotal), 3)
+        prTankerMeter = round((govTankerMeter * 100) / float(govTotal), 3) if float(govTotal) else 0
 
         govLtMeter = govLt - govMeter  # Diff LT/Meter
         gsvLtMeter = round((float(gsvLt) - gsvMeter), 3)  # Diff GSV LT/Meter
@@ -3923,6 +3745,7 @@ def impressionRappInsp(request):
         prMtaLtMeter = round((mtaLtMeter * 100) / float(mtaLt), 3)
 
         # Certified Quantity
+        govMax = gsvMax = mtaMax = 0
         if govMeter > 0:
             govMax = govMeter
             gsvMax = gsvMeter
@@ -3944,9 +3767,9 @@ def impressionRappInsp(request):
 
         fraisOcc = round((11 * float(gsvMax)), 3)  # Frais occ a Payer
 
-        # Getting data from laboratory
-        if Resultat.objects.filter(idcargaison_id=pk).exists():
-            labo_data = Resultat.objects.get(idcargaison=pk)
+        # Read the laboratory result once, if present.
+        labo_data = Resultat.objects.filter(idcargaison_id=pk).first()
+        if labo_data is not None:
             color = labo_data.couleurastm
             aspect = labo_data.aspect
             odor = labo_data.odeur
@@ -3954,10 +3777,6 @@ def impressionRappInsp(request):
             color = '-'
             aspect = '-'
             odor = '-'
-
-        # Last 3 Cargo Data Fetch
-        lastthreecargo = Cargaison.objects.filter(immatriculation=cargaison.immatriculation).order_by(
-            '-dateheurecargaison')[:3]
 
         data = {
             'voie': voie_entree,
@@ -3998,7 +3817,6 @@ def impressionRappInsp(request):
             'mtaMax': mtaMax,
             'fraisOcc': fraisOcc,
             'seal': seal,
-            'lastthreecargo': lastthreecargo,
             # 'flast': flast,
             # 'slast': slast,
             # 'tlast': tlast,
@@ -4010,13 +3828,10 @@ def impressionRappInsp(request):
         }
         # Render PDF Files
         pdf_content = render_to_pdf_content(template, data)
-        if pdf_content:
-            pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
-            return JsonResponse({'status': 'success', 'pdf_base64': pdf_base64})
-        else:
-            return JsonResponse({'status': 'error', 'message': 'Erreur de génération PDF'})
-    except:
-        return JsonResponse({'status': 'error'})
+        return _activity_pdf_response(pdf_content, pk, request.headers.get('Accept', ''))
+    except Exception:
+        logging.getLogger(__name__).exception('Inspection report generation failed for cargo %s', pk)
+        return JsonResponse({'status': 'error', 'message': 'Erreur de génération PDF.'}, status=500)
 
 
 def tasks(request):
@@ -4260,23 +4075,83 @@ def gestionGoResponse(request):
     })
 
 
+def _hydro_year_bounds(year):
+    return (timezone.make_aware(datetime.datetime(year, 1, 1)),
+            timezone.make_aware(datetime.datetime(year + 1, 1, 1)))
+
+
 @login_required(login_url='login')
 def tableaudeBordHydro(request):
     user_id = request.user.id
     current_year = get_current_year()
+    city_ids = list(AffectationVille.objects.filter(username_id=user_id)
+                    .order_by('ville_id').values_list('ville_id', flat=True).distinct())
+    city_signature = hashlib.sha256(json.dumps(city_ids).encode('utf-8')).hexdigest()
 
-    # Cache dashboard metrics for 5 minutes per user
-    cache_key = f"hydro_dashboard_metrics_{user_id}_{current_year}"
+    # Metrics depend on the assigned cities, so users with the same scope share them.
+    cache_key = f"hydro_dashboard_metrics_{city_signature}_{current_year}"
     context = cache.get(cache_key)
 
     if context is None:
-        base = Cargaison.objects.filter(
-            entrepot__ville__affectationville__username_id=user_id
-        )
-        year_qs = base.filter(dateheurecargaison__year=current_year)
+        # Use a more efficient filtering approach
+        base = Cargaison.objects.filter(entrepot__ville_id__in=city_ids)
 
-        # 1. Main Aggregates
-        agg = year_qs.aggregate(
+        # Use helper for date range if available, otherwise fallback to year filter
+        year_start, year_end = _hydro_year_bounds(current_year)
+        year_qs = base.filter(dateheurecargaison__gte=year_start,
+                              dateheurecargaison__lt=year_end)
+
+        # --- NEW: Comparative Data (Previous Year YTD) ---
+        last_year = current_year - 1
+        today = timezone.localdate(timezone.now())
+
+        # YTD calculation (same month and day last year)
+        # Note: If today is Feb 29 on leap year, use Feb 28 last year
+        try:
+            ly_ytd_end = timezone.make_aware(datetime.datetime(last_year, today.month, today.day)) + datetime.timedelta(days=1)
+        except ValueError:
+            ly_ytd_end = timezone.make_aware(datetime.datetime(last_year, 2, 28)) + datetime.timedelta(days=1)
+
+        ly_start = timezone.make_aware(datetime.datetime(last_year, 1, 1))
+        # YTD last year (for accurate growth trend)
+        ly_ytd_qs = base.filter(dateheurecargaison__gte=ly_start, dateheurecargaison__lt=ly_ytd_end)
+
+        ly_ytd_agg = ly_ytd_qs.aggregate(
+            totalVolume=Coalesce(Sum('volume'), Value(0.0)),
+        )
+
+        ly_ytd_volume = float(ly_ytd_agg['totalVolume'] or 0.0)
+
+        # Annual totals and field delays share one scan of the current year's cargo.
+        overdue_limit = timezone.now() - datetime.timedelta(days=14)
+        summary_qs = year_qs.annotate(
+            delay_entry_req=ExpressionWrapper(
+                Cast(F('requisitiondackdate'), output_field=DateTimeField()) -
+                Cast(F('dateheurecargaison'), output_field=DateTimeField()),
+                output_field=DurationField(),
+            ),
+            delay_req_samp=ExpressionWrapper(
+                Cast(F('date_echantillon'), output_field=DateTimeField()) -
+                Cast(F('requisitiondackdate'), output_field=DateTimeField()),
+                output_field=DurationField(),
+            ),
+            delay_samp_insp=ExpressionWrapper(
+                Cast(F('date_inspection'), output_field=DateTimeField()) -
+                Cast(F('date_echantillon'), output_field=DateTimeField()),
+                output_field=DurationField(),
+            ),
+            delay_insp_dech=ExpressionWrapper(
+                Cast(F('dateDechargement'), output_field=DateTimeField()) -
+                Cast(F('date_inspection'), output_field=DateTimeField()),
+                output_field=DurationField(),
+            ),
+            delay_full_cycle=ExpressionWrapper(
+                Cast(F('dateDechargement'), output_field=DateTimeField()) -
+                Cast(F('dateheurecargaison'), output_field=DateTimeField()),
+                output_field=DurationField(),
+            ),
+        )
+        agg = summary_qs.aggregate(
             e=Count('idcargaison', filter=Q(etat="En attente d'echantillonage")),
             l=Count('idcargaison', filter=Q(etat="Analyse Labo en cours")),
             p=Count('idcargaison', filter=Q(etat="Echantillonner")),
@@ -4288,32 +4163,242 @@ def tableaudeBordHydro(request):
             jetVolume=Coalesce(Sum('volume', filter=Q(produit_id=3)), Value(0.0)),
             petroleVolume=Coalesce(Sum('volume', filter=Q(produit_id=4)), Value(0.0)),
             totalVolume=Coalesce(Sum('volume'), Value(0.0)),
+            c_req=Count('idcargaison', filter=Q(requisitiondackdate__isnull=False)),
+            c_samp=Count('idcargaison', filter=Q(date_echantillon__isnull=False)),
+            c_insp=Count('idcargaison', filter=Q(date_inspection__isnull=False)),
+            c_dech=Count('idcargaison', filter=Q(dateDechargement__isnull=False)),
+            c_overdue=Count('idcargaison', filter=Q(requisitiondackdate__isnull=True, dateheurecargaison__lt=overdue_limit)),
+            avg_er=Avg('delay_entry_req'),
+            avg_rs=Avg('delay_req_samp'),
+            avg_si=Avg('delay_samp_insp'),
+            avg_id=Avg('delay_insp_dech'),
+            avg_fc=Avg('delay_full_cycle'),
         )
 
-        # 2. Impression Aggregates (use ID list from year_qs to avoid heavy subquery joins)
-        # However, for large datasets, year_qs.values('idcargaison') might still be large.
-        # Let's use it as a subquery, which Django handles reasonably well.
-        imp_agg = ImpressionResultat.objects.filter(
-            idcargaison__in=year_qs.values('idcargaison')
-        ).aggregate(
-            d=Count('idImpression', filter=Q(idcargaison__etat="Conforme aux exigences")),
-            n=Count('idImpression', filter=Q(isConforme=False, control=False)),
-        )
+        total_v = float(agg['totalVolume'] or 0.0)
 
-        tv = float(agg['totalVolume'] or 0.0)
+        # Volume Trend based on YTD (more accurate for leaders)
+        volume_trend = round(((total_v - ly_ytd_volume) / ly_ytd_volume * 100), 1) if ly_ytd_volume > 0 else 0
+
         def pct(x):
             x = float(x or 0.0)
-            return round((x/tv)*100) if tv else 0
+            return round((x/total_v)*100) if total_v else 0
 
         gasoil_v = float(agg['gasoilVolume'] or 0.0)
         mogas_v = float(agg['mogasVolume'] or 0.0)
         jet_v = float(agg['jetVolume'] or 0.0)
         petrole_v = float(agg['petroleVolume'] or 0.0)
-        total_v = float(agg['totalVolume'] or 0.0)
+
+        # --- SECTION 2: Laboratory Performance ---
+        # Note: We use the year's work (received/printed in the selected year)
+        # instead of filtering by Cargaison.dateheurecargaison which can be from previous year.
+        lab_year_filter = Q(date_reception_labo__gte=year_start, date_reception_labo__lt=year_end)
+        lab_print_filter = Q(impressionresultat__printDate__gte=year_start, impressionresultat__printDate__lt=year_end, impressionresultat__isPrinted=True)
+
+        # Comparative filters (Previous Year YTD)
+        ly_lab_year_filter = Q(date_reception_labo__gte=ly_start, date_reception_labo__lt=ly_ytd_end)
+        ly_lab_print_filter = Q(impressionresultat__printDate__gte=ly_start, impressionresultat__printDate__lt=ly_ytd_end, impressionresultat__isPrinted=True)
+
+        # We still want to scope by region if applicable
+        # Re-using the base queryset which already has user-scoped region filter
+        lab_base_qs = base
+
+        lab_qs = lab_base_qs.filter(lab_year_filter | lab_print_filter | ly_lab_year_filter | ly_lab_print_filter).annotate(
+            avg_reception_result=ExpressionWrapper(
+                Cast(F('date_resultat'), output_field=DateTimeField()) -
+                Cast(F('date_reception_labo'), output_field=DateTimeField()),
+                output_field=DurationField()
+            ),
+            avg_result_printing=ExpressionWrapper(
+                Cast(F('impressionresultat__printDate'), output_field=DateTimeField()) -
+                Cast(F('date_resultat'), output_field=DateTimeField()),
+                output_field=DurationField()
+            ),
+            avg_full_cycle=ExpressionWrapper(
+                Cast(F('impressionresultat__printDate'), output_field=DateTimeField()) -
+                Cast(F('date_reception_labo'), output_field=DateTimeField()),
+                output_field=DurationField()
+            ),
+        ).aggregate(
+            received=Count('idcargaison', filter=lab_year_filter),
+            printed=Count('impressionresultat__idImpression', filter=lab_print_filter),
+            avg_rr=Avg('avg_reception_result', filter=Q(date_resultat__isnull=False, date_reception_labo__isnull=False) & lab_year_filter),
+            avg_rp=Avg('avg_result_printing', filter=lab_print_filter & Q(impressionresultat__printDate__isnull=False, date_resultat__isnull=False)),
+            avg_fc=Avg('avg_full_cycle', filter=lab_print_filter & Q(impressionresultat__printDate__isnull=False, date_reception_labo__isnull=False)),
+
+            # LY YTD Metrics
+            ly_received=Count('idcargaison', filter=ly_lab_year_filter),
+            ly_printed=Count('impressionresultat__idImpression', filter=ly_lab_print_filter),
+            ly_avg_rr=Avg('avg_reception_result', filter=Q(date_resultat__isnull=False, date_reception_labo__isnull=False) & ly_lab_year_filter),
+            ly_avg_rp=Avg('avg_result_printing', filter=ly_lab_print_filter & Q(impressionresultat__printDate__isnull=False, date_resultat__isnull=False)),
+            ly_avg_fc=Avg('avg_full_cycle', filter=ly_lab_print_filter & Q(impressionresultat__printDate__isnull=False, date_reception_labo__isnull=False)),
+        )
+
+        def get_days(td):
+            return round(td.total_seconds() / 86400, 1) if td else 0.0
+
+        lab_rr = get_days(lab_qs['avg_rr'])
+        lab_rp = get_days(lab_qs['avg_rp'])
+        lab_fc = get_days(lab_qs['avg_fc'])
+
+        ly_lab_rr = get_days(lab_qs['ly_avg_rr'])
+        ly_lab_rp = get_days(lab_qs['ly_avg_rp'])
+        ly_lab_fc = get_days(lab_qs['ly_avg_fc'])
+
+        lab_bottleneck = "Analyse laboratoire" if lab_rr > lab_rp else "Impression certificat"
+        lab_completion_rate = round((lab_qs['printed'] / lab_qs['received']) * 100, 1) if lab_qs['received'] else 0.0
+        ly_lab_completion_rate = round((lab_qs['ly_printed'] / lab_qs['ly_received']) * 100, 1) if lab_qs['ly_received'] else 0.0
+
+        # Calculate trends
+        def get_trend(current, previous):
+            if not previous or previous == 0:
+                return 0
+            return round(((current - previous) / previous) * 100, 1)
+
+        lab_received_trend = get_trend(lab_qs['received'], lab_qs['ly_received'])
+        lab_printed_trend = get_trend(lab_qs['printed'], lab_qs['ly_printed'])
+        lab_rate_trend = round(lab_completion_rate - ly_lab_completion_rate, 1)
+
+        # Trends for delays (negative is good)
+        lab_rr_trend = get_trend(lab_rr, ly_lab_rr)
+        lab_rp_trend = get_trend(lab_rp, ly_lab_rp)
+        lab_fc_trend = get_trend(lab_fc, ly_lab_fc)
+
+        # Prepare absolute values for template display
+        lab_received_trend_abs = abs(lab_received_trend)
+        lab_printed_trend_abs = abs(lab_printed_trend)
+        lab_rate_trend_abs = abs(lab_rate_trend)
+        lab_rr_trend_abs = abs(lab_rr_trend)
+        lab_rp_trend_abs = abs(lab_rp_trend)
+        lab_fc_trend_abs = abs(lab_fc_trend)
+
+        # Field metrics are included in the annual aggregate above.
+        field_qs = {**agg, 'total': agg['c']}
+
+        f_total = field_qs['total']
+        field_stats = {
+            'total': f_total,
+            'c_req': field_qs['c_req'],
+            'c_samp': field_qs['c_samp'],
+            'c_insp': field_qs['c_insp'],
+            'c_dech': field_qs['c_dech'],
+            'p_req': round((field_qs['c_req']/f_total)*100,1) if f_total else 0,
+            'p_samp': round((field_qs['c_samp']/f_total)*100,1) if f_total else 0,
+            'p_insp': round((field_qs['c_insp']/f_total)*100,1) if f_total else 0,
+            'p_dech': round((field_qs['c_dech']/f_total)*100,1) if f_total else 0,
+            'avg_er': get_days(field_qs['avg_er']),
+            'avg_rs': get_days(field_qs['avg_rs']),
+            'avg_si': get_days(field_qs['avg_si']),
+            'avg_id': get_days(field_qs['avg_id']),
+            'avg_fc': get_days(field_qs['avg_fc']),
+            'overdue_count': field_qs['c_overdue'],
+            'overdue_pct': round((field_qs['c_overdue']/f_total)*100,1) if f_total else 0,
+        }
+
+        # --- SECTION 4: Warehouse Breakdown ---
+        entrepot_stats = year_qs.values('entrepot__nomentrepot').annotate(
+            total=Count('idcargaison'),
+            c_req=Count('idcargaison', filter=Q(requisitiondackdate__isnull=False)),
+            c_samp=Count('idcargaison', filter=Q(date_echantillon__isnull=False)),
+            c_insp=Count('idcargaison', filter=Q(date_inspection__isnull=False)),
+            c_dech=Count('idcargaison', filter=Q(dateDechargement__isnull=False)),
+            c_wait_dech=Count('idcargaison', filter=Q(dateDechargement__isnull=True, date_inspection__isnull=False)),
+            c_overdue=Count('idcargaison', filter=Q(requisitiondackdate__isnull=True, dateheurecargaison__lt=overdue_limit)),
+            avg_er=Avg(
+                ExpressionWrapper(
+                    Cast(F('requisitiondackdate'), output_field=DateTimeField()) -
+                    Cast(F('dateheurecargaison'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                ),
+                filter=Q(requisitiondackdate__isnull=False)
+            ),
+            avg_rs=Avg(
+                ExpressionWrapper(
+                    Cast(F('date_echantillon'), output_field=DateTimeField()) -
+                    Cast(F('requisitiondackdate'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                ),
+                filter=Q(date_echantillon__isnull=False, requisitiondackdate__isnull=False)
+            ),
+            avg_si=Avg(
+                ExpressionWrapper(
+                    Cast(F('date_inspection'), output_field=DateTimeField()) -
+                    Cast(F('date_echantillon'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                ),
+                filter=Q(date_inspection__isnull=False, date_echantillon__isnull=False)
+            ),
+            avg_sl=Avg(
+                ExpressionWrapper(
+                    Cast(F('date_reception_labo'), output_field=DateTimeField()) -
+                    Cast(F('date_echantillon'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                ),
+                filter=Q(date_reception_labo__isnull=False, date_echantillon__isnull=False)
+            ),
+            avg_lc=Avg(
+                ExpressionWrapper(
+                    Cast(F('impressionresultat__printDate'), output_field=DateTimeField()) -
+                    Cast(F('date_reception_labo'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                ),
+                filter=Q(impressionresultat__printDate__isnull=False, date_reception_labo__isnull=False)
+            ),
+            avg_id=Avg(
+                ExpressionWrapper(
+                    Cast(F('dateDechargement'), output_field=DateTimeField()) -
+                    Cast(F('date_inspection'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                ),
+                filter=Q(dateDechargement__isnull=False, date_inspection__isnull=False)
+            ),
+            avg_fc=Avg(
+                ExpressionWrapper(
+                    Cast(F('dateDechargement'), output_field=DateTimeField()) -
+                    Cast(F('dateheurecargaison'), output_field=DateTimeField()),
+                    output_field=DurationField()
+                )
+            )
+        ).order_by('-total')
+
+        entrepot_data = []
+        for item in entrepot_stats:
+            total = item['total']
+            # Determine bottleneck step
+            delays = [
+                ('Enreg. & Req.', item['avg_er']),
+                ('Req. & Echant.', item['avg_rs']),
+                ('Echant. & Insp.', item['avg_si']),
+                ('Echant. & Rec. Labo', item['avg_sl']),
+                ('Rec. Labo & Cert.', item['avg_lc']),
+                ('Insp. & Decharg.', item['avg_id']),
+            ]
+
+            # Sort by delay descending, ignore None
+            valid_delays = [(name, get_days(d)) for name, d in delays if d is not None]
+            bottleneck = "Aucun"
+            if valid_delays:
+                # Get the name of the step with the maximum delay
+                bottleneck = max(valid_delays, key=lambda x: x[1])[0]
+
+            entrepot_data.append({
+                'name': item['entrepot__nomentrepot'] or "Inconnu",
+                'total': total,
+                'p_dech': round((item['c_dech'] / total) * 100, 1) if total else 0,
+                'avg_er': get_days(item['avg_er']),
+                'avg_rs': get_days(item['avg_rs']),
+                'avg_si': get_days(item['avg_si']),
+                'avg_sl': get_days(item['avg_sl']),
+                'avg_lc': get_days(item['avg_lc']),
+                'avg_id': get_days(item['avg_id']),
+                'avg_fc': get_days(item['avg_fc']),
+                'wait_dech': item['c_wait_dech'],
+                'overdue': item['c_overdue'],
+                'bottleneck': bottleneck,
+            })
 
         context = {
             'e': agg['e'], 'l': agg['l'], 'p': agg['p'], 'i': agg['i'], 'c': agg['c'],
-            'd': imp_agg['d'], 'n': imp_agg['n'],
             'gasoilVolume': f"{gasoil_v}",
             'mogasVolume':  f"{mogas_v}",
             'jetVolume':    f"{jet_v}",
@@ -4324,6 +4409,36 @@ def tableaudeBordHydro(request):
             'jetPercentage':     pct(jet_v),
             'petrolePercentage': pct(petrole_v),
             'current_year': current_year,
+
+            # Labo Performance
+            'lab_received': lab_qs['received'],
+            'lab_printed': lab_qs['printed'],
+            'lab_rate': lab_completion_rate,
+            'lab_rr': lab_rr,
+            'lab_rp': lab_rp,
+            'lab_fc': lab_fc,
+            'lab_bottleneck': lab_bottleneck,
+            'ly_lab_rr': ly_lab_rr,
+            'ly_lab_rp': ly_lab_rp,
+            'ly_lab_fc': ly_lab_fc,
+            'lab_received_trend': lab_received_trend,
+            'lab_received_trend_abs': lab_received_trend_abs,
+            'lab_printed_trend': lab_printed_trend,
+            'lab_printed_trend_abs': lab_printed_trend_abs,
+            'lab_rate_trend': lab_rate_trend,
+            'lab_rate_trend_abs': lab_rate_trend_abs,
+            'lab_rr_trend': lab_rr_trend,
+            'lab_rp_trend': lab_rp_trend,
+            'lab_fc_trend': lab_fc_trend,
+            'lab_rr_trend_abs': lab_rr_trend_abs,
+            'lab_rp_trend_abs': lab_rp_trend_abs,
+            'lab_fc_trend_abs': lab_fc_trend_abs,
+
+            # Field Performance
+            'field': field_stats,
+            'entrepot_data': entrepot_data,
+            'volume_trend': volume_trend,
+            'last_year': last_year,
         }
         cache.set(cache_key, context, 300)
 
@@ -4348,28 +4463,36 @@ def kpi_details_hydro(request):
     """
 
     # Read data from POST supporting JSON or form-encoded
+    if len(request.body) > 4096:
+        return JsonResponse({'error': 'invalid_request'}, status=400)
     try:
-        payload = json.loads(request.body.decode('utf-8') or '{}') if request.body else {}
-    except Exception:
-        payload = {}
+        payload = json.loads(request.body.decode('utf-8') or '{}') if request.content_type == 'application/json' else request.POST
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+    if not isinstance(payload, dict) and not hasattr(payload, 'get'):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
 
-    kpi = (payload.get('kpi') or request.POST.get('kpi') or '').strip()
+    kpi = payload.get('kpi', '')
+    if not isinstance(kpi, str):
+        return JsonResponse({'error': 'invalid_kpi'}, status=400)
+    kpi = kpi.strip()
     try:
-        page = int(payload.get('page') or request.POST.get('page') or 1)
-    except Exception:
-        page = 1
-    if page < 1:
-        page = 1
+        page = int(payload.get('page') or 1)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid_page'}, status=400)
+    if not 1 <= page <= 1000:
+        return JsonResponse({'error': 'invalid_page'}, status=400)
 
     user_id = request.user.id
     current_year = get_current_year()
 
+    year_start, year_end = _hydro_year_bounds(current_year)
+    city_ids = AffectationVille.objects.filter(username_id=user_id).values('ville_id')
     base = (
         Cargaison.objects
-        .select_related("frontiere", "importateur", "entrepot", "produit")
-        .filter(entrepot__ville__affectationville__username_id=user_id,
-                dateheurecargaison__year=current_year)
-        .order_by('-dateheurecargaison')
+        .filter(entrepot__ville_id__in=city_ids,
+                dateheurecargaison__gte=year_start, dateheurecargaison__lt=year_end)
+        .order_by('-dateheurecargaison', '-idcargaison')
     )
 
     # Map KPI to filters (aligned with aggregates in tableaudeBordHydro)
@@ -4389,21 +4512,17 @@ def kpi_details_hydro(request):
             'error': 'invalid_kpi'
         }, status=400)
 
-    paginator = LazyPaginator(qs, per_page=15)
+    rows_qs = qs.values(
+        'dateheurecargaison', 'frontiere__nomville', 'importateur__nomimportateur',
+        'entrepot__nomentrepot', 'produit__nomproduit', 'volume',
+    )
+    paginator = LazyPaginator(rows_qs, per_page=15)
     try:
         page_obj = paginator.page(page)
-    except Exception:
-        page_obj = paginator.page(1)
-        page = 1
+    except (EmptyPage, PageNotAnInteger):
+        return JsonResponse({'error': 'invalid_page'}, status=400)
 
-    rows = list(qs.annotate(vol_val=F('volume')).values(
-        "dateheurecargaison",
-        "frontiere__nomville",
-        "importateur__nomimportateur",
-        "entrepot__nomentrepot",
-        "produit__nomproduit",
-        "vol_val"
-    )[(page - 1) * 15:page * 15])
+    rows = page_obj.object_list
 
     # Format for response
     formatted_rows = []
@@ -4414,7 +4533,7 @@ def kpi_details_hydro(request):
             "importateur": c["importateur__nomimportateur"] or "",
             "entrepot": c["entrepot__nomentrepot"] or "",
             "produit": c["produit__nomproduit"] or "",
-            "volume": float(c["vol_val"]) if c["vol_val"] is not None else None,
+            "volume": float(c["volume"]) if c["volume"] is not None else None,
         })
 
     return JsonResponse({
@@ -4475,15 +4594,18 @@ def lastrecordShydro(request):
 def topImportersShydro(request):
     user_id = request.user.id
     current_year = get_current_year()
-    
-    cache_key = f"hydro_top_importers_{user_id}_{current_year}"
+    city_ids = list(AffectationVille.objects.filter(username_id=user_id).order_by('ville_id')
+                    .values_list('ville_id', flat=True).distinct())
+    city_signature = hashlib.sha256(json.dumps(city_ids).encode('utf-8')).hexdigest()
+    cache_key = f"hydro_top_importers_{user_id}_{city_signature}_{current_year}"
     data = cache.get(cache_key)
 
     if data is None:
         # Get the sum of volume for each importer for the current year
+        year_start, year_end = _hydro_year_bounds(current_year)
         top_importers = Cargaison.objects.filter(
-            entrepot__ville__affectationville__username_id=user_id,
-            dateheurecargaison__year=current_year
+            entrepot__ville_id__in=city_ids,
+            dateheurecargaison__gte=year_start, dateheurecargaison__lt=year_end,
         ).values('importateur__nomimportateur').annotate(
             total_volume=Round(Sum('volume'), 2)
         ).order_by('-total_volume')[:10]
@@ -4499,14 +4621,17 @@ def topImportersShydro(request):
 def productCountShydro(request):
     user_id = request.user.id
     current_year = get_current_year()
-
-    cache_key = f"hydro_product_counts_{user_id}_{current_year}"
+    city_ids = list(AffectationVille.objects.filter(username_id=user_id).order_by('ville_id')
+                    .values_list('ville_id', flat=True).distinct())
+    city_signature = hashlib.sha256(json.dumps(city_ids).encode('utf-8')).hexdigest()
+    cache_key = f"hydro_product_counts_{user_id}_{city_signature}_{current_year}"
     data = cache.get(cache_key)
 
     if data is None:
+        year_start, year_end = _hydro_year_bounds(current_year)
         counts = Cargaison.objects.filter(
-            entrepot__ville__affectationville__username_id=user_id,
-            dateheurecargaison__year=current_year
+            entrepot__ville_id__in=city_ids,
+            dateheurecargaison__gte=year_start, dateheurecargaison__lt=year_end,
         ).aggregate(
             gasoilCount=Count('idcargaison', filter=Q(produit_id=2)),
             mogasCount=Count('idcargaison', filter=Q(produit_id=1)),
@@ -4526,16 +4651,23 @@ def startKpiExportHydro(request):
     Start a Celery task that exports the full dataset for a given KPI to Excel.
     Optimized to handle JSON/Form-data consistently and ensure efficient task dispatch.
     """
+    if len(request.body) > 4096:
+        return JsonResponse({'error': 'invalid_request'}, status=400)
     try:
         if request.body:
             try:
-                payload = json.loads(request.body.decode('utf-8'))
-            except Exception:
-                payload = {}
+                payload = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+            except (ValueError, UnicodeDecodeError):
+                return JsonResponse({'error': 'invalid_request'}, status=400)
         else:
             payload = {}
 
-        kpi = (payload.get('kpi') or request.POST.get('kpi') or '').strip()
+        if not isinstance(payload, dict) and not hasattr(payload, 'get'):
+            return JsonResponse({'error': 'invalid_request'}, status=400)
+        kpi = payload.get('kpi') or ''
+        if not isinstance(kpi, str):
+            return JsonResponse({'error': 'invalid_kpi'}, status=400)
+        kpi = kpi.strip()
         if not kpi:
             return JsonResponse({'error': 'KPI identifier is required'}, status=400)
 
@@ -4553,13 +4685,19 @@ def startKpiExportHydro(request):
         
         # We don't need to pass the whole user object, just the ID
         res = export_kpi_details_to_excel.delay(user_id, kpi, year)
+        cache.set(EXPORT_OWNER_KEY.format(res.id), user_id, 24 * 3600)
+        UserActivityLog.objects.create(
+            user=request.user, action='Shydro Export Task', object_id=res.id,
+            description=f'Export du détail KPI {kpi} lancé.',
+        )
         
         return JsonResponse({
             'status': 'success',
             'task_id': res.id
         })
-    except Exception as exc:
-        return JsonResponse({'error': 'Failed to start export', 'detail': str(exc)}, status=500)
+    except Exception:
+        logging.exception('Failed to start Hydro KPI export')
+        return JsonResponse({'error': 'Failed to start export'}, status=500)
 
 
 @login_required(login_url='login')

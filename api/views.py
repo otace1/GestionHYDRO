@@ -1,14 +1,17 @@
 import datetime
 import decimal
 import json
+import math
 import uuid
 
 from django.contrib.auth import get_user_model, authenticate
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Value, CharField, When, Case
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.encoding import force_str
 from django_countries.data import COUNTRIES
 from rest_framework import status, viewsets, exceptions
@@ -20,9 +23,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.models import MyUser, UserActivityLog, AffectationVille
+from accounts.models import MyUser, UserActivityLog, AffectationVille, AffectationEntrepot
 from entrepot.calculs import *
 from entrepot.numrappech import numRappEch
+from entrepot.dashboard import warehouse_cargo
 from labo.codeLabo import codeLabo
 from labo.numCq import numCq
 from shydro.numact import num_cert_inspection
@@ -141,6 +145,12 @@ class AddCargo(APIView):
         produit = Produit.objects.get(nomproduit=data['produit'])
         produit = produit.idproduit
         volume = decimal.Decimal(data['volume'])
+
+        # Validation for Camion citerne volume limit
+        type_unite_obj = TypeUniteTransport.objects.get(unitetransport=data['typeunitetransport'])
+        if type_unite_obj.unitetransport.strip().upper() == "CAMION CITERNE" and volume > 40:
+            return Response({'error': 'Pour un Camion citerne, le volume ne peut pas dépasser 40.'}, status=status.HTTP_400_BAD_REQUEST)
+
         volume15 = data['volume15']
         volume20 = data['volume20']
         tonnagevide = data['tonnagevide']
@@ -632,28 +642,15 @@ def verificationQrCode(request):
     context = request.data['qrCode']
     try:
         c=Cargaison.objects.get(qrcode=context)
-        try:
-            e=Entrepot_echantillon.objects.get(idcargaison=c)
-            dateEchantillonnage = e.dateechantillonage
-        except:
-            dateEchantillonnage = "Pas d'infos"
-
-        try:
-            l=LaboReception.objects.get(idcargaison=c)
-            dateReceptionLabo = l.datereceptionlabo
-        except:
-            dateReceptionLabo = "Pas d'infos"
-
-        try:
-            i=Inspection.objects.get(idcargaison=c)
-            dateInspection = i.dateinspection
-        except:
-            dateInspection = "Pas d'infos"
+        
+        dateEchantillonnage = c.date_echantillon or "Pas d'infos"
+        dateReceptionLabo = c.date_reception_labo or "Pas d'infos"
+        dateInspection = c.date_inspection or "Pas d'infos"
 
         data = {
                     'date':c.dateheurecargaison,
-                    'fournisseur':c.importateur.nomimportateur,
-                    'entrepot': c.entrepot.nomentrepot,
+                    'fournisseur':c.nom_importateur,
+                    'entrepot': c.nom_entrepot,
                     'volume':c.volume,
                     'dateEchantillonnage':dateEchantillonnage,
                     'dateReceptionLabo':dateReceptionLabo,
@@ -681,13 +678,13 @@ def verificationQrCode(request):
 @permission_classes([IsAuthenticated])
 def showDataSaved(request):
     user = request.user.id
-    c = Cargaison.objects.select_related('importateur', 'entrepot').filter(user=user).order_by('-dateheurecargaison')
+    c = Cargaison.objects.filter(user=user).order_by('-dateheurecargaison')
     list = []
     for data in c:
         context = {
             "dateheurecargaison":data.dateheurecargaison,
-            "importateur":data.importateur.nomimportateur,
-            "entrepot":data.entrepot.nomentrepot,
+            "importateur":data.nom_importateur,
+            "entrepot":data.nom_entrepot,
             "immatriculation":data.immatriculation,
             "volume":data.volume,
         }
@@ -736,11 +733,30 @@ def attenteRequisition(request):
 @permission_classes([IsAuthenticated])
 def attenteRequisitionListe(request):
     user = request.user.id
-    c = Cargaison.objects.select_related('importateur', 'entrepot', 'produit', 'frontiere').filter(etat="En attente requisition").filter(entrepot__affectationentrepot__username_id=user).order_by('-dateheurecargaison')
+    search_query = request.GET.get('search', '')
+    
+    data = Cargaison.objects.filter(
+        etat="En attente requisition",
+        entrepot__affectationentrepot__username_id=user
+    ).only(
+        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
+        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
+    )
+
+    if search_query:
+        data = data.filter(
+            Q(immatriculation__icontains=search_query) |
+            Q(nom_importateur__icontains=search_query) |
+            Q(nom_produit__icontains=search_query) |
+            Q(numdos__icontains=search_query) |
+            Q(numreq__icontains=search_query)
+        )
+
+    data = data.order_by('-dateheurecargaison')
 
     # Apply pagination
     paginator = CustomPagination()
-    paginated_cargaisons = paginator.paginate_queryset(c, request)
+    paginated_cargaisons = paginator.paginate_queryset(data, request)
 
     serializer = CargaisonSerializer(paginated_cargaisons, many=True)
     return paginator.get_paginated_response(serializer.data)
@@ -806,32 +822,48 @@ def scanDechargement(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def enregistrementEchantillonnage(request):
-    # user = request.user.id
-    id = request.data['id']
-    matriculeAgent = request.data['matriculeAgent']
-    methodeUtilisee = request.data['methodeUtilisee']
-    qte = request.data['qte']
+    if request.user.role_id not in (1, 3, 9):
+        return Response(status=status.HTTP_403_FORBIDDEN)
+    cargo_id = str(request.data.get('id', ''))
+    matriculeAgent = str(request.data.get('matriculeAgent', '')).strip()
+    methodeUtilisee = str(request.data.get('methodeUtilisee', '')).strip()
+    qte = request.data.get('qte')
+    if (not cargo_id.isdecimal() or len(cargo_id) > 10 or not matriculeAgent
+            or not methodeUtilisee or len(matriculeAgent) > 256 or len(methodeUtilisee) > 256):
+        return Response(status=status.HTTP_400_BAD_REQUEST)
     try:
-        c=Cargaison.objects.get(idcargaison=id)
-        ville = c.entrepot.ville
-        numrappech = numRappEch(id,ville)
-        numrappechauto = numrappech
-        c.rapechctrl = 1
-        c.etatInspection = True
-        c.etat = "Echantillonner"
-        c.save(update_fields=['etat', 'rapechctrl', 'etatInspection'])
-        e = Entrepot_echantillon(idcargaison=c, numrappechauto=numrappechauto, matricule=matriculeAgent,
-                                 methodeutilisee=methodeUtilisee, qte=qte)
-        e.save()
+        quantity = float(qte)
+        if not math.isfinite(quantity) or quantity <= 0:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+    except (TypeError, ValueError):
+        return Response(status=status.HTTP_400_BAD_REQUEST)
+    try:
+        with transaction.atomic():
+            c = warehouse_cargo(request.user).select_related('entrepot__ville').select_for_update().get(pk=cargo_id)
+            if c.etat != "En attente d'echantillonage" or Entrepot_echantillon.objects.filter(idcargaison=c).exists():
+                return Response(status=status.HTTP_409_CONFLICT)
+            numrappech = numRappEch(c, c.entrepot.ville)
+            c.rapechctrl = 1
+            c.etatInspection = True
+            c.etat = 'Echantillonner'
+            c.save(update_fields=['etat', 'rapechctrl', 'etatInspection'])
+            e = Entrepot_echantillon.objects.create(
+                idcargaison=c, numrappechauto=numrappech, matricule=matriculeAgent,
+                methodeutilisee=methodeUtilisee, qte=str(qte),
+            )
+            UserActivityLog.objects.create(
+                user=request.user, action='Sample Data creation',
+                description=f'User has created a new sampling record for {c.idcargaison} successfully',
+            )
         context = {
             'qrCode':c.qrcode,
             'numDossier':c.numdos,
             'numRappEch': numrappech,
-            'nomClient':c.importateur.nomimportateur,
-            'entrepot': c.entrepot.nomentrepot,
+            'nomClient':c.nom_importateur,
+            'entrepot': c.nom_entrepot,
             'qteLabo': qte,
             'natureMarchandise':'PRODUIT PETROLIER',
-            'marqueProduit': c.produit.nomproduit,
+            'marqueProduit': c.nom_produit,
             'qteMarchandise': c.volume,
             'origine':c.provenance.name,
             'immatriculation':c.immatriculation,
@@ -839,210 +871,236 @@ def enregistrementEchantillonnage(request):
             'matriculeAgent':matriculeAgent,
         }
 
-        UserActivityLog.objects.create(
-            user=request.user,
-            action="Sample Data creation",
-            description=f"User has created a new sampling record for {c.idcargaison} successfully",
-        )
-
         return Response(context,status=status.HTTP_200_OK)
-    except:
-        return Response(status=status.HTTP_400_BAD_REQUEST)
+    except Cargaison.DoesNotExist:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+    except IntegrityError:
+        return Response(status=status.HTTP_409_CONFLICT)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonEchantillonnageList(request):
-    user = request.user.id
-    data = Cargaison.objects.select_related('importateur', 'produit').filter(
+    user_id = request.user.id
+    search_query = request.GET.get('search', '')
+
+    # Pre-fetch allowed entrepots for the user to avoid joins in the main query
+    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
+
+    data = Cargaison.objects.filter(
         etat="En attente d'echantillonage",
-        entrepot__affectationentrepot__username_id=user
+        entrepot_id__in=entrepot_ids
+    ).values(
+        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
+        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
     ).order_by('-dateheurecargaison')
 
+    if search_query:
+        data = data.filter(
+            Q(immatriculation__icontains=search_query) |
+            Q(nom_importateur__icontains=search_query) |
+            Q(nom_produit__icontains=search_query) |
+            Q(numdos__icontains=search_query) |
+            Q(numreq__icontains=search_query)
+        )
+
     # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))  # You can adjust this value according to your preference
+    page_size = int(request.GET.get('pagination', 5))
     requested_page = int(request.GET.get('page', 1))
-    # Handle the case where requested_page is 0
     if requested_page <= 0:
         requested_page = 1
 
     paginator = Paginator(data, page_size)
     paginated_data = paginator.get_page(requested_page)
 
-    result_list = []
-
-    for values in paginated_data:
-        context = {
-            "id": values.idcargaison,
-            "numdos": values.numdos,
-            "requisition": values.numreq,
-            "dateheurecargaison": values.dateheurecargaison.date(),
-            "importateur": values.importateur.nomimportateur,
-            "immatriculation": values.immatriculation,
-            "produit": values.produit.nomproduit,
-            "volume": values.volume,
+    result_list = [
+        {
+            "id": values['idcargaison'],
+            "numdos": values['numdos'],
+            "requisition": values['numreq'],
+            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
+            "importateur": values['nom_importateur'],
+            "immatriculation": values['immatriculation'],
+            "produit": values['nom_produit'],
+            "volume": values['volume'],
         }
-        result_list.append(context)
+        for values in paginated_data
+    ]
 
-    response_data = {
-        "last_response": result_list,
-    }
-
-    return Response(response_data)
-
+    return Response({"last_response": result_list})
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonListeDechargement(request):
-    user = request.user.id
-    data = Cargaison.objects.select_related('importateur', 'produit').filter(
+    user_id = request.user.id
+    search_query = request.GET.get('search', '')
+
+    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
+
+    data = Cargaison.objects.filter(
         etat='Conforme aux exigences', before=False,
-        entrepot__affectationentrepot__username_id=user
+        entrepot_id__in=entrepot_ids
+    ).values(
+        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
+        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
     ).order_by('-dateheurecargaison')
 
+    if search_query:
+        data = data.filter(
+            Q(immatriculation__icontains=search_query) |
+            Q(nom_importateur__icontains=search_query) |
+            Q(nom_produit__icontains=search_query) |
+            Q(numdos__icontains=search_query) |
+            Q(numreq__icontains=search_query)
+        )
 
     # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))  # You can adjust this value according to your preference
+    page_size = int(request.GET.get('pagination', 5))
     requested_page = int(request.GET.get('page', 1))
-    # Handle the case where requested_page is 0
     if requested_page <= 0:
         requested_page = 1
 
-    start_index = (requested_page - 1) * page_size
-    end_index = requested_page * page_size
+    paginator = Paginator(data, page_size)
+    paginated_data = paginator.get_page(requested_page)
 
-    paginated_data = data[start_index:end_index]
-    result_list = []
-
-    for values in paginated_data:
-        context = {
-            "id": values.idcargaison,
-            "numdos": values.numdos,
-            "requisition": values.numreq,
-            "dateheurecargaison": values.dateheurecargaison.date(),
-            "importateur": values.importateur.nomimportateur,
-            "immatriculation": values.immatriculation,
-            "produit": values.produit.nomproduit,
-            "volume": values.volume,
+    result_list = [
+        {
+            "id": values['idcargaison'],
+            "numdos": values['numdos'],
+            "requisition": values['numreq'],
+            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
+            "importateur": values['nom_importateur'],
+            "immatriculation": values['immatriculation'],
+            "produit": values['nom_produit'],
+            "volume": values['volume'],
         }
-        result_list.append(context)
+        for values in paginated_data
+    ]
 
-    response_data = {
-        "last_response": result_list,
-    }
-
-    return Response(response_data)
-
+    return Response({"last_response": result_list})
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonInspectionList(request):
-    user = request.user.id
+    user_id = request.user.id
+    search_query = request.GET.get('search', '')
 
+    # Pre-fetch user's ville to determine status logic early
     try:
-        # Fetch the user's ville
-        affectation_ville = AffectationVille.objects.get(username_id=user)
-        ville = affectation_ville.ville.nomville  # Access the related ville's name
+        affectation_ville = AffectationVille.objects.select_related('ville').get(username_id=user_id)
+        user_ville_nom = affectation_ville.ville.nomville
     except AffectationVille.DoesNotExist:
-        ville = None  # Handle cases where no Ville is assigned to the user
+        user_ville_nom = None
 
-        # Determine the status condition outside the query
-    if ville == "KALEMIE":
+    if user_ville_nom == "KALEMIE":
         status_appurement = Value("Appurement")
-        status_other = Value("Pending")  # Default for non-KALEMIE
-    elif ville is None:
-        status_appurement = Value("No Ville")
         status_other = Value("Pending")
     else:
         status_appurement = Value("Pending")
         status_other = Value("Pending")
 
-    data = (Cargaison.objects.select_related('importateur', 'produit').filter(etatInspection=True, entrepot__affectationentrepot__username_id=user)
-            .annotate(
-                status=Case(
-                    When(entrepot__ville__nomville="KALEMIE", then=status_appurement),  # Ville is KALEMIE
-                    When(~Q(entrepot__ville__nomville="KALEMIE") & Q(entrepot__ville__isnull=False), then=status_other),
-                    # Ville is not KALEMIE
-                    When(entrepot__ville__isnull=True, then=Value("No Ville")),  # Ville is None
-                    default=Value("Unknown"),
-                    output_field=CharField()
-                )
-            ).order_by('-dateheurecargaison'))
+    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
+
+    data = Cargaison.objects.filter(
+        etatInspection=True,
+        entrepot_id__in=entrepot_ids
+    ).annotate(
+        status=Case(
+            When(entrepot__ville__nomville="KALEMIE", then=status_appurement),
+            When(entrepot__ville__isnull=False, then=status_other),
+            default=Value("No Ville"),
+            output_field=CharField()
+        )
+    ).values(
+        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
+        'nom_importateur', 'immatriculation', 'nom_produit', 'volume', 'status'
+    ).order_by('-dateheurecargaison')
+
+    if search_query:
+        data = data.filter(
+            Q(immatriculation__icontains=search_query) |
+            Q(nom_importateur__icontains=search_query) |
+            Q(nom_produit__icontains=search_query) |
+            Q(numdos__icontains=search_query) |
+            Q(numreq__icontains=search_query)
+        )
 
     # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))  # You can adjust this value according to your preference
+    page_size = int(request.GET.get('pagination', 5))
     requested_page = int(request.GET.get('page', 1))
-    # Handle the case where requested_page is 0
     if requested_page <= 0:
         requested_page = 1
 
-    start_index = (requested_page - 1) * page_size
-    end_index = requested_page * page_size
+    paginator = Paginator(data, page_size)
+    paginated_data = paginator.get_page(requested_page)
 
-    paginated_data = data[start_index:end_index]
-    result_list = []
-
-    for values in paginated_data:
-        context = {
-            "id": values.idcargaison,
-            "numdos": values.numdos,
-            "requisition": values.numreq,
-            "dateheurecargaison": values.dateheurecargaison.date(),
-            "importateur": values.importateur.nomimportateur,
-            "immatriculation": values.immatriculation,
-            "produit": values.produit.nomproduit,
-            "volume": values.volume,
-            "status": values.status,
+    result_list = [
+        {
+            "id": values['idcargaison'],
+            "numdos": values['numdos'],
+            "requisition": values['numreq'],
+            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
+            "importateur": values['nom_importateur'],
+            "immatriculation": values['immatriculation'],
+            "produit": values['nom_produit'],
+            "volume": values['volume'],
+            "status": values['status'],
         }
-        result_list.append(context)
+        for values in paginated_data
+    ]
 
-    response_data = {
-        "last_response": result_list,
-    }
-
-    return Response(response_data)
+    return Response({"last_response": result_list})
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonRequisitionList(request):
-    user = request.user.id
-    data = Cargaison.objects.select_related('importateur', 'produit').filter(
+    user_id = request.user.id
+    search_query = request.GET.get('search', '')
+
+    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
+
+    data = Cargaison.objects.filter(
         etat="En attente requisition",
-        entrepot__affectationentrepot__username_id=user
+        entrepot_id__in=entrepot_ids
+    ).values(
+        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
+        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
     ).order_by('-dateheurecargaison')
 
+    if search_query:
+        data = data.filter(
+            Q(immatriculation__icontains=search_query) |
+            Q(nom_importateur__icontains=search_query) |
+            Q(nom_produit__icontains=search_query) |
+            Q(numdos__icontains=search_query) |
+            Q(numreq__icontains=search_query)
+        )
+
     # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))  # You can adjust this value according to your preference
+    page_size = int(request.GET.get('pagination', 5))
     requested_page = int(request.GET.get('page', 1))
-    # Handle the case where requested_page is 0
     if requested_page <= 0:
         requested_page = 1
 
-    start_index = (requested_page - 1) * page_size
-    end_index = requested_page * page_size
+    paginator = Paginator(data, page_size)
+    paginated_data = paginator.get_page(requested_page)
 
-    paginated_data = data[start_index:end_index]
-    result_list = []
-
-    for values in paginated_data:
-        context = {
-            "id": values.idcargaison,
-            "dateheurecargaison": values.dateheurecargaison.date(),
-            "importateur": values.importateur.nomimportateur,
-            "immatriculation": values.immatriculation,
-            "produit": values.produit.nomproduit,
-            "volume": values.volume,
+    result_list = [
+        {
+            "id": values['idcargaison'],
+            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
+            "importateur": values['nom_importateur'],
+            "immatriculation": values['immatriculation'],
+            "produit": values['nom_produit'],
+            "volume": values['volume'],
         }
-        result_list.append(context)
+        for values in paginated_data
+    ]
 
-    response_data = {
-        "last_response": result_list,
-    }
-
-    return Response(response_data)
+    return Response({"last_response": result_list})
 
 
 
@@ -1084,8 +1142,13 @@ def tankerInspection(request):
     tempIn = request.data['volumeIn']
     weightIn = request.data['volumeIn']
 
+    cargaison.densite_inspection = densite
+    cargaison.temperature_inspection = temperature
+    cargaison.date_inspection = datetime.datetime.now()
+    cargaison.save(update_fields=['densite_inspection', 'temperature_inspection', 'date_inspection'])
+
     try:
-        i = Inspection(idcargaison=cargaison,dens=densite,temp=temperature,innagein=innageIn, volumein=volumeIn, tempin=tempIn,weightin=weightIn)
+        i = Inspection(idcargaison=cargaison,dens=densite,temp=temperature,innagein=innageIn, volumein=volumeIn, tempin=tempIn,weightin=weightIn, dateinspection=datetime.datetime.now())
         i.save()
 
         UserActivityLog.objects.create(
@@ -1102,7 +1165,8 @@ def tankerInspection(request):
         data.volumein = volumeIn
         data.tempin = tempIn
         data.weightin = weightIn
-        data.save(update_fields=['dens', 'temp', 'innagein', 'volumein', 'tempin', 'weightin'])
+        data.dateinspection = datetime.datetime.now()
+        data.save(update_fields=['dens', 'temp', 'innagein', 'volumein', 'tempin', 'weightin', 'dateinspection'])
 
         UserActivityLog.objects.create(
             user=request.user,
@@ -1142,6 +1206,14 @@ def compartimentInspection(request):
     g = gsv(v, gov) #GSV
     m = mtv(g,d) #MTV
     a = mta(g,d) #MTA
+
+    # Update denormalized fields in Cargaison
+    c = inspection.idcargaison
+    c.gov_total = float(c.gov_total or 0) + float(gov)
+    c.gsv_total = float(c.gsv_total or 0) + float(g)
+    c.mtv_total = float(c.mtv_total or 0) + float(m)
+    c.mta_total = float(c.mta_total or 0) + float(a)
+    c.save(update_fields=['gov_total', 'gsv_total', 'mtv_total', 'mta_total'])
 
     compartimentData = Compartiment(idinspection=inspection,tempcomp=tempComp,compart=compartDenom,sealNumber=sealNumber,innage=innage,sealstate=sealState,
                                     gsv=g,vcf=v,mtv=m,mta=a,gov=gov)
@@ -1190,20 +1262,17 @@ def rapportInspection(request):
         inspection.meterbefore = 0
     if inspection.meterafter is None:
         inspection.meterafter = 0
-    seal = InspectionSeal.objects.filter(idcargaison=id)
-    if Resultat.objects.filter(idcargaison_id=id).exists():
-        resultat_data = Resultat.objects.get(idcargaison_id=id)
+    # seal = InspectionSeal.objects.filter(idcargaison=id) # Not used?
+    # if Resultat.objects.filter(idcargaison_id=id).exists():
+    #     resultat_data = Resultat.objects.get(idcargaison_id=id)
 
-    compartiment = Compartiment.objects.filter(
-        idinspection=inspection.idinspection)  # Filter Database for all the save compartiment
-    govTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('gov', flat=True)), 3))  # gov Total Tanker
-    gsvTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('gsv', flat=True)), 3))  # gsv Total Tanker
-    mtaTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('mta', flat=True)), 3))  # mta Total Tanker
-    mtvTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('mtv', flat=True)), 3))  # mtv Total Tanker
-    vcfTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('vcf', flat=True)), 3))  # vcf Total Tanker
-    # print('OK OK')
-    # print('VCF PRINT')
-    # print(vcfTotal)
+    govTotal = '{0:.3f}'.format(round(cargaison.gov_total, 3))
+    gsvTotal = '{0:.3f}'.format(round(cargaison.gsv_total, 3))
+    mtaTotal = '{0:.3f}'.format(round(cargaison.mta_total, 3))
+    mtvTotal = '{0:.3f}'.format(round(cargaison.mtv_total, 3))
+    # vcfTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('vcf', flat=True)), 3)) # vcf Total is not denormalized yet
+    compartiment = Compartiment.objects.filter(idinspection=inspection.idinspection)
+    vcfTotal = '{0:.3f}'.format(round(sum(compartiment.values_list('vcf', flat=True)), 3))
 
     densite = densite15(inspection.temp, inspection.dens)  # densite 15c
     govMeter = round((inspection.meterafter - inspection.meterbefore) / 1000, 3)  # govmeter
@@ -1212,7 +1281,7 @@ def rapportInspection(request):
     mtaMeter = mta(gsvMeter, densite)  # mta Meter
 
     govLt = float(cargaison.volume)  # gov LT
-    vcfLt = vcf(densite, inspection.temp)  # VCF LT
+    # vcfLt = vcf(densite, inspection.temp)  # VCF LT # Not used
     gsvLt = (cargaison.volume15)  # GSV LT
     if gsvLt is None:
         gsvLt = 0
@@ -1225,39 +1294,6 @@ def rapportInspection(request):
     if mtaLt is None:
         mtaLt = 0
     # mtaLt = mta(gsvLt, densite)  # MTA LT
-
-    govLtTanker = round((govLt - float(govTotal)), 3)  # Difference LT/Tanker
-    gsvLtTanker = round((float(gsvLt) - float(gsvTotal)), 3)  # Difference GSV LT/Tanker
-    mtvLtTanker = round((float(mtvLt) - float(mtvTotal)), 3)  # Difference mtv LT/Tanker
-    mtaLtTanker = round((float(mtaLt) - float(mtaTotal)), 3)  # Difference mtv LT/Tanker
-    prLtTanker = round((govLtTanker * 100) / govLt, 3)
-    if gsvLt == 0:
-        gsvLt = 1
-    prGsvLtTanker = round((gsvLtTanker * 100) / float(gsvLt), 3)
-    if mtaLt == 0:
-        mtaLt = 1
-    prMtaLtTanker = round((mtaLtTanker / (float(mtaLt)) * 100), 3)
-    if mtvLt == 0:
-        mtvLt = 1
-    prMtvLtTanker = round((mtvLtTanker / (float(mtvLt)) * 100), 3)
-
-    govTankerMeter = float(govTotal) - float(govMeter)  # Difference Tanker/Meter
-    gsvTankerMeter = float(gsvTotal) - float(gsvMeter)  # Difference GSV Tanker/Meter
-    mtaTankerMeter = round((float(mtaTotal) - mtaMeter), 3)  # Difference MTA Tanker/Meter
-    prTankerMeter = round((govTankerMeter * 100) / float(govTotal), 3)
-
-    govLtMeter = govLt - govMeter  # Diff LT/Meter
-    gsvLtMeter = round((float(gsvLt) - gsvMeter), 3)  # Diff GSV LT/Meter
-    mtaLtMeter = float(mtaLt) - mtaMeter  # Diff mta LT/Meter
-    if govLt == 0:
-        govLt = 1
-    prLtMeter = round((govLtMeter * 100) / govLt, 3)
-    if gsvLt == 0:
-        gsvLt = 1
-    prGsvLtMeter = round((gsvLtMeter * 100) / float(gsvLt), 3)
-    if mtaLt == 0:
-        mtaLt = 1
-    prMtaLtMeter = round((mtaLtMeter * 100) / float(mtaLt), 3)
 
     # Certified Quantity
     if govMeter > 0:
@@ -1274,24 +1310,23 @@ def rapportInspection(request):
                 govMax = govLt
                 gsvMax = gsvLt
                 mtaMax = mtaLt
-
-    # govMax = round((max(govTotal, govMeter, govLt)),3)  # Max value of GOV
-    # gsvMax = round((max(gsvTotal, gsvMeter, gsvLt)),3)  # Max value of GSV
-    # mtaMax = round((max(mtaTotal, mtaMeter, mtaLt)),3)  # Max value of MTA
+            else: # Added a fallback
+                govMax = 0
+                gsvMax = 0
+                mtaMax = 0
 
     fraisOcc = round((11 * float(gsvMax)), 3)  # Frais occ a Payer
-
 
     context = {
         'qrCode':cargaison.qrcode,
         'immatriculation':cargaison.immatriculation,
-        'entrance':cargaison.frontiere.nomville,
+        'entrance':cargaison.nom_frontiere,
         'dateArrivee':cargaison.dateheurecargaison.date(),
         'origin':cargaison.provenance.name,
-        'produit':cargaison.produit.nomproduit,
-        'dateInspection':inspection.dateinspection.date(),
-        'fournisseur':cargaison.importateur.nomimportateur,
-        'entrepot':cargaison.entrepot.nomentrepot,
+        'produit':cargaison.nom_produit,
+        'dateInspection':cargaison.date_inspection.date() if cargaison.date_inspection else inspection.dateinspection.date(),
+        'fournisseur':cargaison.nom_importateur,
+        'entrepot':cargaison.nom_entrepot,
         #Jaugeage
         'govTotal':govTotal,
         'densite':densite,
@@ -1364,37 +1399,45 @@ def dechargementCargaison(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def receptionEchantillonLabo(request):
+    user = request.user
+    if user.role_id not in (1, 4):
+        return Response({'error': 'Accès refusé.'}, status=status.HTTP_403_FORBIDDEN)
+    qr_code = request.data.get('qrCode')
+    if not isinstance(qr_code, str) or not qr_code or len(qr_code) > 250:
+        return Response({'error': 'Code QR invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    allowed_entrepots = Entrepot.objects.filter(
+        ville__affectationville__username_id=user.pk
+    ).values('identrepot')
     try:
-        qrCode = request.data.get('qrCode')  # Use get() to safely retrieve the value
-        if not qrCode:
-            return Response({'error': 'qrCode is missing in the request data'}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            cargo = Cargaison.objects.filter(
+                qrcode=qr_code, entrepot_id__in=allowed_entrepots
+            ).select_related('entrepot').select_for_update().first()
+            if cargo is None:
+                return Response({'error': 'Cargaison introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+            if cargo.etat != 'Echantillonner':
+                return Response({'error': 'Échantillon déjà traité.'}, status=status.HTTP_409_CONFLICT)
+            sample = Entrepot_echantillon.objects.filter(pk=cargo.pk).first()
+            if sample is None or LaboReception.objects.filter(pk=cargo.pk).exists():
+                return Response({'error': 'Échantillon indisponible.'}, status=status.HTTP_409_CONFLICT)
 
-        cargaison = get_object_or_404(Cargaison, qrcode=qrCode, etat='Echantillonner')
-        cargaisonEntrepot = get_object_or_404(Entrepot_echantillon, idcargaison=cargaison)
-
-        ville = get_object_or_404(Entrepot, identrepot=cargaison.entrepot_id).ville_id
-
-        # Generate the automatic CQ number
-        numcertificatqualite = numCq(ville)
-
-        # Change the state of the cargaison
-        cargaison.etat = "Analyse Labo en cours"
-        cargaison.save(update_fields=['etat'])
-
-        # Save the instruction in the LaboReception table
-        codelabo = codeLabo(ville)
-        LaboReception.objects.create(
-            idcargaison=cargaisonEntrepot, codelabo=codelabo, numcertificatqualite=numcertificatqualite, datereceptionlabo=datetime.datetime.now()
-        )
-        context = {'codeLabo': codelabo}
-        return Response(context, status=status.HTTP_200_OK)
-    except Cargaison.DoesNotExist:
-        return Response({'error': 'Cargaison not found for the given qrCode'}, status=status.HTTP_404_NOT_FOUND)
-    except Entrepot.DoesNotExist:
-        return Response({'error': 'Entrepot not found for the given qrCode'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
+            Ville.objects.select_for_update().get(pk=cargo.entrepot.ville_id)
+            now = timezone.now()
+            numcertificatqualite = numCq(cargo.entrepot.ville_id)
+            codelabo = codeLabo(cargo.entrepot.ville_id)
+            cargo.etat = 'Analyse Labo en cours'
+            cargo.save(update_fields=['etat'])
+            sample.idcargaison = cargo
+            LaboReception.objects.create(
+                idcargaison=sample,
+                codelabo=codelabo,
+                numcertificatqualite=numcertificatqualite,
+                datereceptionlabo=now,
+            )
+    except IntegrityError:
+        return Response({'error': 'Échantillon déjà réceptionné.'}, status=status.HTTP_409_CONFLICT)
+    return Response({'codeLabo': codelabo}, status=status.HTTP_200_OK)
 
 
 

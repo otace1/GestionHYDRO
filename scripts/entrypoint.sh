@@ -3,11 +3,8 @@ set -euo pipefail
 
 cd /app/
 
-echo "[entrypoint] collectstatic..."
-python manage.py collectstatic --noinput
-
 echo "[entrypoint] migrate..."
-python manage.py migrate --noinput
+#python manage.py migrate --noinput
 python manage.py migrate django_celery_results --noinput || true
 
 # ---- Gunicorn tuning for TIMEOUT / OOM-ish behavior ----

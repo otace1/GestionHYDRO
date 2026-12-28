@@ -195,6 +195,7 @@ class Cargaison(models.Model):
     num_certificat_qualite = models.IntegerField(null=True, blank=True, db_index=True)
     code_labo = models.IntegerField(null=True, blank=True, db_index=True)
     date_resultat = models.DateTimeField(null=True, blank=True, db_index=True)
+    certificate_verification_token = models.CharField(max_length=64, null=True, blank=True, unique=True, db_index=True)
 
     def save(self, *args, **kwargs):
         if self.typeunitetransport and self.volume:
@@ -213,6 +214,7 @@ class Cargaison(models.Model):
     class Meta:
         indexes = [
             models.Index(fields=['etat', 'entrepot', '-dateheurecargaison', '-idcargaison']),
+            models.Index(fields=['entrepot', 'controlLiquidation', 'partialLiquidattion', '-dateheurecargaison', '-idcargaison'], name='cg_pay_scope_date_idx'),
             models.Index(fields=['dateheurecargaison']),
             models.Index(fields=['immatriculation']),
             models.Index(fields=['declaration']),
@@ -225,6 +227,7 @@ class Cargaison(models.Model):
             models.Index(fields=['date_reception_labo']),
             models.Index(fields=['date_analyse']),
             models.Index(fields=['date_inspection']),
+            models.Index(fields=['entrepot', 'date_reception_labo', 'idcargaison'], name='cg_ent_recv_id_idx'),
         ]
 
     def get_absolute_url(self):
@@ -652,3 +655,9 @@ class ImpressionResultat(models.Model):
     isConforme = models.BooleanField(null=True, blank=True)
     isPrinted = models.BooleanField(null=True, blank=True)
     control = models.BooleanField(default=0)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['isPrinted', 'idcargaison'], name='imp_print_cargo_idx'),
+            models.Index(fields=['printDate', 'idcargaison'], name='imp_date_cargo_idx'),
+        ]

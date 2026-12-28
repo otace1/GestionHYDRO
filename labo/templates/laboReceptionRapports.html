@@ -5,331 +5,225 @@
   {{ form.media }}
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css" />
   <style>
-    :root{
-      --tf-primary:#0d6efd;
-      --tf-success:#198754;
-      --tf-info:#0dcaf0;
-      --tf-warning:#ffc107;
-      --tf-danger:#dc3545;
-      --tf-ink:#111827;
-      --tf-muted:#6b7280;
-      --tf-bd:rgba(0,0,0,.08);
-      --tf-shadow:0 10px 30px rgba(0,0,0,.08);
-      --tf-shadow2:0 14px 60px rgba(0,0,0,.18);
+    .lab-report-page {
+      --lab-ink: #173844;
+      --lab-muted: #60767f;
+      --lab-line: #d9e3e6;
+      --lab-accent: #147d83;
+      --lab-soft: #edf5f5;
+      width: 100%; padding: 16px 22px 28px; color: var(--lab-ink);
     }
-
-    /* Header mini-hero */
-    .tf-hero{
-      border:1px solid var(--tf-bd);
-      border-radius:14px;
-      background:linear-gradient(135deg, rgba(13,110,253,.12), rgba(25,135,84,.10));
-      box-shadow: var(--tf-shadow);
-      padding:14px 16px;
-      display:flex;
-      align-items:flex-start;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-      margin-bottom:12px;
+    .lab-report-page .lab-shell { width: 100%; max-width: none; }
+    .lab-report-page .lab-heading {
+      display: flex; align-items: flex-end; gap: 12px; margin-bottom: 16px;
     }
-    .tf-title{
-      margin:0;
-      font-weight:900;
-      letter-spacing:.2px;
-      color:var(--tf-ink);
-      line-height:1.1;
-      font-size:1.35rem;
+    .lab-report-page .lab-heading h1 {
+      margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; letter-spacing: -.025em;
     }
-    .tf-sub{ color:var(--tf-muted); margin-top:4px; font-size:.92rem; }
-
-    .btn-pill{
-      border-radius:999px !important;
-      font-weight:800;
-      letter-spacing:.2px;
-      padding:.45rem .9rem;
+    .lab-report-page .lab-heading p { margin: 0; color: var(--lab-muted); font-size: .88rem; }
+    .lab-report-page .lab-back {
+      display: inline-flex; align-items: center; justify-content: center; flex: none;
+      width: 34px; height: 34px; margin-bottom: 2px; border: 1px solid #bdcdd2;
+      border-radius: 5px; color: #48616a; background: #fff;
     }
-
-    /* Card wrapper */
-    .tf-card{
-      border:1px solid var(--tf-bd);
-      border-radius:14px;
-      background:#fff;
-      box-shadow: var(--tf-shadow);
-      overflow:hidden;
+    .lab-report-page .lab-back:hover { color: var(--lab-accent); background: var(--lab-soft); }
+    .lab-report-page .lab-register {
+      overflow: hidden; width: 100%; background: #fff;
+      border: 1px solid var(--lab-line); border-radius: 8px;
     }
-    .tf-card-header{
-      padding:14px 16px;
-      border-bottom:1px solid var(--tf-bd);
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-      background:#fff;
+    .lab-report-page .lab-register-heading {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; border-bottom: 1px solid var(--lab-line);
     }
-    .tf-card-left{
-      display:flex; align-items:center; gap:10px; min-width:0;
+    .lab-report-page .lab-register-heading h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+    .lab-report-page .lab-register-heading p { margin: 0; color: var(--lab-muted); font-size: .82rem; }
+    .lab-report-page .btn { border-radius: 5px; font-size: .8rem; font-weight: 600; box-shadow: none !important; }
+    .lab-report-page .btn-primary, .lab-report-page .btn-success {
+      background: var(--lab-accent); border-color: var(--lab-accent); color: #fff;
     }
-    .tf-icon{
-      width:42px; height:42px; border-radius:12px;
-      display:flex; align-items:center; justify-content:center;
-      background:rgba(13,110,253,.10);
-      color:var(--tf-primary);
-      flex:0 0 auto;
+    .lab-report-page .btn-primary:hover, .lab-report-page .btn-success:hover {
+      background: #116d73; border-color: #116d73; color: #fff;
     }
-    .tf-card-titles h3{
-      margin:0;
-      font-weight:900;
-      color:var(--tf-ink);
-      font-size:1.05rem;
+    .lab-report-page .btn-outline-secondary { color: #48616a; border-color: #bdcdd2; }
+    .lab-report-page .btn-outline-secondary:hover { background: #edf3f4; color: var(--lab-ink); }
+    .lab-report-page .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .lab-report-page :is(a, button, input, select):focus-visible { outline: 2px solid var(--lab-accent); outline-offset: 2px; }
+    .lab-report-page .lab-filterbar {
+      padding: 13px 16px; background: #f7f9fa; border-bottom: 1px solid var(--lab-line);
     }
-    .tf-hint{
-      margin-top:3px;
-      color:var(--tf-muted);
-      font-size:.85rem;
-      max-width:70vw;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
+    .lab-report-page .lab-filter-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
     }
-
-    /* Loadbar */
-    .table-wrap{ position:relative; }
-    .loadbar{
-      display:none; position:absolute; left:0; right:0; top:0; height:3px;
-      background:rgba(13,110,253,.15);
-      overflow:hidden; z-index:10;
+    .lab-report-page .lab-field { min-width: 0; }
+    .lab-report-page .lab-field label {
+      display: block; margin: 0 0 4px; color: var(--lab-muted); font-size: .73rem; font-weight: 700;
     }
-    .loadbar:before{
-      content:""; position:absolute; left:-35%; width:35%; top:0; bottom:0;
-      background:linear-gradient(90deg, transparent, rgba(13,110,253,.55), transparent);
-      animation: loadbar 1.05s ease-in-out infinite;
+    .lab-report-page .lab-input {
+      width: 100%; height: 34px; padding: 5px 9px; border: 1px solid #cbd9dd;
+      border-radius: 5px; color: var(--lab-ink); background: #fff; font-size: .82rem; box-shadow: none;
     }
-    @keyframes loadbar{ 0%{ transform:translateX(0);} 100%{ transform:translateX(400%);} }
-
-    table.dataTable thead th{
-      white-space:nowrap; font-weight:900; letter-spacing:.3px; font-size:.82rem;
+    .lab-report-page .lab-input:focus { border-color: var(--lab-accent); box-shadow: 0 0 0 2px rgba(20,125,131,.14); }
+    .lab-report-page .lab-filter-actions { display: flex; align-items: center; gap: 7px; margin-top: 11px; }
+    .lab-report-page .lab-filter-actions .btn, .lab-report-page #btn-export-excel { min-height: 34px; padding: 6px 12px; }
+    .lab-report-page .lab-filter-actions .lab-requirement { margin-left: auto; color: var(--lab-muted); font-size: .78rem; }
+    .lab-report-page .lab-warning {
+      display: none; margin-top: 9px; color: #a83c3c; font-size: .8rem; font-weight: 600;
     }
-    table.dataTable tbody td{ vertical-align:middle; }
-
-    .empty-state{
-      padding: 22px 16px;
-      text-align:center;
-      color: var(--tf-muted);
-      border-top:1px solid var(--tf-bd);
-      background:#fff;
+    .lab-report-page .lab-table-wrap { position: relative; }
+    .lab-report-page .table-responsive { width: 100%; overflow-x: auto; }
+    .lab-report-page .lab-table { width: 100% !important; min-width: 1090px; margin: 0; border: 0; font-size: .8rem; }
+    .lab-report-page .lab-table thead th {
+      padding: 9px 10px; border: 0; border-bottom: 1px solid var(--lab-line);
+      background: #f4f7f8; color: #536d76; font-size: .72rem; font-weight: 700;
+      white-space: nowrap; vertical-align: middle;
     }
-    .empty-state .t{ font-weight:900; color:var(--tf-ink); margin-top:6px; }
-
-    .pill{
-      display:inline-flex; align-items:center; gap:.4rem;
-      padding:.35rem .65rem;
-      border-radius:999px;
-      background:rgba(17,24,39,.04);
-      border:1px solid rgba(17,24,39,.10);
-      color:var(--tf-ink);
-      font-weight:800;
-      font-size:.82rem;
-      margin-right:.35rem;
-      margin-top:.35rem;
-      white-space:nowrap;
+    .lab-report-page .lab-table tbody td {
+      padding: 7px 10px; border: 0; border-bottom: 1px solid #e8eef0;
+      color: var(--lab-ink); white-space: nowrap; vertical-align: middle;
     }
-    .pill i{ opacity:.75; }
-
-    .modal-content{
-      border:0;
-      border-radius:16px;
-      overflow:hidden;
-      box-shadow: var(--tf-shadow2);
+    .lab-report-page .lab-table tbody tr:nth-child(even) { background: #fafcfc; }
+    .lab-report-page .lab-table tbody tr:hover { background: var(--lab-soft); }
+    .lab-report-page .lab-table tbody .dataTables_empty { padding: 22px 10px; color: var(--lab-muted); text-align: center; }
+    .lab-report-page .lab-empty {
+      padding: 23px 14px; color: var(--lab-muted); font-size: .82rem; text-align: center;
     }
-    .modal-header{
-      border-bottom:1px solid rgba(0,0,0,.06);
-      background: linear-gradient(135deg, rgba(13,110,253,.10), rgba(25,135,84,.08));
+    .lab-report-page .lab-empty strong { display: block; margin-bottom: 3px; color: var(--lab-ink); font-size: .9rem; }
+    .lab-report-page .lab-pagination {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      min-height: 52px; padding: 10px 16px;
     }
-    .modal-title{ font-weight:900; color:var(--tf-ink); }
-    .modal-body{ background:#fff; }
-    .modal-footer{ border-top:1px solid rgba(0,0,0,.06); background:#fff; }
-
-    .f-grid{ display:grid; grid-template-columns: repeat(12, 1fr); gap:10px; }
-    .f-col{ grid-column: span 6; }
-    .f-col-12{ grid-column: span 12; }
-    @media (max-width: 576px){ .f-col{ grid-column: span 12; } }
-
-    .f-label{ font-size:.78rem; font-weight:800; color:var(--tf-muted); margin-bottom:6px; }
-    .f-input{
-      border-radius:12px !important;
-      border:1px solid rgba(17,24,39,.14) !important;
-      box-shadow:none !important;
+    .lab-report-page .lab-pagination .dataTables_info { padding: 0; color: var(--lab-muted); font-size: .78rem; }
+    .lab-report-page .lab-pagination .pagination { margin: 0 !important; gap: 4px; }
+    .lab-report-page .lab-pagination .page-link {
+      min-width: 30px; padding: 4px 8px; border: 1px solid var(--lab-line);
+      border-radius: 4px; color: var(--lab-ink); font-size: .78rem; text-align: center;
     }
-
-    .warn{
-      display:none;
-      margin-top:10px;
-      padding:10px 12px;
-      border-radius:12px;
-      background: rgba(220,53,69,.08);
-      border:1px solid rgba(220,53,69,.18);
-      color:#b02a37;
-      font-weight:800;
-      font-size:.9rem;
+    .lab-report-page .lab-pagination .page-item.active .page-link {
+      background: var(--lab-accent); border-color: var(--lab-accent); color: #fff;
     }
+    .lab-report-page .loadbar { display: none; position: absolute; inset: 0 0 auto; height: 3px; background: #dceeee; overflow: hidden; z-index: 2; }
+    .lab-report-page .loadbar:before {
+      content: ''; position: absolute; left: -35%; width: 35%; height: 100%;
+      background: var(--lab-accent); animation: lab-load 1s linear infinite;
+    }
+    @keyframes lab-load { to { transform: translateX(400%); } }
+    .daterangepicker { border-color: #d9e3e6; border-radius: 7px; }
+    .daterangepicker .ranges li.active, .daterangepicker td.active, .daterangepicker td.active:hover { background: #147d83; }
+    .daterangepicker .drp-buttons .applyBtn { background: #147d83; border-color: #147d83; }
+    #export-toast { border: 1px solid #d9e3e6; border-radius: 7px; box-shadow: 0 12px 35px rgba(23,56,68,.12); }
+    #export-toast .progress-bar { background: #147d83 !important; }
+    @media (max-width: 900px) { .lab-report-page .lab-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) {
+      .lab-report-page { padding: 14px 12px 24px; }
+      .lab-report-page .lab-heading h1 { font-size: 1.35rem; }
+      .lab-report-page .lab-register-heading { align-items: flex-start; flex-wrap: wrap; }
+      .lab-report-page .lab-filterbar { padding: 12px; }
+      .lab-report-page .lab-filter-grid { grid-template-columns: 1fr; }
+      .lab-report-page .lab-filter-actions { flex-wrap: wrap; }
+      .lab-report-page .lab-filter-actions .lab-requirement { width: 100%; margin-left: 0; }
+      .lab-report-page .lab-pagination { padding: 10px 12px; flex-wrap: wrap; }
+    }
+    @media (prefers-reduced-motion: reduce) { .lab-report-page .loadbar:before { animation: none; } }
   </style>
 {% endblock %}
 
 {% block content %}
-<div class="content-header">
-  <div class="container-fluid">
-    <div class="tf-hero">
-      <div class="d-flex align-items-center" style="gap:15px;">
-        <a href="{% url 'labo' %}" class="btn btn-outline-secondary btn-pill" title="Retour">
-          <i class="fas fa-arrow-left"></i>
-        </a>
+<section class="content lab-report-page">
+  <div class="lab-shell">
+    <header class="lab-heading">
+      <a href="{% url 'labo' %}" class="lab-back" aria-label="Retour à la réception" title="Retour à la réception">
+        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      </a>
+      <div>
+        <h1>Rapports de réception</h1>
+        <p>Historique des échantillons reçus au laboratoire</p>
+      </div>
+    </header>
+
+    <div class="lab-register">
+      <div class="lab-register-heading">
         <div>
-          <h1 class="tf-title">Rapports de réception</h1>
-          <div class="tf-sub">Laboratoire • Historique des échantillons réceptionnés</div>
+          <h2>Réceptions enregistrées</h2>
+          <p>Choisissez une période pour consulter ou exporter les dossiers.</p>
         </div>
-      </div>
-
-      <div class="d-flex align-items-center" style="gap:.5rem; flex-wrap:wrap;">
-        <ol class="breadcrumb mb-0" style="background:transparent; padding:0;">
-          <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-          <li class="breadcrumb-item active">Laboratoire</li>
-          <li class="breadcrumb-item active">Rapports</li>
-        </ol>
-      </div>
-    </div>
-  </div>
-</div>
-
-<section class="content">
-  <div class="container-fluid">
-
-    <div class="tf-card">
-      <div class="tf-card-header">
-        <div class="tf-card-left">
-          <div class="tf-icon"><i class="fas fa-clipboard-list"></i></div>
-          <div class="tf-card-titles">
-            <h3>Liste des réceptions</h3>
-            <div class="tf-hint" id="hint-text">Aucune donnée ne se charge tant que vous n’avez pas appliqué un filtre.</div>
-            <div id="filter-summary" class="mt-1" style="display:none;"></div>
-          </div>
-        </div>
-
-        <div class="d-flex" style="gap:.5rem; flex-wrap:wrap; align-items:center;">
-          <button type="button" class="btn btn-outline-primary btn-pill" id="btn-open-filters">
-            <i class="fas fa-filter mr-1"></i> Filtres
-          </button>
-
-          <button type="button" class="btn btn-success btn-pill" id="btn-export-excel" disabled>
-            <i class="fas fa-file-excel mr-1"></i> Export Excel
-          </button>
-        </div>
-      </div>
-
-      <div class="card-body p-0">
-        <div class="table-wrap">
-          <div class="loadbar" id="loadbar"></div>
-
-          <div class="table-responsive">
-            <table id="data-table" class="table table-bordered table-striped mb-0" style="width:100%">
-              <thead>
-                <tr>
-                  <th>NUM.HYDRO</th>
-                  <th>NUM.RE</th>
-                  <th>CODE LABO</th>
-                  <th>DATE ECHANT.</th>
-                  <th>DATE RECEP.</th>
-                  <th>ENTREPOT</th>
-                  <th>FOURNISSEUR</th>
-                  <th>IMMATRICULATION</th>
-                  <th>PRODUIT</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-
-          <div class="empty-state" id="empty-state">
-            <i class="fas fa-filter fa-2x" style="opacity:.25;"></i>
-            <div class="t">Aucune donnée chargée</div>
-            <div>Cliquez sur <b>Filtres</b>, sélectionnez une période, puis <b>Rechercher</b>.</div>
-          </div>
-
-        </div>
-      </div>
-    </div>
-
-  </div>
-</section>
-
-<!-- FILTER MODAL -->
-<div class="modal fade" id="filtersModal" tabindex="-1" role="dialog" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-    <div class="modal-content">
-
-      <div class="modal-header">
-        <h5 class="modal-title"><i class="fas fa-filter mr-2"></i>Filtres</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer" style="opacity:.8;">
-          <span aria-hidden="true">&times;</span>
+        <button type="button" class="btn btn-primary" id="btn-export-excel" disabled>
+          <i class="fas fa-file-excel mr-1" aria-hidden="true"></i> Exporter en Excel
         </button>
       </div>
 
-      <div class="modal-body">
-        <div class="f-grid">
-          <div class="f-col">
-            <div class="f-label"><i class="far fa-calendar-alt mr-1"></i> Type de date</div>
-            <select id="f-date-type" class="form-control f-input">
-              <option value="reception" selected>Date réception</option>
-              <option value="echantillon">Date échantillonnage</option>
-            </select>
-          </div>
-
-          <div class="f-col">
-            <div class="f-label"><i class="far fa-calendar-alt mr-1"></i> Période (obligatoire)</div>
-            <input type="text" id="f-date-range" class="form-control f-input" placeholder="YYYY-MM-DD - YYYY-MM-DD">
-          </div>
-
-          <div class="f-col">
-            <div class="f-label"><i class="fas fa-warehouse mr-1"></i> Entrepôt</div>
-            <input type="text" id="f-entrepot" class="form-control f-input" placeholder="Nom entrepôt...">
-          </div>
-
-          <div class="f-col">
-            <div class="f-label"><i class="fas fa-hashtag mr-1"></i> Num. RE</div>
-            <input type="text" id="f-numre" class="form-control f-input" placeholder="RE-...">
-          </div>
-
-          <div class="f-col">
-            <div class="f-label"><i class="fas fa-truck mr-1"></i> Immatriculation</div>
-            <input type="text" id="f-immat" class="form-control f-input" placeholder="1234AB...">
-          </div>
-
-          <div class="f-col">
-            <div class="f-label"><i class="fas fa-barcode mr-1"></i> Code labo</div>
-            <input type="text" id="f-codelabo" class="form-control f-input" placeholder="LAB-...">
-          </div>
-
-          <div class="f-col-12">
-            <div class="warn" id="filter-warn">
-              Veuillez sélectionner une période (date range) avant de rechercher.
+      <div class="lab-filterbar">
+        <form id="report-filters" autocomplete="off" role="search">
+          <div class="lab-filter-grid">
+            <div class="lab-field">
+              <label for="f-date-type">Date à consulter</label>
+              <select id="f-date-type" class="form-control lab-input">
+                <option value="reception" selected>Date de réception</option>
+                <option value="echantillon">Date d’échantillonnage</option>
+              </select>
+            </div>
+            <div class="lab-field">
+              <label for="f-date-range">Période <span aria-hidden="true">*</span></label>
+              <input type="text" id="f-date-range" class="form-control lab-input"
+                     placeholder="AAAA-MM-JJ - AAAA-MM-JJ" aria-required="true" aria-describedby="filter-warn">
+            </div>
+            <div class="lab-field">
+              <label for="f-entrepot">Entrepôt</label>
+              <input type="text" id="f-entrepot" class="form-control lab-input" placeholder="Nom de l’entrepôt">
+            </div>
+            <div class="lab-field">
+              <label for="f-numre">N° RE</label>
+              <input type="text" id="f-numre" class="form-control lab-input" placeholder="Numéro du rapport">
+            </div>
+            <div class="lab-field">
+              <label for="f-immat">Immatriculation</label>
+              <input type="text" id="f-immat" class="form-control lab-input" placeholder="Plaque du véhicule">
+            </div>
+            <div class="lab-field">
+              <label for="f-codelabo">Code labo</label>
+              <input type="text" id="f-codelabo" class="form-control lab-input" placeholder="Code laboratoire">
             </div>
           </div>
+          <div class="lab-warning" id="filter-warn" role="alert">
+            Sélectionnez une période avant de rechercher.
+          </div>
+          <div class="lab-filter-actions">
+            <button type="submit" class="btn btn-primary" id="btn-apply-filters">
+              <i class="fas fa-search mr-1" aria-hidden="true"></i> Rechercher
+            </button>
+            <button type="button" class="btn btn-outline-secondary" id="btn-reset-filters">Effacer les filtres</button>
+            <span class="lab-requirement">* Période obligatoire</span>
+          </div>
+        </form>
+      </div>
+
+      <div class="lab-table-wrap">
+        <div class="loadbar" id="loadbar"></div>
+        <div class="table-responsive">
+          <table id="data-table" class="table lab-table">
+            <thead>
+              <tr>
+                <th scope="col">N° Hydro</th>
+                <th scope="col">N° RE</th>
+                <th scope="col">Code labo</th>
+                <th scope="col">Échantillonnage</th>
+                <th scope="col">Réception</th>
+                <th scope="col">Entrepôt</th>
+                <th scope="col">Fournisseur</th>
+                <th scope="col">Immatriculation</th>
+                <th scope="col">Produit</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="lab-empty" id="empty-state">
+          <strong>Aucune donnée chargée</strong>
+          Sélectionnez une période, puis cliquez sur Rechercher.
         </div>
       </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary btn-pill" id="btn-reset-filters">
-          <i class="fas fa-eraser mr-1"></i> Réinitialiser
-        </button>
-
-        <button type="button" class="btn btn-primary btn-pill" id="btn-apply-filters">
-          <i class="fas fa-search mr-1"></i> Rechercher
-        </button>
-      </div>
-
     </div>
   </div>
-</div>
+</section>
 {% endblock %}
 
 {% block extra_js %}
@@ -339,18 +233,10 @@
   <script>
     let dataTable;
     let hasSearched = false;
+    let activeFilters = null;
 
     function showLoadbar(){ $('#loadbar').show(); }
     function hideLoadbar(){ $('#loadbar').hide(); }
-
-    function cleanupModalArtifacts(){
-      // remove stuck backdrop + restore body state (safe to call anytime)
-      $('.modal-backdrop').remove();
-      $('body').removeClass('modal-open');
-      $('body').css('padding-right','');
-      // also make sure modal is not half-open
-      $('#filtersModal').removeClass('show').attr('aria-hidden','true');
-    }
 
     function getFilters(){
       return {
@@ -365,24 +251,6 @@
 
     function hasRequiredFilters(){
       return !!getFilters().date_range;
-    }
-
-    function renderFilterSummary(){
-      const f = getFilters();
-      const $s = $('#filter-summary');
-      $s.empty();
-
-      if(!hasSearched){ $s.hide(); return; }
-
-      const pills = [];
-      if(f.date_range) pills.push(`<span class="pill"><i class="far fa-calendar-alt"></i>${f.date_type === 'reception' ? 'Réception' : 'Échant.'}: ${f.date_range}</span>`);
-      if(f.entrepot) pills.push(`<span class="pill"><i class="fas fa-warehouse"></i>${f.entrepot}</span>`);
-      if(f.num_re) pills.push(`<span class="pill"><i class="fas fa-hashtag"></i>${f.num_re}</span>`);
-      if(f.immatriculation) pills.push(`<span class="pill"><i class="fas fa-truck"></i>${f.immatriculation}</span>`);
-      if(f.code_labo) pills.push(`<span class="pill"><i class="fas fa-barcode"></i>${f.code_labo}</span>`);
-
-      $s.html(pills.join(' '));
-      $s.toggle(pills.length > 0);
     }
 
     $(document).ready(function(){
@@ -402,26 +270,25 @@
         $(this).val('');
       });
 
-      // SAFE OPEN: always cleanup first
-      $('#btn-open-filters').on('click', function(){
-        cleanupModalArtifacts();
-        $('#filtersModal').modal({ backdrop: true, keyboard: true, show: true });
-      });
-
       // DataTable init (no data until searched)
+      const textRenderer = $.fn.dataTable.render.text();
       dataTable = $('#data-table').DataTable({
         lengthChange: false,
         processing: true,
         serverSide: true,
-        responsive: true,
+        responsive: false,
         pageLength: 25,
+        drawCallback: function(){
+          $('#data-table tbody tr').toggle(hasSearched);
+          $('#data-table_wrapper .lab-pagination').toggle(hasSearched);
+        },
 
         ajax: function(dtParams, callback){
           if(!hasSearched){
             return callback({ draw: dtParams.draw, data: [], recordsTotal: 0, recordsFiltered: 0 });
           }
 
-          const f = getFilters();
+          const f = activeFilters;
           showLoadbar();
 
           $.ajax({
@@ -438,42 +305,37 @@
         },
 
         columns: [
-          { data: 'numdos' },
-          { data: 'entrepot_echantillon__numrappechauto' },
-          { data: 'entrepot_echantillon__laboreception__codelabo' },
-          { data: 'entrepot_echantillon__dateechantillonage__date' },
-          { data: 'entrepot_echantillon__laboreception__datereceptionlabo__date' },
-          { data: 'entrepot__nomentrepot' },
-          { data: 'importateur__nomimportateur' },
-          { data: 'immatriculation' },
-          { data: 'produit__nomproduit' },
+          { data: 'numdos', render: textRenderer, defaultContent: '' },
+          { data: 'entrepot_echantillon__numrappechauto', render: textRenderer, defaultContent: '' },
+          { data: 'entrepot_echantillon__laboreception__codelabo', render: textRenderer, defaultContent: '' },
+          { data: 'entrepot_echantillon__dateechantillonage__date', render: textRenderer, defaultContent: '' },
+          { data: 'entrepot_echantillon__laboreception__datereceptionlabo__date', render: textRenderer, defaultContent: '' },
+          { data: 'entrepot__nomentrepot', render: textRenderer, defaultContent: '' },
+          { data: 'importateur__nomimportateur', render: textRenderer, defaultContent: '' },
+          { data: 'immatriculation', render: textRenderer, defaultContent: '' },
+          { data: 'produit__nomproduit', render: textRenderer, defaultContent: '' },
         ],
 
-        dom: '<"row px-3 pt-3"<"col-md-6"f><"col-md-6 text-md-right"p>>t<"row px-3 pb-3"<"col-md-6"i><"col-md-6 text-md-right"p>>',
+        dom: 't<"lab-pagination"ip>',
         language: { url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json' }
       });
 
-      // APPLY FILTERS (IMPORTANT: reload after modal is fully hidden)
-      $('#btn-apply-filters').on('click', function(){
+      // Apply the visible filters without changing the table structure.
+      $('#report-filters').on('submit', function(event){
+        event.preventDefault();
         if(!hasRequiredFilters()){
           $('#filter-warn').show();
+          $('#f-date-range').trigger('focus');
           return;
         }
         $('#filter-warn').hide();
 
         hasSearched = true;
+        activeFilters = getFilters();
         $('#empty-state').hide();
         $('#btn-export-excel').prop('disabled', false);
 
-        const $m = $('#filtersModal');
-
-        $m.off('hidden.bs.modal.apply').on('hidden.bs.modal.apply', function(){
-          cleanupModalArtifacts();              // <-- prevents stuck overlay
-          renderFilterSummary();
-          dataTable.ajax.reload(null, true);    // reload after close, reset paging
-        });
-
-        $m.modal('hide'); // ONLY Bootstrap hide (no manual .hide() / removeClass)
+        dataTable.ajax.reload(null, true);
       });
 
       // RESET FILTERS
@@ -483,16 +345,11 @@
         $('#filter-warn').hide();
 
         hasSearched = false;
+        activeFilters = null;
         $('#btn-export-excel').prop('disabled', true);
 
-        dataTable.clear().draw();
+        dataTable.ajax.reload(null, true);
         $('#empty-state').show();
-        renderFilterSummary();
-      });
-
-      // EXTRA SAFETY: whenever modal hides, cleanup leftovers
-      $('#filtersModal').on('hidden.bs.modal', function(){
-        cleanupModalArtifacts();
       });
 
       // ---------------- Excel Export via Celery (async) ----------------
@@ -539,7 +396,7 @@
         const $toast = $('#export-toast');
         if(!$toast.length) return;
         const icon = success ? 'fas fa-check text-success' : 'fas fa-triangle-exclamation text-danger';
-        $('#toast-text').html(message || (success ? 'Export terminé.' : 'Erreur lors de l\'export.'));
+        $('#toast-text').text(message || (success ? 'Export terminé.' : 'Erreur lors de l\'export.'));
         $toast.find('.spinner-border').replaceWith(`<i class="${icon}"></i>`);
         updateToast(100);
         // Auto hide after a short delay
@@ -565,9 +422,8 @@
 
       $('#btn-export-excel').on('click', async function(){
         // Require a prior search so filters exist
-        if(!hasSearched || !hasRequiredFilters()){
-          // prompt user to set filters
-          $('#btn-open-filters').trigger('click');
+        if(!hasSearched || !activeFilters?.date_range){
+          $('#f-date-range').trigger('focus');
           return;
         }
 
@@ -577,7 +433,7 @@
         updateToast(1, 'Démarrage de l\'export…');
 
         try{
-          const filters = getFilters();
+          const filters = activeFilters;
           const taskId = await startExport(filters);
 
           // Poll every 1200ms

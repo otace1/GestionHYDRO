@@ -1,210 +1,172 @@
- <aside class="main-sidebar sidebar-dark-secondary elevation-4">
-        <a href="#" class="brand-link">
-            <span class="brand-text text-warning">TrackFlow+</span>
+<style>
+  .modern-sidebar {
+    background: #123a4b;
+    border-right: 1px solid #0d2c3a;
+    box-shadow: none;
+    color: #e9f2f3;
+  }
+  .modern-brand {
+    min-height: 68px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 15px;
+    border-bottom: 1px solid rgba(233, 242, 243, .14);
+    text-decoration: none !important;
+  }
+  .modern-brand:hover { background: rgba(255,255,255,.04); }
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: 1px solid #d2a15a;
+    border-radius: 6px;
+    color: #d2a15a;
+    font-size: .92rem;
+  }
+  .brand-copy { display: flex; flex-direction: column; line-height: 1.08; }
+  .brand-title { color: #fff; font-size: 1.02rem; font-weight: 700; }
+  .brand-subtitle { color: #a9c0c7; font-size: .76rem; margin-top: 3px; }
+  .sidebar-close {
+    display: none;
+    margin-left: auto;
+    width: 36px;
+    height: 36px;
+    border: 1px solid rgba(233, 242, 243, .28);
+    border-radius: 6px;
+    color: #e9f2f3;
+    background: transparent;
+  }
+  .modern-sidebar .sidebar { scrollbar-width: thin; scrollbar-color: #4d7180 transparent; }
+  .modern-nav { padding: 6px 9px 24px; }
+  .modern-nav-header {
+    color: #a9c0c7 !important;
+    font-size: .79rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    padding: 13px 11px 5px !important;
+    margin: 0;
+  }
+  .modern-nav-header:not(:first-child) { border-top: 1px solid rgba(233, 242, 243, .12); margin-top: 9px; }
+  .modern-sidebar .nav-link {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 1px 0;
+    padding: 7px 10px;
+    border-left: 3px solid transparent;
+    border-radius: 0 5px 5px 0;
+    color: #e9f2f3;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .modern-sidebar .nav-link p { margin: 0; font-size: .93rem; white-space: normal; }
+  .modern-sidebar .nav-icon {
+    width: 19px;
+    margin: 0;
+    flex: none;
+    color: #a9c0c7;
+    font-size: .92rem;
+    text-align: center;
+  }
+  .modern-sidebar .nav-link:hover { background: rgba(233,242,243,.08); color: #fff; }
+  .modern-sidebar .nav-link:hover .nav-icon { color: #e9f2f3; }
+  .modern-sidebar .nav-link.active {
+    background: rgba(105,185,194,.15);
+    border-left-color: #69b9c2;
+    color: #fff !important;
+    box-shadow: none;
+    font-weight: 700;
+  }
+  .modern-sidebar .nav-link.active .nav-icon { color: #91d3d9; }
+  .modern-sidebar :is(a, button):focus-visible { outline: 3px solid #d2a15a; outline-offset: 2px; }
+  @media (max-width: 991.98px) {
+    .sidebar-close { display: grid; place-items: center; }
+    .modern-sidebar .nav-link { min-height: 46px; padding-top: 9px; padding-bottom: 9px; }
+    .modern-nav-header { padding-top: 15px !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .modern-sidebar *, .modern-sidebar *::before, .modern-sidebar *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+
+<aside id="main-sidebar" class="main-sidebar modern-sidebar elevation-0" aria-label="Menu principal">
+    <div class="brand-link modern-brand">
+        <a class="d-flex align-items-center text-decoration-none" href="{% if user.role_id == 1 or user.role_id == 8 %}{% url 'dashboard' %}{% elif user.role_id == 7 %}{% url 'tableaudeBordHydro' %}{% elif user.role_id == 2 %}{% url 'cargaison' %}{% elif user.role_id == 3 or user.role_id == 9 %}{% url 'entrepot' %}{% elif user.role_id == 4 %}{% url 'labo' %}{% elif user.role_id == 5 %}{% url 'analyse' %}{% elif user.role_id == 6 %}{% url 'validation1' %}{% elif user.role_id == 10 %}{% url 'validation2' %}{% elif user.role_id == 11 %}{% url 'codification' %}{% elif user.role_id == 13 %}{% url 'rapportActivite' %}{% elif user.role_id == 'v2' %}{% url 'impression' %}{% else %}{% url 'help_guide' %}{% endif %}" aria-label="Accueil TrackFlow+">
+            <span class="brand-logo mr-2"><i class="fas fa-droplet" aria-hidden="true"></i></span>
+            <span class="brand-copy"><span class="brand-title">TrackFlow+</span><small class="brand-subtitle">Suivi des cargaisons</small></span>
         </a>
+        <button type="button" class="sidebar-close" data-widget="pushmenu" aria-label="Fermer le menu" aria-controls="main-sidebar"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+    </div>
 
-        <div class="sidebar">
-            <nav class="mt-2">
-                <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu"
-                    data-accordion="false">
-
-                    {# ======= YOUR MENU (cleaned, logic unchanged) ======= #}
-
+    <div class="sidebar">
+        <nav aria-label="Navigation principale">
+            <ul class="nav nav-pills nav-sidebar flex-column modern-nav">
+                {% if user.role_id == 1 or user.role_id == 8 or user.role_id == 7 %}
+                    <li class="nav-header modern-nav-header">Vue d’ensemble</li>
                     {% if user.role_id == 1 or user.role_id == 8 %}
-                        <li class="nav-header text-danger">DÉPARTEMENT</li>
-                        <li class="nav-item">
-                            <a href="{% url 'dashboard' %}"
-                               class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
-                                <i class="nav-icon fas fa-tachometer-alt"></i>
-                                <p>TABLEAU DE BORD</p>
-                            </a>
-                        </li>
+                    <li class="nav-item"><a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-gauge-high" aria-hidden="true"></i><p>Suivi global</p></a></li>
                     {% endif %}
-
-                    {% if user.role_id == 2 or user.role_id == 1 %}
-                        <li class="nav-header text-danger">FRONTIÈRE</li>
-                        <li class="nav-item">
-                            <a href="{% url 'cargaison' %}"
-                               class="nav-link {% if request.resolver_match.url_name == 'cargaison' %}active{% endif %}">
-                                <i class="nav-icon fas fa-truck-moving"></i>
-                                <p>ENREGISTREMENT</p>
-                            </a>
-                        </li>
+                    {% if user.role_id == 1 or user.role_id == 7 %}
+                    <li class="nav-item"><a href="{% url 'tableaudeBordHydro' %}" class="nav-link {% if request.resolver_match.url_name == 'tableaudeBordHydro' %}active{% endif %}" {% if request.resolver_match.url_name == 'tableaudeBordHydro' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-chart-line" aria-hidden="true"></i><p>Suivi Hydro</p></a></li>
                     {% endif %}
+                {% endif %}
 
-                    {% if user.role_id == 3 or user.role_id == 1 or user.role_id == 9 %}
-                        <li class="nav-header text-danger">ENTREPÔT</li>
-                        <li class="nav-item">
-                            <a href="{% url 'entrepot' %}"
-                               class="nav-link {% if request.resolver_match.url_name == 'entrepot' %}active{% endif %}">
-                                <i class="nav-icon fas fa-industry"></i>
-                                <p>ENTREPÔT</p>
-                            </a>
-                        </li>
+                {% if user.role_id == 1 or user.role_id == 2 or user.role_id == 3 or user.role_id == 9 or user.role_id == 7 or user.role_id == 11 %}
+                    <li class="nav-header modern-nav-header">Opérations</li>
+                    {% if user.role_id == 1 or user.role_id == 2 %}
+                    <li class="nav-item"><a href="{% url 'cargaison' %}" class="nav-link {% if request.resolver_match.url_name == 'cargaison' %}active{% endif %}" {% if request.resolver_match.url_name == 'cargaison' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-truck-moving" aria-hidden="true"></i><p>Enregistrement</p></a></li>
                     {% endif %}
-
-                    {% if user.role_id == 4 or user.role_id == 5 or user.role_id == 6 or user.role_id == 10 or user.role_id == 1 %}
-                        <li class="nav-header text-danger">CERTIFICATION</li>
-
-                        <li class="nav-item has-treeview">
-                            <a href="#" class="nav-link">
-                                <i class="nav-icon fas fa-flask"></i>
-                                <p>LABORATOIRE <i class="right fas fa-angle-left"></i></p>
-                            </a>
-                            <ul class="nav nav-treeview">
-                                {% if user.role_id == 4 or user.role_id == 1 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'labo' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'labo' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>RÉCEPTION</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-                                {% if user.role_id == 5 or user.role_id == 1 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'analyse' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'analyse' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>ENCODAGE & IMPR.</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-                                {% if user.role_id == 6 or user.role_id == 1 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'validation1' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'validation1' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>VALIDATION - NIVEAU 1</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-                                {% if user.role_id == 10 or user.role_id == 1 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'validation2' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'validation2' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>VALIDATION - NIVEAU 2</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-                                {% if user.role_id == 'v2' or user.role_id == 1 or user.role_id == 6 or user.role_id == 5 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'impression' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'impression' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>IMPRESSION</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-                            </ul>
-                        </li>
+                    {% if user.role_id == 1 or user.role_id == 7 or user.role_id == 11 %}
+                    <li class="nav-item"><a href="{% url 'codification' %}" class="nav-link {% if request.resolver_match.url_name == 'codification' %}active{% endif %}" {% if request.resolver_match.url_name == 'codification' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-file-signature" aria-hidden="true"></i><p>Réquisitions Hydro</p></a></li>
+                    <li class="nav-item"><a href="{% url 'regularisation' %}" class="nav-link {% if request.resolver_match.url_name == 'regularisation' %}active{% endif %}" {% if request.resolver_match.url_name == 'regularisation' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-clipboard-check" aria-hidden="true"></i><p>Régularisation</p></a></li>
                     {% endif %}
-
-                    {% if user.role_id == 7 or user.role_id == 1 or user.role_id == 11 or user.role_id == 13 %}
-                        <li class="nav-header text-danger">CELLULE HYDRO</li>
-                        <li class="nav-item has-treeview">
-                            <a href="#" class="nav-link">
-                                <i class="nav-icon fas fa-building"></i>
-                                <p>HYDRO <i class="right fas fa-angle-left"></i></p>
-                            </a>
-
-                            <ul class="nav nav-treeview">
-                                {% if user.role_id == 1 or user.role_id == 7 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'tableaudeBordHydro' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'tableaudeBordHydro' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>TABLEAU DE BORD</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-
-                                {% if user.role_id == 1 or user.role_id == 11 or user.role_id == 7 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'codification' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'codification' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>GESTION REQUISITION</p>
-                                        </a>
-                                    </li>
-                                    <li class="nav-item">
-                                        <a href="{% url 'regularisation' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'regularisation' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>REGULARISATION</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-
-                                {% if user.role_id == 1 or user.role_id == 11 or user.role_id == 13 or user.role_id == 7 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'rapportActivite' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'rapportActivite' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>RAPPORT D'ACTIVITÉ</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-
-                                {% if user.role_id == 1 or user.role_id == 13 or user.role_id == 7 %}
-                                    <li class="nav-item">
-                                        <a href="{% url 'facturations' %}"
-                                           class="nav-link {% if request.resolver_match.url_name == 'facturations' %}active{% endif %}">
-                                            <i class="far fa-circle nav-icon"></i>
-                                            <p>PAIEMENTS</p>
-                                        </a>
-                                    </li>
-                                {% endif %}
-                            </ul>
-                        </li>
+                    {% if user.role_id == 1 or user.role_id == 3 or user.role_id == 9 %}
+                    <li class="nav-item"><a href="{% url 'entrepot' %}" class="nav-link {% if request.resolver_match.url_name == 'entrepot' %}active{% endif %}" {% if request.resolver_match.url_name == 'entrepot' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-warehouse" aria-hidden="true"></i><p>Entrepôt</p></a></li>
                     {% endif %}
+                {% endif %}
 
-                    {% if user.role_id == 1 %}
-                        <li class="nav-header text-danger">ADMINISTRATION</li>
-
-                        <li class="nav-item has-treeview">
-                            <a href="#" class="nav-link">
-                                <i class="nav-icon fas fa-user"></i>
-                                <p>USERS <i class="right fas fa-angle-left"></i></p>
-                            </a>
-                            <ul class="nav nav-treeview">
-                                <li class="nav-item">
-                                    <a href="{% url 'userslist' %}"
-                                       class="nav-link {% if request.resolver_match.url_name == 'userslist' %}active{% endif %}">
-                                        <i class="far fa-circle nav-icon"></i>
-                                        <p>LISTE D'UTILISATEURS</p>
-                                    </a>
-                                </li>
-                            </ul>
-                        </li>
-
-                        <li class="nav-item">
-                            <a href="{% url 'activityLog' %}"
-                               class="nav-link {% if request.resolver_match.url_name == 'activityLog' %}active{% endif %}">
-                                <i class="nav-icon fas fa-file"></i>
-                                <p>JOURNAL D'ACTIVITÉS</p>
-                            </a>
-                        </li>
-
-
-                        <li class="nav-item">
-                            <a href="{% url 'app_settings' %}"
-                               class="nav-link {% if request.resolver_match.url_name == 'app_settings' %}active{% endif %}">
-                                <i class="nav-icon fas fa-cogs"></i>
-                                <p>PARAMÈTRES</p>
-                            </a>
-                        </li>
+                {% if user.role_id == 1 or user.role_id == 4 or user.role_id == 5 or user.role_id == 6 or user.role_id == 10 or user.role_id == 'v2' %}
+                    <li class="nav-header modern-nav-header">Qualité</li>
+                    {% if user.role_id == 1 or user.role_id == 4 %}
+                    <li class="nav-item"><a href="{% url 'labo' %}" class="nav-link {% if request.resolver_match.url_name == 'labo' %}active{% endif %}" {% if request.resolver_match.url_name == 'labo' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-vial" aria-hidden="true"></i><p>Réception labo</p></a></li>
                     {% endif %}
+                    {% if user.role_id == 1 or user.role_id == 5 %}
+                    <li class="nav-item"><a href="{% url 'analyse' %}" class="nav-link {% if request.resolver_match.url_name == 'analyse' %}active{% endif %}" {% if request.resolver_match.url_name == 'analyse' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-flask" aria-hidden="true"></i><p>Analyse et encodage</p></a></li>
+                    {% endif %}
+                    {% if user.role_id == 1 or user.role_id == 6 %}
+                    <li class="nav-item"><a href="{% url 'validation1' %}" class="nav-link {% if request.resolver_match.url_name == 'validation1' %}active{% endif %}" {% if request.resolver_match.url_name == 'validation1' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-check" aria-hidden="true"></i><p>Validation niveau 1</p></a></li>
+                    {% endif %}
+                    {% if user.role_id == 1 or user.role_id == 10 %}
+                    <li class="nav-item"><a href="{% url 'validation2' %}" class="nav-link {% if request.resolver_match.url_name == 'validation2' %}active{% endif %}" {% if request.resolver_match.url_name == 'validation2' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-check-double" aria-hidden="true"></i><p>Validation niveau 2</p></a></li>
+                    {% endif %}
+                    {% if user.role_id == 1 or user.role_id == 5 or user.role_id == 6 or user.role_id == 'v2' %}
+                    <li class="nav-item"><a href="{% url 'impression' %}" class="nav-link {% if request.resolver_match.url_name == 'impression' %}active{% endif %}" {% if request.resolver_match.url_name == 'impression' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-print" aria-hidden="true"></i><p>Impression</p></a></li>
+                    {% endif %}
+                {% endif %}
 
-                    <li class="nav-item">
-                        <a href="{% url 'help_guide' %}" class="nav-link {% if request.resolver_match.url_name == 'help_guide' %}active{% endif %}">
-                            <i class="nav-icon fas fa-hands-helping"></i>
-                            <p>AIDE</p>
-                        </a>
-                    </li>
+                {% if user.role_id == 1 or user.role_id == 7 or user.role_id == 11 or user.role_id == 13 %}
+                    <li class="nav-header modern-nav-header">Rapports et paiements</li>
+                    <li class="nav-item"><a href="{% url 'rapportActivite' %}" class="nav-link {% if request.resolver_match.url_name == 'rapportActivite' %}active{% endif %}" {% if request.resolver_match.url_name == 'rapportActivite' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-chart-column" aria-hidden="true"></i><p>Rapport d’activité</p></a></li>
+                    {% if user.role_id == 1 or user.role_id == 7 or user.role_id == 13 %}
+                    <li class="nav-item"><a href="{% url 'facturations' %}" class="nav-link {% if request.resolver_match.url_name == 'facturations' %}active{% endif %}" {% if request.resolver_match.url_name == 'facturations' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-receipt" aria-hidden="true"></i><p>Paiements</p></a></li>
+                    {% endif %}
+                {% endif %}
 
-                </ul>
-            </nav>
-        </div>
-    </aside>
+                {% if user.role_id == 1 %}
+                    <li class="nav-header modern-nav-header">Administration</li>
+                    <li class="nav-item"><a href="{% url 'userslist' %}" class="nav-link {% if request.resolver_match.url_name == 'userslist' %}active{% endif %}" {% if request.resolver_match.url_name == 'userslist' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-users" aria-hidden="true"></i><p>Utilisateurs</p></a></li>
+                    <li class="nav-item"><a href="{% url 'activityLog' %}" class="nav-link {% if request.resolver_match.url_name == 'activityLog' %}active{% endif %}" {% if request.resolver_match.url_name == 'activityLog' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-list-check" aria-hidden="true"></i><p>Journal d’activité</p></a></li>
+                    <li class="nav-item"><a href="{% url 'app_settings' %}" class="nav-link {% if request.resolver_match.url_name == 'app_settings' %}active{% endif %}" {% if request.resolver_match.url_name == 'app_settings' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-sliders" aria-hidden="true"></i><p>Paramètres</p></a></li>
+                {% endif %}
+
+                <li class="nav-header modern-nav-header">Assistance</li>
+                <li class="nav-item"><a href="{% url 'help_guide' %}" class="nav-link {% if request.resolver_match.url_name == 'help_guide' %}active{% endif %}" {% if request.resolver_match.url_name == 'help_guide' %}aria-current="page"{% endif %}><i class="nav-icon fas fa-circle-question" aria-hidden="true"></i><p>Aide</p></a></li>
+            </ul>
+        </nav>
+    </div>
+</aside>

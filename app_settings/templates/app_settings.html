@@ -3,72 +3,24 @@
 {% load static %}
 
 {% block content %}
-<div class="content-header">
-    <div class="container-fluid">
-        <div class="row mb-2">
-            <div class="col-sm-6">
-                <h1 class="m-0 text-dark page-title font-weight-bold">PARAMÈTRES</h1>
-                <div class="text-muted small">Configuration du système et profil utilisateur</div>
-            </div>
-            <div class="col-sm-6">
-                <ol class="breadcrumb float-sm-right mb-0">
-                    <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-                    <li class="breadcrumb-item active">Paramètres</li>
-                </ol>
-            </div>
-        </div>
-    </div>
+<div class="settings-head container-fluid">
+    <div><h1>Paramètres</h1><p>Gérez votre compte, les référentiels et les rapports du système.</p></div>
+    <div class="settings-identity"><i class="fas fa-user-circle" aria-hidden="true"></i><span><strong>{{ user.get_full_name|default:user.username }}</strong><small>{{ user.role.role|default:"Utilisateur" }}</small></span></div>
 </div>
-
-<section class="content">
+<section class="content settings-page">
     <div class="container-fluid">
-        <div class="row">
-            <div class="col-md-3">
-                <!-- Settings Menu -->
-                <div class="card card-primary card-outline shadow-sm">
-                    <div class="card-body box-profile">
-                        <div class="text-center">
-                            <div class="user-avatar-placeholder mb-3">
-                                <i class="fas fa-user-circle fa-4x text-secondary"></i>
-                            </div>
-                        </div>
-                        <h3 class="profile-username text-center font-weight-bold">{{ user.get_full_name }}</h3>
-                        <p class="text-muted text-center">{{ user.role.role|default:"Utilisateur" }}</p>
-
-                        <ul class="nav nav-pills flex-column mt-4" id="settingsTabs" role="tablist">
-                            <li class="nav-item">
-                                <a class="nav-link {% if active_tab == 'profile' %}active{% endif %}" id="profile-tab" data-toggle="pill" href="#profile" role="tab" aria-selected="true">
-                                    <i class="fas fa-user mr-2"></i> Mon Profil
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if active_tab == 'security' %}active{% endif %}" id="security-tab" data-toggle="pill" href="#security" role="tab" aria-selected="false">
-                                    <i class="fas fa-shield-alt mr-2"></i> Sécurité
-                                </a>
-                            </li>
-                            {% if user.is_admin %}
-                            <li class="nav-item">
-                                <a class="nav-link {% if active_tab == 'maintenance' %}active{% endif %}" id="maintenance-tab" data-toggle="pill" href="#maintenance" role="tab" aria-selected="false">
-                                    <i class="fas fa-tools mr-2"></i> Maintenance
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if active_tab == 'referentials' %}active{% endif %}" id="referentials-tab" data-toggle="pill" href="#referentials" role="tab" aria-selected="false">
-                                    <i class="fas fa-database mr-2"></i> Référentiels
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if active_tab == 'system' %}active{% endif %}" id="system-tab" data-toggle="pill" href="#system" role="tab" aria-selected="false">
-                                    <i class="fas fa-info-circle mr-2"></i> Système
-                                </a>
-                            </li>
-                            {% endif %}
-                        </ul>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-9">
+        <nav class="settings-nav" aria-label="Sections des paramètres">
+            <a href="?tab=profile" {% if active_tab == 'profile' %}class="active" aria-current="page"{% endif %}><i class="fas fa-user" aria-hidden="true"></i> Mon profil</a>
+            <a href="?tab=security" {% if active_tab == 'security' %}class="active" aria-current="page"{% endif %}><i class="fas fa-shield-alt" aria-hidden="true"></i> Sécurité</a>
+            {% if is_settings_admin %}
+            <a href="?tab=referentials" {% if active_tab == 'referentials' %}class="active" aria-current="page"{% endif %}><i class="fas fa-database" aria-hidden="true"></i> Référentiels</a>
+            <a href="?tab=reporting" {% if active_tab == 'reporting' %}class="active" aria-current="page"{% endif %}><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Rapports</a>
+            <a href="?tab=maintenance" {% if active_tab == 'maintenance' %}class="active" aria-current="page"{% endif %}><i class="fas fa-tools" aria-hidden="true"></i> Maintenance</a>
+            <a href="?tab=system" {% if active_tab == 'system' %}class="active" aria-current="page"{% endif %}><i class="fas fa-info-circle" aria-hidden="true"></i> Système</a>
+            {% endif %}
+        </nav>
+        {% if messages %}<div class="settings-messages" role="status">{% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+        <div class="row"><div class="col-12">
                 <div class="card shadow-sm">
                     <div class="card-body">
                         <div class="tab-content" id="settingsTabsContent">
@@ -131,17 +83,29 @@
                             <!-- Referentials Tab -->
                             {% if user.is_admin %}
                             <div class="tab-pane fade {% if active_tab == 'referentials' %}show active{% endif %}" id="referentials" role="tabpanel">
-                                <h5 class="mb-4 font-weight-bold"><i class="fas fa-database text-success mr-2"></i> Gestion des Référentiels</h5>
-                                
+                                <div class="settings-section-heading"><div><h2>Référentiels</h2><p>Choisissez une catégorie pour consulter et gérer ses données.</p></div></div>
+                                <div class="settings-reference-nav" aria-label="Catégories de référentiels">
+                                    <a href="?tab=referentials&amp;section=bureau" {% if active_section == 'bureau' %}class="active"{% endif %}>Bureaux DGDA</a>
+                                    <a href="?tab=referentials&amp;section=banque" {% if active_section == 'banque' %}class="active"{% endif %}>Banques</a>
+                                    <a href="?tab=referentials&amp;section=modele" {% if active_section == 'modele' %}class="active"{% endif %}>Modèles</a>
+                                    <a href="?tab=referentials&amp;section=importateur" {% if active_section == 'importateur' %}class="active"{% endif %}>Importateurs</a>
+                                    <a href="?tab=referentials&amp;section=entrepot" {% if active_section == 'entrepot' %}class="active"{% endif %}>Entrepôts</a>
+                                    <a href="?tab=referentials&amp;section=ville" {% if active_section == 'ville' %}class="active"{% endif %}>Villes</a>
+                                    <a href="?tab=referentials&amp;section=produit" {% if active_section == 'produit' %}class="active"{% endif %}>Produits</a>
+                                    <a href="?tab=referentials&amp;section=voie" {% if active_section == 'voie' %}class="active"{% endif %}>Voies</a>
+                                </div>
+                                <form method="get" class="settings-search"><input type="hidden" name="tab" value="referentials"><input type="hidden" name="section" value="{{ active_section }}"><label for="reference-search">Rechercher par nom ou code</label><div><input id="reference-search" class="form-control" name="q" value="{{ reference_search }}" maxlength="80" placeholder="Début du nom ou du code"><button class="btn btn-primary" type="submit">Rechercher</button>{% if reference_search %}<a class="btn btn-outline-secondary" href="?tab=referentials&amp;section={{ active_section }}">Effacer</a>{% endif %}</div></form>
+
                                 <div class="row">
+                                    {% if active_section == 'bureau' %}
                                     <!-- Code Bureau Section -->
-                                    <div class="col-md-12 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-success shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center justify-content-between">
-                                                <h6 class="card-title font-weight-bold mb-0">CODES BUREAUX (DGDA)</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Bureaux DGDA</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-success btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-bureau">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -152,7 +116,7 @@
                                                             <tr>
                                                                 <th class="px-3 border-0">CODE</th>
                                                                 <th class="border-0">DESCRIPTION</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -161,8 +125,8 @@
                                                                 <td class="px-3 font-weight-bold text-primary border-top">{{ bureau.codebureau }}</td>
                                                                 <td class="border-top">{{ bureau.descriptionbureau }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-bureau-btn" data-pk="{{ bureau.pk }}" data-code="{{ bureau.codebureau }}" data-desc="{{ bureau.descriptionbureau }}"><i class="fas fa-edit"></i></button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-bureau-btn" data-pk="{{ bureau.pk }}" data-name="{{ bureau.codebureau }}" data-type="bureau"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-info edit-bureau-btn" data-pk="{{ bureau.pk }}" data-code="{{ bureau.codebureau }}" data-desc="{{ bureau.descriptionbureau }}"><i class="fas fa-edit" aria-hidden="true"></i> Modifier</button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-bureau-btn" data-pk="{{ bureau.pk }}" data-name="{{ bureau.codebureau }}" data-type="bureau"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -175,14 +139,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'banque' %}
                                     <!-- Banques Section -->
-                                    <div class="col-md-6 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-primary shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
-                                                <h6 class="card-title font-weight-bold mb-0">BANQUES</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Banques</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-primary btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-banque">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -192,7 +158,7 @@
                                                         <thead class="bg-light sticky-top">
                                                             <tr>
                                                                 <th class="px-3 border-0">NOM</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -200,8 +166,8 @@
                                                             <tr>
                                                                 <td class="px-3 border-top">{{ banque.nombanque }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-banque-btn" data-pk="{{ banque.pk }}" data-name="{{ banque.nombanque }}"><i class="fas fa-edit"></i></button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-banque-btn" data-pk="{{ banque.pk }}" data-name="{{ banque.nombanque }}" data-type="banque"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-info edit-banque-btn" data-pk="{{ banque.pk }}" data-name="{{ banque.nombanque }}"><i class="fas fa-edit" aria-hidden="true"></i> Modifier</button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-banque-btn" data-pk="{{ banque.pk }}" data-name="{{ banque.nombanque }}" data-type="banque"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -214,14 +180,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'modele' %}
                                     <!-- Modèles Section -->
-                                    <div class="col-md-6 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-info shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
                                                 <h6 class="card-title font-weight-bold mb-0">MODÈLES LIQUIDATION</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-info btn-xs px-2 font-weight-bold text-white" data-toggle="modal" data-target="#modal-modele">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -231,7 +199,7 @@
                                                         <thead class="bg-light sticky-top">
                                                             <tr>
                                                                 <th class="px-3 border-0">MODÈLE</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -239,8 +207,8 @@
                                                             <tr>
                                                                 <td class="px-3 border-top">{{ modele.liquidationModel }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-modele-btn" data-pk="{{ modele.pk }}" data-name="{{ modele.liquidationModel }}"><i class="fas fa-edit"></i></button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-modele-btn" data-pk="{{ modele.pk }}" data-name="{{ modele.liquidationModel }}" data-type="modele"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-info edit-modele-btn" data-pk="{{ modele.pk }}" data-name="{{ modele.liquidationModel }}"><i class="fas fa-edit" aria-hidden="true"></i> Modifier</button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-modele-btn" data-pk="{{ modele.pk }}" data-name="{{ modele.liquidationModel }}" data-type="modele"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -253,14 +221,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'importateur' %}
                                     <!-- Importateurs Section -->
-                                    <div class="col-md-12 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-primary shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
-                                                <h6 class="card-title font-weight-bold mb-0">IMPORTATEURS</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Importateurs</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-primary btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-importateur">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -272,7 +242,7 @@
                                                                 <th class="px-3 border-0">NOM</th>
                                                                 <th class="border-0">NIF</th>
                                                                 <th class="border-0">EMAIL</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -282,15 +252,15 @@
                                                                 <td class="border-top">{{ importateur.nifimportateur }}</td>
                                                                 <td class="border-top">{{ importateur.email }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-importateur-btn" 
-                                                                        data-pk="{{ importateur.pk }}" 
+                                                                    <button class="btn btn-link btn-xs text-info edit-importateur-btn"
+                                                                        data-pk="{{ importateur.pk }}"
                                                                         data-name="{{ importateur.nomimportateur }}"
                                                                         data-nif="{{ importateur.nifimportateur }}"
                                                                         data-addr="{{ importateur.adresseimportateur }}"
                                                                         data-email="{{ importateur.email }}">
                                                                         <i class="fas fa-edit"></i>
                                                                     </button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-importateur-btn" data-pk="{{ importateur.pk }}" data-name="{{ importateur.nomimportateur }}" data-type="importateur"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-importateur-btn" data-pk="{{ importateur.pk }}" data-name="{{ importateur.nomimportateur }}" data-type="importateur"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -303,14 +273,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'entrepot' %}
                                     <!-- Entrepôts Section -->
-                                    <div class="col-md-12 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-warning shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
-                                                <h6 class="card-title font-weight-bold mb-0">ENTREPÔTS</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Entrepôts</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-warning btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-entrepot">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -322,7 +294,7 @@
                                                                 <th class="px-3 border-0">NOM</th>
                                                                 <th class="border-0">VILLE</th>
                                                                 <th class="border-0">ADRESSE</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -332,14 +304,15 @@
                                                                 <td class="border-top">{{ entrepot.ville.nomville }}</td>
                                                                 <td class="border-top">{{ entrepot.adresseentrepot }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-entrepot-btn" 
-                                                                        data-pk="{{ entrepot.pk }}" 
+                                                                    <button class="btn btn-link btn-xs text-info edit-entrepot-btn"
+                                                                        data-pk="{{ entrepot.pk }}"
                                                                         data-name="{{ entrepot.nomentrepot }}"
                                                                         data-ville="{{ entrepot.ville.pk }}"
+                                                                        data-ville-name="{{ entrepot.ville.nomville }}"
                                                                         data-addr="{{ entrepot.adresseentrepot }}">
-                                                                        <i class="fas fa-edit"></i>
+                                                                        <i class="fas fa-edit" aria-hidden="true"></i> Modifier
                                                                     </button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-entrepot-btn" data-pk="{{ entrepot.pk }}" data-name="{{ entrepot.nomentrepot }}" data-type="entrepot"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-entrepot-btn" data-pk="{{ entrepot.pk }}" data-name="{{ entrepot.nomentrepot }}" data-type="entrepot"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -352,14 +325,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'ville' %}
                                     <!-- Villes Section -->
-                                    <div class="col-md-4 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-secondary shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
-                                                <h6 class="card-title font-weight-bold mb-0">VILLES</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Villes</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-secondary btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-ville">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -370,7 +345,7 @@
                                                             <tr>
                                                                 <th class="px-3 border-0">NOM</th>
                                                                 <th class="border-0">PROVINCE</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -379,8 +354,8 @@
                                                                 <td class="px-3 border-top">{{ ville.nomville }}</td>
                                                                 <td class="border-top">{{ ville.province }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-ville-btn" data-pk="{{ ville.pk }}" data-name="{{ ville.nomville }}" data-province="{{ ville.province }}"><i class="fas fa-edit"></i></button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-ville-btn" data-pk="{{ ville.pk }}" data-name="{{ ville.nomville }}" data-type="ville"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-info edit-ville-btn" data-pk="{{ ville.pk }}" data-name="{{ ville.nomville }}" data-province="{{ ville.province }}"><i class="fas fa-edit" aria-hidden="true"></i> Modifier</button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-ville-btn" data-pk="{{ ville.pk }}" data-name="{{ ville.nomville }}" data-type="ville"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -393,14 +368,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'produit' %}
                                     <!-- Produits Section -->
-                                    <div class="col-md-4 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-danger shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
-                                                <h6 class="card-title font-weight-bold mb-0">PRODUITS</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Produits</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-danger btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-produit">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -410,7 +387,7 @@
                                                         <thead class="bg-light sticky-top">
                                                             <tr>
                                                                 <th class="px-3 border-0">PRODUIT</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -418,8 +395,8 @@
                                                             <tr>
                                                                 <td class="px-3 border-top">{{ produit.nomproduit }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-produit-btn" data-pk="{{ produit.pk }}" data-name="{{ produit.nomproduit }}"><i class="fas fa-edit"></i></button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-produit-btn" data-pk="{{ produit.pk }}" data-name="{{ produit.nomproduit }}" data-type="produit"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-info edit-produit-btn" data-pk="{{ produit.pk }}" data-name="{{ produit.nomproduit }}"><i class="fas fa-edit" aria-hidden="true"></i> Modifier</button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-produit-btn" data-pk="{{ produit.pk }}" data-name="{{ produit.nomproduit }}" data-type="produit"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -432,14 +409,16 @@
                                         </div>
                                     </div>
 
+                                    {% endif %}
+                                    {% if active_section == 'voie' %}
                                     <!-- Voies Section -->
-                                    <div class="col-md-4 mb-4">
+                                    <div class="col-12 mb-3">
                                         <div class="card card-outline card-dark shadow-none border h-100">
                                             <div class="card-header d-flex align-items-center">
-                                                <h6 class="card-title font-weight-bold mb-0">VOIES</h6>
+                                                <h6 class="card-title font-weight-bold mb-0">Voies</h6>
                                                 <div class="card-tools ml-auto">
                                                     <button type="button" class="btn btn-dark btn-xs px-2 font-weight-bold" data-toggle="modal" data-target="#modal-voie">
-                                                        <i class="fas fa-plus mr-1"></i> AJOUTER
+                                                        <i class="fas fa-plus mr-1"></i> Ajouter
                                                     </button>
                                                 </div>
                                             </div>
@@ -449,7 +428,7 @@
                                                         <thead class="bg-light sticky-top">
                                                             <tr>
                                                                 <th class="px-3 border-0">NOM</th>
-                                                                <th class="text-right px-3 border-0">ACTIONS</th>
+                                                                <th class="text-right px-3 border-0">Actions</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -457,8 +436,8 @@
                                                             <tr>
                                                                 <td class="px-3 border-top">{{ voie.nomvoie }}</td>
                                                                 <td class="text-right px-3 border-top">
-                                                                    <button class="btn btn-link btn-xs text-info edit-voie-btn" data-pk="{{ voie.pk }}" data-name="{{ voie.nomvoie }}"><i class="fas fa-edit"></i></button>
-                                                                    <button class="btn btn-link btn-xs text-danger delete-voie-btn" data-pk="{{ voie.pk }}" data-name="{{ voie.nomvoie }}" data-type="voie"><i class="fas fa-trash"></i></button>
+                                                                    <button class="btn btn-link btn-xs text-info edit-voie-btn" data-pk="{{ voie.pk }}" data-name="{{ voie.nomvoie }}"><i class="fas fa-edit" aria-hidden="true"></i> Modifier</button>
+                                                                    <button class="btn btn-link btn-xs text-danger delete-voie-btn" data-pk="{{ voie.pk }}" data-name="{{ voie.nomvoie }}" data-type="voie"><i class="fas fa-trash" aria-hidden="true"></i> Supprimer</button>
                                                                 </td>
                                                             </tr>
                                                             {% empty %}
@@ -470,14 +449,16 @@
                                             </div>
                                         </div>
                                     </div>
+                                    {% endif %}
                                 </div>
+                                <nav class="settings-pagination" aria-label="Pages des référentiels"><span>{{ reference_page.paginator.count }} résultat{{ reference_page.paginator.count|pluralize }} · page {{ reference_page.number }} / {{ reference_page.paginator.num_pages }}</span><div>{% if reference_page.has_previous %}<a href="?tab=referentials&amp;section={{ active_section }}&amp;q={{ reference_search|urlencode }}&amp;page={{ reference_page.previous_page_number }}">Précédent</a>{% endif %}{% if reference_page.has_next %}<a href="?tab=referentials&amp;section={{ active_section }}&amp;q={{ reference_search|urlencode }}&amp;page={{ reference_page.next_page_number }}">Suivant</a>{% endif %}</div></nav>
                             </div>
                             {% endif %}
 
                             <!-- System Tab -->
                             <div class="tab-pane fade {% if active_tab == 'system' %}show active{% endif %}" id="system" role="tabpanel">
                                 <h5 class="mb-4 font-weight-bold"><i class="fas fa-info-circle text-info mr-2"></i> Informations Système & Statistiques</h5>
-                                
+
                                 <div class="row mb-4">
                                     <div class="col-md-3 col-sm-6 col-12">
                                         <div class="info-box shadow-none border">
@@ -551,6 +532,69 @@
                                     <a href="/admin/accounts/myuser/" class="btn btn-outline-secondary btn-sm"><i class="fas fa-users mr-1"></i> Utilisateurs</a>
                                 </div>
                             </div>
+
+                            <!-- Reporting Tab -->
+                            <div class="tab-pane fade {% if active_tab == 'reporting' %}show active{% endif %}" id="reporting" role="tabpanel">
+                                <div class="d-flex justify-content-between align-items-center mb-4">
+                                    <h5 class="mb-0 font-weight-bold"><i class="fas fa-envelope-open-text text-success mr-2"></i> Configuration des rapports automatiques</h5>
+                                    <button class="btn btn-success btn-sm shadow-sm font-weight-bold" data-toggle="modal" data-target="#modal-report-config">
+                                        <i class="fas fa-plus mr-1"></i> Nouvelle configuration
+                                    </button>
+                                </div>
+                                <div class="card border">
+                                    <div class="card-body p-0">
+                                        <div class="table-responsive">
+                                            <table class="table table-hover mb-0">
+                                                <thead class="bg-light">
+                                                    <tr>
+                                                        <th class="border-0">Nom</th>
+                                                        <th class="border-0">Destinataires</th>
+                                                        <th class="border-0">Format</th>
+                                                        <th class="border-0">Statut</th>
+                                                        <th class="border-0 text-center">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {% for report in reports %}
+                                                    <tr>
+                                                        <td class="align-middle font-weight-bold">{{ report.name }}</td>
+                                                        <td class="align-middle text-muted small">{{ report.recipient_emails }}</td>
+                                                        <td class="align-middle"><span class="badge badge-info">{{ report.get_report_format_display }}</span></td>
+                                                        <td class="align-middle">
+                                                            {% if report.is_active %}
+                                                            <span class="badge badge-success"><i class="fas fa-check mr-1"></i> Actif</span>
+                                                            {% else %}
+                                                            <span class="badge badge-secondary">Inactif</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="align-middle text-center">
+                                                            <button class="btn btn-sm btn-outline-primary mr-1"
+                                                                    onclick="editReport('{{ report.pk }}', '{{ report.name|escapejs }}', '{{ report.recipient_emails|escapejs }}', '{{ report.report_format }}', '{{ report.include_attachment|yesno:'true,false' }}', '{{ report.is_active|yesno:'true,false' }}', '{{ report.activity_types|escapejs }}')">
+                                                                <i class="fas fa-edit"></i>
+                                                            </button>
+                                                            <button class="btn btn-sm btn-outline-danger" onclick="deleteReport('{{ report.pk }}', '{{ report.name|escapejs }}')">
+                                                                <i class="fas fa-trash"></i>
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                    {% empty %}
+                                                    <tr>
+                                                        <td colspan="5" class="text-center py-4 text-muted">
+                                                            <i class="fas fa-info-circle mr-2"></i> Aucune configuration de rapport trouvée.
+                                                        </td>
+                                                    </tr>
+                                                    {% endfor %}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                                <nav class="settings-pagination" aria-label="Pages des rapports"><span>{{ reports.paginator.count }} configuration{{ reports.paginator.count|pluralize }} · page {{ reports.number }} / {{ reports.paginator.num_pages }}</span><div>{% if reports.has_previous %}<a href="?tab=reporting&amp;page={{ reports.previous_page_number }}">Précédent</a>{% endif %}{% if reports.has_next %}<a href="?tab=reporting&amp;page={{ reports.next_page_number }}">Suivant</a>{% endif %}</div></nav>
+                                <div class="alert alert-info mt-4 border-0 shadow-none" style="background-color: #e8f4fd;">
+                                    <h6 class="font-weight-bold"><i class="fas fa-info-circle mr-2"></i> À propos des rapports automatiques</h6>
+                                    <p class="small mb-0">Les configurations actives définissent les destinataires et les activités à inclure. L’envoi quotidien nécessite une tâche planifiée sur le serveur.</p>
+                                </div>
+                            </div>
                             {% endif %}
                         </div>
                     </div>
@@ -561,6 +605,81 @@
 </section>
 
 {% if user.is_admin %}
+{% if active_tab == 'reporting' %}
+<!-- Reporting Configuration Modal (Add/Edit) -->
+<div class="modal fade" id="modal-report-config" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
+            <div class="modal-header bg-success text-white border-0">
+                <h5 class="modal-title font-weight-bold" id="reportConfigModalTitle">Nouvelle configuration de rapport</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form method="post" id="reportConfigForm">
+                {% csrf_token %}
+                <input type="hidden" name="pk" id="report_pk">
+                <input type="hidden" name="add_report_config" id="report_action_add" value="1">
+                <input type="hidden" name="edit_report_config" id="report_action_edit" value="1" disabled>
+                <div class="modal-body p-4">
+                    <div class="row">
+                        <div class="col-md-6">
+                            {{ report_form.name|as_crispy_field }}
+                        </div>
+                        <div class="col-md-6">
+                            {{ report_form.report_format|as_crispy_field }}
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12">
+                            {{ report_form.recipient_emails|as_crispy_field }}
+                            <small class="form-text text-muted mt-n2 mb-3">Séparez les emails par des virgules.</small>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            {{ report_form.monitor_roles|as_crispy_field }}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="report-user-search">Rechercher des utilisateurs</label>
+                            <input id="report-user-search" type="search" class="form-control mb-2" maxlength="40" placeholder="Saisissez au moins 2 caractères" autocomplete="off">
+                            {{ report_form.monitor_users|as_crispy_field }}
+                            <small id="report-user-hint" class="form-text text-muted">Sélectionnez plusieurs utilisateurs si nécessaire.</small>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12">
+                            {{ report_form.activity_types|as_crispy_field }}
+                            <small class="form-text text-muted mt-n2 mb-3">Actions à inclure (ex: CREATE, UPDATE, DELETE). Laissez vide pour tout inclure.</small>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="custom-control custom-switch">
+                                {{ report_form.include_attachment }}
+                                <label class="custom-control-label font-weight-bold" for="{{ report_form.include_attachment.id_for_label }}">Inclure pièce jointe (CSV)</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="custom-control custom-switch">
+                                {{ report_form.is_active }}
+                                <label class="custom-control-label font-weight-bold" for="{{ report_form.is_active.id_for_label }}">Actif</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-link text-secondary font-weight-bold" data-dismiss="modal">ANNULER</button>
+                    <button type="submit" class="btn btn-success px-4 font-weight-bold shadow-sm">ENREGISTRER</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+{% if active_tab == 'referentials' %}
+{% if active_section == 'bureau' %}
 <!-- Bureau Modal (Add/Edit) -->
 <div class="modal fade" id="modal-bureau" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -588,6 +707,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'banque' %}
 <!-- Banque Modal (Add/Edit) -->
 <div class="modal fade" id="modal-banque" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -615,6 +736,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'modele' %}
 <!-- Modèle Modal (Add/Edit) -->
 <div class="modal fade" id="modal-modele" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -642,6 +765,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'importateur' %}
 <!-- Importateur Modal (Add/Edit) -->
 <div class="modal fade" id="modal-importateur" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -669,6 +794,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'entrepot' %}
 <!-- Entrepot Modal (Add/Edit) -->
 <div class="modal fade" id="modal-entrepot" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -685,7 +812,10 @@
                 <input type="hidden" name="add_entrepot" id="entrepot_action_add" value="1">
                 <input type="hidden" name="edit_entrepot" id="entrepot_action_edit" value="1" disabled>
                 <div class="modal-body p-4">
+                    <label for="city-search">Rechercher une ville</label>
+                    <input id="city-search" type="search" class="form-control mb-2" maxlength="40" placeholder="Saisissez au moins 2 caractères" autocomplete="off">
                     {% crispy entrepot_form %}
+                    <small id="city-search-hint" class="form-text text-muted">Choisissez une ville dans la liste.</small>
                 </div>
                 <div class="modal-footer bg-light border-0">
                     <button type="button" class="btn btn-link text-secondary font-weight-bold" data-dismiss="modal">ANNULER</button>
@@ -696,6 +826,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'ville' %}
 <!-- Ville Modal (Add/Edit) -->
 <div class="modal fade" id="modal-ville" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -723,6 +855,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'produit' %}
 <!-- Produit Modal (Add/Edit) -->
 <div class="modal fade" id="modal-produit" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -750,6 +884,8 @@
     </div>
 </div>
 
+{% endif %}
+{% if active_section == 'voie' %}
 <!-- Voie Modal (Add/Edit) -->
 <div class="modal fade" id="modal-voie" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -777,6 +913,8 @@
     </div>
 </div>
 
+{% endif %}
+{% endif %}
 <!-- Delete Confirmation Modal -->
 <div class="modal fade" id="modal-delete-confirm" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm" role="document">
@@ -807,36 +945,130 @@
 {% endif %}
 
 <style>
-    .page-title {
-        letter-spacing: -0.5px;
-    }
-    .box-profile .nav-pills .nav-link {
-        color: #495057;
-        margin-bottom: 5px;
-        transition: all 0.3s;
-    }
-    .box-profile .nav-pills .nav-link.active {
-        background-color: #007bff;
-        color: #fff;
-    }
-    .box-profile .nav-pills .nav-link:not(.active):hover {
-        background-color: #f8f9fa;
-    }
-    .user-avatar-placeholder {
-        opacity: 0.8;
-    }
+.settings-head {background:#183c59;border-left:5px solid #3fa4bd;border-radius:7px;color:#fff;padding:17px 22px;margin:13px 0;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.settings-head h1 {font-size:1.43rem;font-weight:700;margin:0 0 3px}
+.settings-head p {font-size:.84rem;color:#d6e7f0;margin:0}
+.settings-identity {display:flex;align-items:center;gap:9px;font-size:.82rem;white-space:nowrap}
+.settings-identity>i {font-size:1.85rem;color:#a9d4e4}
+.settings-identity span {display:flex;flex-direction:column;line-height:1.3}
+.settings-identity small {color:#c9e0e9}
+.settings-nav {display:flex;flex-wrap:wrap;gap:5px;margin:0 0 13px;border-bottom:1px solid #d5e1e9;padding-bottom:7px}
+.settings-nav a {color:#31556b;font-size:.83rem;font-weight:600;padding:8px 12px;border-radius:5px;text-decoration:none}
+.settings-nav a.active {background:#183c59;color:#fff}
+.settings-nav a:not(.active):hover {background:#e9f2f7}
+.settings-nav i {margin-right:5px}
+.settings-page .card.shadow-sm {border:1px solid #dce5ec;border-radius:7px;box-shadow:none!important}
+.settings-page .card.shadow-sm>.card-body {padding:17px 19px}
+.settings-page .tab-pane h5 {font-size:1.05rem;color:#193b52;margin-bottom:15px!important}
+.settings-page .tab-pane h6 {font-size:.9rem}
+.settings-page .card.border {border:1px solid #dce5ec!important;border-radius:6px;box-shadow:none}
+.settings-page .card.border .card-header {background:#f0f6f9!important;padding:9px 13px;border-bottom:1px solid #dce5ec}
+.settings-page .card.border .card-body {padding:13px}
+.settings-page .table-responsive {max-height:none!important;overflow-x:auto!important}
+.settings-page .table {margin-bottom:0}
+.settings-page .table thead th {background:#eaf2f7!important;color:#36546b;border-top:0;border-bottom:1px solid #cad8e1;font-size:.75rem;font-weight:700;padding:8px 10px}
+.settings-page .table tbody td {font-size:.81rem;line-height:1.3;padding:7px 10px;vertical-align:middle;border-color:#e6edf2}
+.settings-page .table tbody tr:nth-child(even) {background:#fbfdfe}
+.settings-page .table tbody tr:hover {background:#f1f7fb}
+.settings-page .btn-xs {font-size:.75rem;padding:5px 9px!important;line-height:1.2}
+.settings-page .btn-link.btn-xs {border:1px solid #d6e3eb;border-radius:4px;margin-left:4px;text-decoration:none;min-width:29px}
+.settings-page .form-control {border-color:#cbd9e2;font-size:.86rem;min-height:35px}
+.settings-page label {color:#486277;font-size:.82rem;font-weight:600}
+.settings-page .form-group {margin-bottom:12px}
+.settings-section-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+.settings-section-heading h2 {font-size:1.06rem;font-weight:700;color:#193b52;margin:0 0 3px}
+.settings-section-heading p {font-size:.82rem;color:#698092;margin:0}
+.settings-reference-nav {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:13px}
+.settings-reference-nav a {border:1px solid #d3e1e9;border-radius:4px;padding:6px 11px;color:#31576d;font-size:.8rem;font-weight:600;text-decoration:none}
+.settings-reference-nav a.active {background:#e4f2f6;border-color:#3fa4bd;color:#174d63}
+.settings-reference-nav a:hover {border-color:#3fa4bd}
+.settings-search {margin-bottom:14px;max-width:720px}
+.settings-search label {display:block;margin-bottom:4px}
+.settings-search>div {display:flex;gap:7px}
+.settings-search input {flex:1;min-width:0}
+.settings-pagination {display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 2px 2px;font-size:.81rem;color:#607b8d}
+.settings-pagination div {display:flex;gap:7px}
+.settings-pagination a {border:1px solid #cddce5;border-radius:4px;padding:5px 10px;color:#205575;text-decoration:none;background:#fff}
+.settings-messages .alert {padding:8px 12px;margin:0 0 11px;font-size:.83rem}
+.settings-page .info-box {min-height:72px;margin-bottom:10px;border-color:#dce5ec!important}
+.settings-page .info-box-icon {width:58px;font-size:1.18rem}
+.settings-page .info-box-text {font-size:.8rem}
+.settings-page .info-box-number {font-size:1.12rem}
+.modal[id^="modal-"] .modal-content {border:0;border-radius:8px!important;overflow:hidden;box-shadow:0 18px 45px rgba(16,49,69,.22)!important}
+.modal[id^="modal-"] .modal-header {background:#183c59!important;color:#fff!important;padding:13px 18px}
+.modal[id^="modal-"] .modal-header h5 {font-size:1rem;font-weight:700;margin:0}
+.modal[id^="modal-"] .modal-body {padding:18px!important}
+.modal[id^="modal-"] .modal-footer {padding:11px 18px;background:#f5f8fa!important}
+.settings-page :focus-visible,.settings-head :focus-visible,.settings-nav :focus-visible {outline:2px solid #1784ab;outline-offset:2px}
+@media(max-width:700px){.settings-head {align-items:flex-start;flex-direction:column}.settings-nav {overflow-x:auto;flex-wrap:nowrap}.settings-nav a {white-space:nowrap}.settings-page .card.shadow-sm>.card-body {padding:13px}.settings-search>div {flex-wrap:wrap}.settings-search input {flex-basis:100%}.settings-pagination {align-items:flex-start;flex-direction:column}}
 </style>
 
 <script>
-    $(document).ready(function() {
-        // Handle tab persistence
-        $('a[data-toggle="pill"]').on('shown.bs.tab', function (e) {
-            var tabId = $(e.target).attr('href').replace('#', '');
-            const url = new URL(window.location);
-            url.searchParams.set('tab', tabId);
-            window.history.replaceState({}, '', url);
-        });
+    function editReport(pk, name, emails, format, attachment, active, activity_types) {
+        $('#reportConfigModalTitle').text('Modifier la configuration');
+        $('#report_pk').val(pk);
+        $('#id_name').val(name);
+        $('#id_recipient_emails').val(emails);
+        $('#id_report_format').val(format);
+        $('#id_activity_types').val(activity_types);
 
+        $('#id_include_attachment').prop('checked', attachment === 'true');
+        $('#id_is_active').prop('checked', active === 'true');
+
+        $('#report_action_add').prop('disabled', true);
+        $('#report_action_edit').prop('disabled', false);
+        $('#reportConfigForm button[type=submit]').prop('disabled', true);
+        $.get('{% url "settings_report_detail" 0 %}'.replace('/0/', '/' + encodeURIComponent(pk) + '/')).done(function(data) {
+            const users = $('#id_monitor_users').empty();
+            (data.users || []).forEach(function(user) { users.append(new Option(user.username, user.id, true, true)); });
+            $('#id_monitor_roles').val((data.roles || []).map(String));
+            $('#reportConfigForm button[type=submit]').prop('disabled', false);
+        }).fail(function() { $('#report-user-hint').text('Impossible de charger les destinataires. Fermez et réessayez.'); });
+        $('#modal-report-config').modal('show');
+    }
+
+    function deleteReport(pk, name) {
+        if (confirm('Êtes-vous sûr de vouloir supprimer la configuration "' + name + '" ?')) {
+            var form = $('<form method="post"></form>');
+            form.append('{% csrf_token %}');
+            form.append('<input type="hidden" name="delete_report_config" value="1">');
+            form.append('<input type="hidden" name="pk" value="' + pk + '">');
+            $('body').append(form);
+            form.submit();
+        }
+    }
+
+    $(document).ready(function() {
+        let userSearchTimer;
+        $('#report-user-search').on('input', function() {
+            clearTimeout(userSearchTimer);
+            const query = $(this).val().trim();
+            if (query.length < 2) return;
+            userSearchTimer = setTimeout(function() {
+                $.get('{% url "settings_report_users" %}', {q: query}).done(function(data) {
+                    const select = $('#id_monitor_users');
+                    (data.users || []).forEach(function(user) {
+                        if (!select.find('option[value="' + user.id + '"]').length) select.append(new Option(user.username, user.id));
+                    });
+                    $('#report-user-hint').text((data.users || []).length ? 'Choisissez les utilisateurs dans la liste.' : 'Aucun utilisateur trouvé.');
+                });
+            }, 250);
+        });
+        let citySearchTimer;
+        $('#city-search').on('input', function() {
+            clearTimeout(citySearchTimer);
+            const query = $(this).val().trim();
+            if (query.length < 2) return;
+            citySearchTimer = setTimeout(function() {
+                $.get('{% url "settings_city_options" %}', {q: query}).done(function(data) {
+                    const select = $('#id_ville');
+                    (data.cities || []).forEach(function(city) {
+                        if (!select.find('option[value="' + city.pk + '"]').length) select.append(new Option(city.nomville, city.pk));
+                    });
+                    $('#city-search-hint').text((data.cities || []).length ? 'Choisissez une ville dans la liste.' : 'Aucune ville trouvée.');
+                });
+            }, 250);
+        });
         // --- Référentiels JS ---
 
         // Bureau Edit
@@ -844,15 +1076,15 @@
             var pk = $(this).data('pk');
             var code = $(this).data('code');
             var desc = $(this).data('desc');
-            
+
             $('#bureauModalTitle').text('MODIFIER LE BUREAU');
             $('#bureau_pk').val(pk);
             $('#id_codebureau').val(code);
             $('#id_descriptionbureau').val(desc);
-            
+
             $('#bureau_action_add').prop('disabled', true);
             $('#bureau_action_edit').prop('disabled', false);
-            
+
             $('#modal-bureau').modal('show');
         });
 
@@ -868,14 +1100,14 @@
         $('.edit-banque-btn').on('click', function() {
             var pk = $(this).data('pk');
             var name = $(this).data('name');
-            
+
             $('#banqueModalTitle').text('MODIFIER LA BANQUE');
             $('#banque_pk').val(pk);
             $('#id_nombanque').val(name);
-            
+
             $('#banque_action_add').prop('disabled', true);
             $('#banque_action_edit').prop('disabled', false);
-            
+
             $('#modal-banque').modal('show');
         });
 
@@ -891,14 +1123,14 @@
         $('.edit-modele-btn').on('click', function() {
             var pk = $(this).data('pk');
             var name = $(this).data('name');
-            
+
             $('#modeleModalTitle').text('MODIFIER LE MODÈLE');
             $('#modele_pk').val(pk);
             $('#id_liquidationModel').val(name);
-            
+
             $('#modele_action_add').prop('disabled', true);
             $('#modele_action_edit').prop('disabled', false);
-            
+
             $('#modal-modele').modal('show');
         });
 
@@ -917,17 +1149,17 @@
             var nif = $(this).data('nif');
             var addr = $(this).data('addr');
             var email = $(this).data('email');
-            
+
             $('#importateurModalTitle').text("MODIFIER L'IMPORTATEUR");
             $('#importateur_pk').val(pk);
             $('#id_nomimportateur').val(name);
             $('#id_nifimportateur').val(nif);
             $('#id_adresseimportateur').val(addr);
             $('#id_email').val(email);
-            
+
             $('#importateur_action_add').prop('disabled', true);
             $('#importateur_action_edit').prop('disabled', false);
-            
+
             $('#modal-importateur').modal('show');
         });
 
@@ -944,17 +1176,18 @@
             var pk = $(this).data('pk');
             var name = $(this).data('name');
             var ville = $(this).data('ville');
+            var villeName = $(this).data('ville-name');
             var addr = $(this).data('addr');
-            
+
             $('#entrepotModalTitle').text("MODIFIER L'ENTREPÔT");
             $('#entrepot_pk').val(pk);
             $('#id_nomentrepot').val(name);
-            $('#id_ville').val(ville);
+            $('#id_ville').empty().append(new Option(villeName, ville, true, true));
             $('#id_adresseentrepot').val(addr);
-            
+
             $('#entrepot_action_add').prop('disabled', true);
             $('#entrepot_action_edit').prop('disabled', false);
-            
+
             $('#modal-entrepot').modal('show');
         });
 
@@ -962,6 +1195,8 @@
             $('#entrepotModalTitle').text("AJOUTER UN ENTREPÔT");
             $('#entrepotForm')[0].reset();
             $('#entrepot_pk').val('');
+            $('#id_ville').empty();
+            $('#city-search').val('');
             $('#entrepot_action_add').prop('disabled', false);
             $('#entrepot_action_edit').prop('disabled', true);
         });
@@ -971,15 +1206,15 @@
             var pk = $(this).data('pk');
             var name = $(this).data('name');
             var province = $(this).data('province');
-            
+
             $('#villeModalTitle').text('MODIFIER LA VILLE');
             $('#ville_pk').val(pk);
             $('#id_nomville').val(name);
             $('#id_province').val(province);
-            
+
             $('#ville_action_add').prop('disabled', true);
             $('#ville_action_edit').prop('disabled', false);
-            
+
             $('#modal-ville').modal('show');
         });
 
@@ -991,18 +1226,30 @@
             $('#ville_action_edit').prop('disabled', true);
         });
 
+        $('#modal-report-config').on('hidden.bs.modal', function () {
+            $('#reportConfigModalTitle').text('Nouvelle configuration de rapport');
+            $('#reportConfigForm')[0].reset();
+            $('#report_pk').val('');
+            $('#id_monitor_users').empty();
+            $('#report-user-search').val('');
+            $('#report-user-hint').text('Sélectionnez plusieurs utilisateurs si nécessaire.');
+            $('#reportConfigForm button[type=submit]').prop('disabled', false);
+            $('#report_action_add').prop('disabled', false);
+            $('#report_action_edit').prop('disabled', true);
+        });
+
         // Produit Edit
         $('.edit-produit-btn').on('click', function() {
             var pk = $(this).data('pk');
             var name = $(this).data('name');
-            
+
             $('#produitModalTitle').text('MODIFIER LE PRODUIT');
             $('#produit_pk').val(pk);
             $('#id_nomproduit').val(name);
-            
+
             $('#produit_action_add').prop('disabled', true);
             $('#produit_action_edit').prop('disabled', false);
-            
+
             $('#modal-produit').modal('show');
         });
 
@@ -1018,14 +1265,14 @@
         $('.edit-voie-btn').on('click', function() {
             var pk = $(this).data('pk');
             var name = $(this).data('name');
-            
+
             $('#voieModalTitle').text('MODIFIER LA VOIE');
             $('#voie_pk').val(pk);
             $('#id_nomvoie').val(name);
-            
+
             $('#voie_action_add').prop('disabled', true);
             $('#voie_action_edit').prop('disabled', false);
-            
+
             $('#modal-voie').modal('show');
         });
 
@@ -1042,11 +1289,11 @@
             var pk = $(this).data('pk');
             var name = $(this).data('name');
             var type = $(this).data('type');
-            
+
             $('#delete_pk').val(pk);
             $('#delete_item_name').text(name);
             $('#delete_action').attr('name', 'delete_' + type);
-            
+
             $('#modal-delete-confirm').modal('show');
         });
     });

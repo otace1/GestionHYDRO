@@ -1,0 +1,200 @@
+{% extends 'base_template/base_template.html' %}
+
+{% block extra_css %}{% include 'labo_impression_styles.html' %}{% endblock %}
+
+{% block content %}
+<section class="content print-page">
+  <div class="container-fluid print-shell">
+    <header class="print-heading"><h1>Archives des certificats</h1><p>Consultez les certificats imprimés et réimprimez un dossier si nécessaire.</p></header>
+    <div class="print-panel">
+      <div class="print-panel-head">
+        <div><h2>Certificats imprimés</h2><p>Les 30 derniers jours sont affichés par défaut. Affinez la période ou recherchez un numéro exact.</p></div>
+        <div class="print-panel-links">
+          <a class="btn print-secondary" href="{% url 'impression' %}"><i class="fas fa-arrow-left mr-1" aria-hidden="true"></i> À imprimer</a>
+          <a class="btn print-secondary" href="{% url 'impression' %}#rapport"><i class="fas fa-file-alt mr-1" aria-hidden="true"></i> Rapport d’impressions</a>
+          <button type="button" class="btn print-secondary" id="resumeArchivePrint" style="display:none"><i class="fas fa-tasks mr-1" aria-hidden="true"></i> Suivre la réimpression</button>
+        </div>
+      </div>
+      <form id="archiveFilters" class="print-filterbar" autocomplete="off">
+        <label class="print-field" for="archCodeLabo">Code labo<input id="archCodeLabo" type="text" inputmode="numeric" class="form-control form-control-sm" placeholder="Code exact"></label>
+        <label class="print-field" for="archNumCert">N° certificat<input id="archNumCert" type="text" inputmode="numeric" class="form-control form-control-sm" placeholder="Numéro exact"></label>
+        <label class="print-field" for="archDateStart">Imprimé dès le<input id="archDateStart" type="date" class="form-control form-control-sm"></label>
+        <label class="print-field" for="archDateEnd">Imprimé jusqu’au<input id="archDateEnd" type="date" class="form-control form-control-sm"></label>
+        <div class="print-filter-actions"><button type="submit" class="btn print-primary">Rechercher</button><button type="button" id="archReset" class="btn print-secondary">Réinitialiser</button></div>
+      </form>
+      <div id="archiveError" class="alert alert-danger m-3" role="alert" style="display:none"></div>
+      <div class="print-table-wrap">
+        <div class="print-loadbar" id="archLoadbar"></div>
+        <table id="archives-table" class="table print-table mb-0" style="width:100%">
+          <thead><tr><th>Impression</th><th>Code labo</th><th>N° certificat</th><th>Fournisseur</th><th>Entrepôt</th><th>Immatriculation</th><th>Produit</th><th>Action</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="modal fade print-modal print-progress-modal" id="archiveProgressModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="archiveProgressTitle">Réimpression du certificat</h5><button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button></div>
+    <div class="modal-body px-3 py-3 px-sm-4">
+      <p class="small text-muted mb-2">Vous pouvez fermer cette fenêtre et revenir au suivi pendant la génération.</p>
+      <div class="d-flex justify-content-between align-items-center mb-2"><strong id="archiveProgressLabel" class="small">En attente du traitement…</strong><span id="archiveProgressPercent" class="print-progress-value">0 %</span></div>
+      <div class="print-progress-track"><div id="archiveProgressBar" class="progress-bar h-100" role="progressbar" aria-label="Progression de la réimpression" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" style="width:0%"></div></div>
+      <div class="print-progress-steps" id="archiveProgressSteps"><span>Préparation</span><span>Génération</span><span>Enregistrement</span><span>Terminé</span></div>
+      <p id="archiveProgressDetails" class="small text-muted mb-0" role="status" aria-live="polite"></p>
+      <div id="archiveProgressError" class="alert alert-danger mt-3 mb-0" role="alert" style="display:none"></div>
+      <div id="archiveDownloadArea" class="print-progress-result mt-3" style="display:none"><strong class="d-block mb-2">Certificat prêt</strong><div class="d-flex flex-wrap" style="gap:8px"><a id="archiveOpenLink" class="btn print-secondary" href="#" target="_blank" rel="noopener"><i class="fas fa-external-link-alt mr-1" aria-hidden="true"></i> Ouvrir le PDF</a><a id="archiveDownloadLink" class="btn print-primary" href="#"><i class="fas fa-download mr-1" aria-hidden="true"></i> Télécharger le PDF</a></div></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn print-secondary" data-dismiss="modal">Fermer</button></div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@10"></script>
+<script>
+  $(function() {
+    const csrfToken = '{{ csrf_token }}';
+    const params = new URLSearchParams(window.location.search);
+    const today = new Date();
+    const thirtyDaysAgo = new Date(today);
+    thirtyDaysAgo.setDate(today.getDate() - 30);
+    function localDay(date) { return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-'); }
+    function setDefaults() {
+      $('#archCodeLabo, #archNumCert').val('');
+      $('#archDateStart').val(localDay(thirtyDaysAgo));
+      $('#archDateEnd').val(localDay(today));
+    }
+    setDefaults();
+    for (const [key, field] of [['code_labo', '#archCodeLabo'], ['num_certificat', '#archNumCert'], ['date_start', '#archDateStart'], ['date_end', '#archDateEnd']]) {
+      if (params.has(key)) $(field).val(params.get(key));
+    }
+    function filters() {
+      return {code_labo: $('#archCodeLabo').val().trim(), num_certificat: $('#archNumCert').val().trim(),
+        date_start: $('#archDateStart').val(), date_end: $('#archDateEnd').val()};
+    }
+    function validFilters(value) {
+      if (!value.code_labo && !value.num_certificat && !value.date_start && !value.date_end) return 'Indiquez au moins un filtre.';
+      if (value.date_start && value.date_end && value.date_start > value.date_end) return 'La date de début doit précéder la date de fin.';
+      if ([value.code_labo, value.num_certificat].some(code => code && !/^\d{1,10}$/.test(code))) return 'Saisissez un numéro exact de 10 chiffres maximum.';
+      return '';
+    }
+    const table = $('#archives-table').DataTable({
+      dom: 't<"print-pagination"ip>',
+      language: {url: 'https://cdn.datatables.net/plug-ins/1.13.8/i18n/fr-FR.json'},
+      processing: true, serverSide: true, responsive: false, ordering: false, pageLength: 10,
+      ajax: {url: '{% url "responseArchivesTableau" %}', type: 'POST', headers: {'X-CSRFToken': csrfToken},
+        data: function(data) { Object.assign(data, filters()); },
+        beforeSend: function() { $('#archLoadbar').show(); $('#archiveError').hide(); },
+        complete: function() { $('#archLoadbar').hide(); },
+        error: function(xhr) { $('#archiveError').text((xhr.responseJSON && xhr.responseJSON.message) || 'Impossible de charger les archives.').show(); }},
+      columns: [
+        {data: 'impressionresultat__printDate', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'codelabo', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'numcertificatqualite', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'nomimportateur', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'nomentrepot', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'immatriculation', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'nomproduit', defaultContent: '—', render: $.fn.dataTable.render.text()},
+        {data: 'idcargaison', render: function(id, type) {
+          if (type !== 'display' || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return '';
+          return `<button type="button" class="btn print-secondary btn-reprint" data-row-id="${id}"><i class="fas fa-print mr-1" aria-hidden="true"></i> Réimprimer</button>`;
+        }},
+      ],
+    });
+    function updateUrl(value) {
+      const url = new URL(window.location.href);
+      for (const [name, entry] of Object.entries(value)) {
+        if (entry) url.searchParams.set(name, entry);
+        else url.searchParams.delete(name);
+      }
+      history.replaceState(null, '', url.pathname + url.search);
+    }
+    $('#archiveFilters').on('submit', function(event) {
+      event.preventDefault();
+      const value = filters();
+      const error = validFilters(value);
+      if (error) { $('#archiveError').text(error).show(); return; }
+      $('#archiveError').hide(); updateUrl(value); table.ajax.reload();
+    });
+    $('#archReset').on('click', function() { setDefaults(); updateUrl(filters()); $('#archiveError').hide(); table.ajax.reload(); });
+
+    let activeTask = null;
+    let pollTimer = null;
+    const storageKey = 'labo-archive-print-task';
+    const statusUrl = '{% url "bulkPrintStatus" task_id="TASK_ID" %}';
+    function showProgress() {
+      $('#archiveProgressTitle').text('Réimpression du certificat');
+      $('#archiveProgressLabel').text('En attente du traitement…');
+      $('#archiveProgressPercent').text('0 %');
+      $('#archiveProgressBar').css('width', '0%').attr('aria-valuenow', 0).removeClass('bg-danger');
+      $('#archiveProgressSteps span').removeClass('is-current is-done').first().addClass('is-current');
+      $('#archiveProgressError, #archiveDownloadArea').hide();
+      $('#archiveProgressDetails').text('Le certificat est généré en arrière-plan.');
+      $('#archiveProgressModal').modal('show');
+    }
+    function fail(message) {
+      if (activeTask) activeTask.finished = true;
+      $('#archiveProgressTitle').text('Réimpression interrompue');
+      $('#archiveProgressBar').addClass('bg-danger');
+      $('#archiveProgressError').text(message).show();
+    }
+    function poll(taskId, retries) {
+      pollTimer = null;
+      if (!activeTask || activeTask.id !== taskId) return;
+      $.getJSON(statusUrl.replace('TASK_ID', encodeURIComponent(taskId))).done(function(data) {
+        if (!activeTask || activeTask.id !== taskId) return;
+        $('#archiveProgressError').hide();
+        const percent = Math.max(0, Math.min(100, Number(data.percent) || 0));
+        $('#archiveProgressBar').css('width', percent + '%').attr('aria-valuenow', percent);
+        $('#archiveProgressPercent').text(Math.round(percent) + ' %');
+        $('#archiveProgressLabel').text(data.message || 'Génération en cours…');
+        const current = data.phase === 'assembling' ? 1 : data.phase === 'saving' || data.phase === 'finalizing' ? 2 : data.phase === 'ready' ? 3 : data.phase === 'rendering' ? 1 : 0;
+        $('#archiveProgressSteps span').each(function(index) { $(this).toggleClass('is-current', index === current && data.state !== 'FAILURE').toggleClass('is-done', index < current || data.phase === 'ready'); });
+        if (data.state === 'SUCCESS') {
+          activeTask.finished = true;
+          $('#archiveProgressTitle').text('Certificat prêt');
+          $('#archiveProgressDetails').text('Réimpression terminée.');
+          $('#archiveOpenLink').attr('href', data.download_url + '?inline=1');
+          $('#archiveDownloadLink').attr('href', data.download_url);
+          $('#archiveDownloadArea').show();
+          $('#resumeArchivePrint').text('Voir le certificat').show();
+          table.ajax.reload(null, false);
+          return;
+        }
+        if (data.state === 'FAILURE') { fail(data.message || 'La réimpression a échoué.'); return; }
+        pollTimer = setTimeout(() => poll(taskId, 0), 1500);
+      }).fail(function(xhr) {
+        if (!activeTask || activeTask.id !== taskId) return;
+        if (xhr.status === 403 || xhr.status === 404) fail('Le suivi n’est plus disponible. Relancez la réimpression.');
+        else if (retries < 5) pollTimer = setTimeout(() => poll(taskId, retries + 1), 2500);
+        else $('#archiveProgressError').text('Suivi interrompu. Fermez puis rouvrez pour réessayer.').show();
+      });
+    }
+    $('#resumeArchivePrint').on('click', function() { if (!activeTask) return; $('#archiveProgressModal').modal('show'); if (!activeTask.finished && !pollTimer) poll(activeTask.id, 0); });
+    $(document).on('click', '.btn-reprint', function() {
+      const id = $(this).data('row-id');
+      if (activeTask && !activeTask.finished) { $('#archiveProgressModal').modal('show'); return; }
+      Swal.fire({icon: 'question', title: 'Réimprimer ce certificat ?', showCancelButton: true,
+        confirmButtonText: 'Réimprimer', cancelButtonText: 'Annuler'}).then(function(result) {
+        if (!result.isConfirmed) return;
+        activeTask = null;
+        $('#resumeArchivePrint').hide();
+        try { sessionStorage.removeItem(storageKey); } catch (err) {}
+        showProgress();
+        $.ajax({url: '{% url "print" %}', type: 'POST', contentType: 'application/json',
+          data: JSON.stringify({idcargaison: id, mark_printed: false}), headers: {'X-CSRFToken': csrfToken}})
+          .done(function(data) { if (!data || !data.task_id) { fail('Impossible de lancer la réimpression.'); return; }
+            activeTask = {id: data.task_id, finished: false};
+            try { sessionStorage.setItem(storageKey, JSON.stringify(activeTask)); } catch (err) {}
+            $('#resumeArchivePrint').show(); poll(data.task_id, 0);
+          })
+          .fail(function(xhr) { fail((xhr.responseJSON && xhr.responseJSON.message) || 'Impossible de lancer la réimpression.'); });
+      });
+    });
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+      if (saved && typeof saved.id === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(saved.id)) { activeTask = saved; $('#resumeArchivePrint').show(); poll(saved.id, 0); }
+    } catch (err) {}
+  });
+</script>
+{% endblock %}

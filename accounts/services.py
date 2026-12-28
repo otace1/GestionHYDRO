@@ -2,6 +2,7 @@ import json
 import logging
 import datetime
 import threading
+from decimal import Decimal
 from contextlib import contextmanager
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -60,8 +61,25 @@ def sanitize_data(data):
         return sanitized
     elif isinstance(data, list):
         return [sanitize_data(item) for item in data]
+    elif isinstance(data, tuple):
+        return [sanitize_data(item) for item in data]
+    elif isinstance(data, set):
+        return [sanitize_data(item) for item in data]
     elif isinstance(data, Country):
         return str(data.code) if hasattr(data, 'code') else str(data)
+    elif isinstance(data, (bytes, bytearray)):
+        return f"[BYTES: {len(data)} bytes]"
+    elif isinstance(data, memoryview):
+        return f"[BYTES: {len(data.tobytes())} bytes]"
+    elif isinstance(data, (datetime.date, datetime.datetime)):
+        return data.isoformat()
+    elif isinstance(data, Decimal):
+        return str(data)
+    elif hasattr(data, 'tolist') and callable(getattr(data, 'tolist')):
+        try:
+            return sanitize_data(data.tolist())
+        except Exception:
+            return str(data)
     return data
 
 def model_to_dict_sanitized(instance):
@@ -81,12 +99,28 @@ def model_to_dict_sanitized(instance):
             # Sanitize sensitive fields by name
             if any(s in f.name.lower() for s in SENSITIVE_FIELDS):
                 data[f.name] = '********'
+            # Handle BinaryFields explicitly, regardless of runtime wrapper type
+            elif isinstance(f, django_models.BinaryField):
+                try:
+                    if value is None:
+                        data[f.name] = None
+                    elif isinstance(value, memoryview):
+                        data[f.name] = f"[BYTES: {len(value.tobytes())} bytes]"
+                    else:
+                        data[f.name] = f"[BYTES: {len(bytes(value))} bytes]"
+                except Exception:
+                    data[f.name] = "[BINARY DATA]"
             # Handle FileFields
             elif isinstance(f, django_models.FileField):
                 data[f.name] = str(value) if value else None
             # Handle Date/Time
             elif isinstance(value, (datetime.date, datetime.datetime)):
                 data[f.name] = value.isoformat()
+            # Handle bytes
+            elif isinstance(value, (bytes, bytearray)):
+                data[f.name] = f"[BYTES: {len(value)} bytes]"
+            elif isinstance(value, memoryview):
+                data[f.name] = f"[BYTES: {len(value.tobytes())} bytes]"
             # Handle Country objects from django-countries
             elif isinstance(value, Country):
                 data[f.name] = str(value.code) if hasattr(value, 'code') else str(value)
@@ -121,7 +155,10 @@ def get_changes(old_state, new_state):
         new_val = new_state.get(key)
         
         if old_val != new_val:
-            changes[key] = {'from': old_val, 'to': new_val}
+            changes[key] = {
+                'from': sanitize_data(old_val),
+                'to': sanitize_data(new_val)
+            }
             
     return changes
 
@@ -284,7 +321,15 @@ def log_audit(action, instance, old_state=None, new_state=None, status='success'
             audit_data['new_state'] = new_state or model_to_dict_sanitized(instance)
         elif action == 'DELETE':
             audit_data['old_state'] = old_state or model_to_dict_sanitized(instance)
-            
+
+        if 'changes' in audit_data:
+            audit_data['changes'] = sanitize_data(audit_data['changes'])
+        if 'new_state' in audit_data:
+            audit_data['new_state'] = sanitize_data(audit_data['new_state'])
+        if 'old_state' in audit_data:
+            audit_data['old_state'] = sanitize_data(audit_data['old_state'])
+        audit_data['extra'] = sanitize_data(audit_data.get('extra', {}))
+
         AuditLog.objects.create(**audit_data)
         
     except db_utils.OperationalError as e:
@@ -320,7 +365,7 @@ def log_bulk_audit(queryset, action, changes=None, extra=None):
             'model_name': model._meta.model_name,
             'object_pk': 'MULTIPLE',
             'object_repr': f"Bulk {action} on {count} {model._meta.verbose_name_plural}",
-            'changes': changes,
+            'changes': sanitize_data(changes),
             'extra': {
                 'query': str(queryset.query),
                 'count': count,
@@ -331,6 +376,7 @@ def log_bulk_audit(queryset, action, changes=None, extra=None):
         }
         
         _fill_actor_data(audit_data, request)
+        audit_data['extra'] = sanitize_data(audit_data.get('extra', {}))
         AuditLog.objects.create(**audit_data)
         
     except Exception as e:

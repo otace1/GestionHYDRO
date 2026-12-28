@@ -2,321 +2,235 @@
 
 {% block content %}
 <style>
-  :root{
-    --tf-primary:#0d6efd;
-    --tf-success:#198754;
-    --tf-info:#0dcaf0;
-    --tf-warning:#ffc107;
-    --tf-danger:#dc3545;
-    --tf-ink:#111827;
-    --tf-muted:#6b7280;
-    --tf-bd:rgba(0,0,0,.08);
-    --tf-shadow:0 10px 30px rgba(0,0,0,.08);
-    --tf-shadow2:0 14px 60px rgba(0,0,0,.18);
+  .lab-page {
+    --lab-ink: #173844;
+    --lab-muted: #60767f;
+    --lab-line: #d9e3e6;
+    --lab-accent: #147d83;
+    --lab-soft: #edf5f5;
+    width: 100%;
+    padding: 16px 22px 28px;
+    color: var(--lab-ink);
   }
-
-  /* Header mini-hero */
-  .tf-hero{
-    border:1px solid var(--tf-bd);
-    border-radius:14px;
-    background:linear-gradient(135deg, rgba(13,110,253,.12), rgba(25,135,84,.10));
-    box-shadow: var(--tf-shadow);
-    padding:14px 16px;
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:12px;
-    flex-wrap:wrap;
-    margin-bottom:12px;
+  .lab-page .lab-shell { width: 100%; max-width: none; }
+  .lab-page .lab-heading {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+    margin-bottom: 16px;
   }
-  .tf-title{
-    margin:0;
-    font-weight:900;
-    letter-spacing:.2px;
-    color:var(--tf-ink);
-    line-height:1.1;
-    font-size:1.35rem;
+  .lab-page .lab-heading h1 {
+    margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; letter-spacing: -.025em;
   }
-  .tf-sub{ color:var(--tf-muted); margin-top:4px; font-size:.92rem; }
-
-  .btn-pill{
-    border-radius:999px !important;
-    font-weight:800;
-    letter-spacing:.2px;
-    padding:.45rem .9rem;
+  .lab-page .lab-heading p { margin: 0; color: var(--lab-muted); font-size: .88rem; }
+  .lab-page .lab-register {
+    overflow: hidden; width: 100%; background: #fff;
+    border: 1px solid var(--lab-line); border-radius: 8px;
   }
-
-  /* Card wrapper */
-  .tf-card{
-    border:1px solid var(--tf-bd);
-    border-radius:14px;
-    background:#fff;
-    box-shadow: var(--tf-shadow);
-    overflow:hidden;
+  .lab-page .lab-register-heading {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 16px; border-bottom: 1px solid var(--lab-line);
   }
-  .tf-card-header{
-    padding:14px 16px;
-    border-bottom:1px solid var(--tf-bd);
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
-    flex-wrap:wrap;
-    background:#fff;
+  .lab-page .lab-register-heading h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+  .lab-page .lab-register-heading p { margin: 0; color: var(--lab-muted); font-size: .82rem; }
+  .lab-page .lab-filterbar { padding: 13px 16px; background: #f7f9fa; border-bottom: 1px solid var(--lab-line); }
+  .lab-page .lab-filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end; }
+  .lab-page .lab-field { min-width: 0; }
+  .lab-page .lab-field label { display: block; margin: 0 0 4px; color: var(--lab-muted); font-size: .73rem; font-weight: 700; }
+  .lab-page .lab-input {
+    width: 100%; height: 34px; padding: 5px 9px; border: 1px solid #cbd9dd;
+    border-radius: 5px; background: #fff; color: var(--lab-ink); font-size: .82rem;
+    box-shadow: none;
   }
-  .tf-card-left{
-    display:flex; align-items:center; gap:10px; min-width:0;
+  .lab-page .lab-input:focus { border-color: var(--lab-accent); box-shadow: 0 0 0 2px rgba(20,125,131,.14); }
+  .lab-page .lab-actions { display: flex; align-items: center; gap: 7px; margin-top: 11px; }
+  .lab-page .lab-actions .lab-results { margin-left: auto; color: var(--lab-muted); font-size: .78rem; }
+  .lab-page .btn { border-radius: 5px; font-size: .8rem; font-weight: 600; box-shadow: none !important; }
+  .lab-page .btn-primary, .lab-page .btn-success {
+    background: var(--lab-accent); border-color: var(--lab-accent); color: #fff;
   }
-  .tf-icon{
-    width:42px; height:42px; border-radius:12px;
-    display:flex; align-items:center; justify-content:center;
-    background:rgba(13,110,253,.10);
-    color:var(--tf-primary);
-    flex:0 0 auto;
+  .lab-page .btn-primary:hover, .lab-page .btn-success:hover {
+    background: #116d73; border-color: #116d73; color: #fff;
   }
-  .tf-card-titles h3{
-    margin:0;
-    font-weight:900;
-    color:var(--tf-ink);
-    font-size:1.05rem;
+  .lab-page .btn-outline-secondary { color: #48616a; border-color: #bdcdd2; }
+  .lab-page .btn-outline-secondary:hover { background: #edf3f4; color: var(--lab-ink); }
+  .lab-page .lab-actions .btn, .lab-page .lab-heading .btn { min-height: 34px; padding: 6px 12px; }
+  .lab-page :is(a, button, input, select):focus-visible { outline: 2px solid var(--lab-accent); outline-offset: 2px; }
+  .lab-page .lab-table-wrap { position: relative; }
+  .lab-page .table-responsive { width: 100%; overflow-x: auto; }
+  .lab-page .lab-table { width: 100%; min-width: 970px; margin: 0; border: 0; font-size: .8rem; }
+  .lab-page .lab-table th {
+    padding: 9px 10px; border: 0; border-bottom: 1px solid var(--lab-line);
+    background: #f4f7f8; color: #536d76; font-size: .72rem; font-weight: 700;
+    white-space: nowrap; vertical-align: middle;
   }
-  .tf-hint{
-    margin-top:3px;
-    color:var(--tf-muted);
-    font-size:.85rem;
-    max-width:70vw;
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
+  .lab-page .lab-table td {
+    padding: 7px 10px; border: 0; border-bottom: 1px solid #e8eef0;
+    color: var(--lab-ink); vertical-align: middle; white-space: nowrap;
   }
-
-  /* Filterbar */
-  .tf-filterbar{
-    padding: 14px 16px;
-    background: rgba(0,0,0,.02);
-    border-bottom: 1px solid var(--tf-bd);
+  .lab-page .lab-table tbody tr:nth-child(even) { background: #fafcfc; }
+  .lab-page .lab-table tbody tr:hover { background: var(--lab-soft); }
+  .lab-page .lab-table .lab-receive { padding: 4px 9px; background: #e1f0f0; border: 1px solid #b6d9d9; color: #116c72; }
+  .lab-page .lab-table .lab-receive:hover { background: var(--lab-accent); border-color: var(--lab-accent); color: #fff; }
+  .lab-page .lab-empty { padding: 26px 14px; text-align: center; color: var(--lab-muted); white-space: normal; }
+  .lab-page .lab-empty strong { display: block; margin-bottom: 3px; color: var(--lab-ink); font-size: .9rem; }
+  .lab-page .lab-pagination {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 16px;
   }
-  .tf-filter-grid{
-    display:grid;
-    grid-template-columns: repeat(12, 1fr);
-    gap:12px;
-    align-items:end;
+  .lab-page .lab-pagination .btn { min-height: 30px; padding: 4px 10px; }
+  .lab-page .loadbar { display: none; position: absolute; inset: 0 0 auto; height: 3px; background: #dceeee; overflow: hidden; z-index: 2; }
+  .lab-page .loadbar:before {
+    content: ''; position: absolute; left: -35%; width: 35%; height: 100%;
+    background: var(--lab-accent); animation: lab-load 1s linear infinite;
   }
-  .tf-field{ grid-column: span 3; }
-  .tf-field label{
-    font-size:.78rem; font-weight:800; color:var(--tf-muted); margin-bottom:6px; display:block;
+  @keyframes lab-load { to { transform: translateX(400%); } }
+  .lab-result-modal .modal-content { overflow: hidden; border: 1px solid var(--lab-line); border-radius: 8px; box-shadow: 0 18px 48px rgba(23,56,68,.14); color: var(--lab-ink); }
+  .lab-result-modal .modal-header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--lab-line); }
+  .lab-result-modal .modal-title { margin: 0; font-size: 1rem; font-weight: 700; }
+  .lab-result-modal .result-modal__subtitle { color: var(--lab-muted); font-size: .8rem; }
+  .lab-result-modal .result-modal__icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: 32px; height: 32px; border-radius: 5px; background: var(--lab-soft); color: var(--lab-accent);
   }
-  .tf-input{
-    border-radius:12px !important;
-    border:1px solid rgba(0,0,0,.14) !important;
-    box-shadow:none !important;
+  .lab-result-modal .rm-danger .result-modal__icon { background: #fbecec; color: #b93c3c; }
+  .lab-result-modal .modal-header .close { margin: -8px -6px -8px auto; padding: 8px; color: var(--lab-muted); opacity: 1; }
+  .lab-result-modal .modal-body { padding: 16px 18px; font-size: .87rem; }
+  .lab-result-modal .modal-footer { padding: 11px 18px; border-top: 1px solid var(--lab-line); background: #f7f9fa; }
+  .lab-result-modal .modal-footer .btn { padding: 5px 12px; border-radius: 5px; font-size: .82rem; }
+  .lab-result-modal .success-card { padding: 12px; border: 1px solid #b6d9d9; border-radius: 6px; background: var(--lab-soft); }
+  .lab-result-modal .code-box { margin-top: 10px; }
+  .lab-result-modal .code-label { color: var(--lab-muted); font-size: .75rem; }
+  .lab-result-modal .code-badge { display: inline-block; margin-top: 3px; padding: 4px 8px; border-radius: 4px; background: #fff; color: #116c72; font-weight: 700; }
+  @media (max-width: 900px) { .lab-page .lab-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 600px) {
+    .lab-page { padding: 14px 12px 24px; }
+    .lab-page .lab-heading { align-items: flex-start; }
+    .lab-page .lab-heading h1 { font-size: 1.35rem; }
+    .lab-page .lab-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lab-page .lab-field:first-child, .lab-page .lab-field:last-child { grid-column: 1 / -1; }
+    .lab-page .lab-filterbar { padding: 12px; }
+    .lab-page .lab-actions { flex-wrap: wrap; }
+    .lab-page .lab-actions .lab-results { width: 100%; margin-left: 0; }
+    .lab-page .lab-pagination { padding: 10px 12px; }
   }
-  .tf-actions{ grid-column: span 12; display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-top:4px; }
-
-  @media (max-width: 992px){ .tf-field{ grid-column: span 6; } }
-  @media (max-width: 576px){ .tf-field{ grid-column: span 12; } }
-
-  /* Loadbar */
-  .table-wrap{ position:relative; }
-  .loadbar{
-    display:none;
-    position:absolute; left:0; right:0; top:0; height:3px;
-    background:rgba(13,110,253,.15);
-    overflow:hidden; z-index:10;
-  }
-  .loadbar:before{
-    content:""; position:absolute; left:-35%; width:35%; top:0; bottom:0;
-    background:linear-gradient(90deg, transparent, rgba(13,110,253,.55), transparent);
-    animation: loadbar 1.05s ease-in-out infinite;
-  }
-  @keyframes loadbar{ 0%{ transform:translateX(0);} 100%{ transform:translateX(400%);} }
-
-  /* Table */
-  .tf-table thead th{
-    white-space:nowrap; font-weight:900; letter-spacing:.25px; font-size:.80rem;
-    background:rgba(0,0,0,.02);
-  }
-  .tf-table tbody td{ vertical-align:middle; }
-
-  .tf-empty{ padding:30px; text-align:center; color:var(--tf-muted); }
-
-  /* Result Modal */
-  .result-modal{ border:0; border-radius:16px; overflow:hidden; box-shadow: var(--tf-shadow2); }
-  .result-modal__header{ border:0; padding:18px; display:flex; align-items:flex-start; gap:14px; background:#fff; }
-  .result-modal__icon{
-    width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center;
-    background:rgba(13,110,253,.10); color:var(--tf-primary);
-  }
-  .result-modal__titles h5{ font-weight:900; color:var(--tf-ink); margin:0; }
-  .result-modal__subtitle{ margin-top:4px; color:var(--tf-muted); font-size:.88rem; }
-  .rm-success .result-modal__icon{ background:rgba(25,135,84,.10); color:var(--tf-success); }
-  .rm-danger .result-modal__icon{ background:rgba(220,53,69,.10); color:var(--tf-danger); }
-
-  .success-card{ border:1px solid rgba(25,135,84,.15); background:rgba(25,135,84,.04); border-radius:14px; padding:14px; }
-  .code-box{ margin-top:12px; border-radius:12px; border:1px solid rgba(25,135,84,.20); background:#fff; padding:12px; display:flex; align-items:center; justify-content:space-between; }
-  .code-label{ font-size:.75rem; color:var(--tf-muted); margin-bottom:4px; }
-  .code-badge{ display:inline-block; padding:.4rem .8rem; border-radius:999px; background:rgba(25,135,84,.10); color:#0f5132; font-weight:900; }
+  @media (prefers-reduced-motion: reduce) { .lab-page .loadbar:before { animation: none; } }
 </style>
 
-<div class="content-header">
-  <div class="container-fluid">
-    <div class="tf-hero">
+<section class="content lab-page">
+  <div class="lab-shell">
+    <header class="lab-heading">
       <div>
-        <h1 class="tf-title">Réception d’échantillons</h1>
-        <div class="tf-sub">Laboratoire • Contrôle des Hydrocarbures</div>
+        <h1>Réception d’échantillons</h1>
+        <p>Suivi des échantillons transmis au laboratoire</p>
       </div>
-      <div class="d-flex align-items-center" style="gap:.5rem; flex-wrap:wrap;">
-        <ol class="breadcrumb mb-0" style="background:transparent; padding:0;">
-          <li class="breadcrumb-item"><a href="#">Accueil</a></li>
-          <li class="breadcrumb-item active">Laboratoire</li>
-          <li class="breadcrumb-item active">Réception</li>
-        </ol>
-        <a class="btn btn-success btn-pill" href="{% url 'receptionRapports' %}">
-          <i class="fas fa-file-alt mr-1"></i> Rapports
-        </a>
-      </div>
-    </div>
-  </div>
-</div>
+      <a class="btn btn-primary" href="{% url 'receptionRapports' %}">
+        <i class="fas fa-file-alt mr-1" aria-hidden="true"></i> Rapports de réception
+      </a>
+    </header>
 
-<section class="content">
-  <div class="container-fluid">
-
-    <div class="tf-card">
-      <div class="tf-card-header">
-        <div class="tf-card-left">
-          <div class="tf-icon"><i class="fas fa-vials"></i></div>
-          <div class="tf-card-titles">
-            <h3>Échantillons à réceptionner</h3>
-            <div class="tf-hint">Filtrez puis cliquez sur <b>Réception</b> pour générer le code labo.</div>
-          </div>
-        </div>
-
-        <button class="btn btn-outline-primary btn-pill" type="button"
-                data-toggle="collapse" data-target="#filtersCollapse"
-                aria-expanded="true">
-          <i class="fas fa-filter mr-1"></i> Filtres
-        </button>
-      </div>
-
-      <div class="collapse show" id="filtersCollapse">
-        <div class="tf-filterbar">
-          <form id="filtersForm" autocomplete="off">
-            <div class="tf-filter-grid">
-              <div class="tf-field">
-                <label for="entrepot">Entrepôt</label>
-                <select class="form-control tf-input" id="entrepot" name="entrepot_id">
-                  <option value="all">Tous</option>
-                  {% if entrepots %}
-                    {% for e in entrepots %}
-                      <option value="{{ e.identrepot }}">{{ e.nomentrepot }}</option>
-                    {% endfor %}
-                  {% endif %}
-                </select>
-              </div>
-
-              <div class="tf-field">
-                <label for="num_dossier">Num. dossier</label>
-                <input class="form-control tf-input" id="num_dossier" name="num_dossier" placeholder="Ex: 2025/..">
-              </div>
-
-              <div class="tf-field">
-                <label for="num_re">Num. RE</label>
-                <input class="form-control tf-input" id="num_re" name="num_re" placeholder="Ex: RE-...">
-              </div>
-
-              <div class="tf-field">
-                <label for="immatriculation">Immatriculation</label>
-                <input class="form-control tf-input" id="immatriculation" name="immatriculation" placeholder="Ex: 1234AB">
-              </div>
-
-{#              <div class="tf-field">#}
-{#                <label for="filter_f">Filtre Rapide (Immat, Dossier, Décl.)</label>#}
-{#                <input class="form-control tf-input" id="filter_f" name="f" placeholder="Exact match">#}
-{#              </div>#}
-
-              <div class="tf-field">
-                <label for="qrcode">QR Code</label>
-                <input class="form-control tf-input" id="qrcode" name="qrcode" placeholder="Scanner le code">
-              </div>
-
-              <div class="tf-actions">
-                <button id="btnSearch" class="btn btn-primary btn-pill" type="submit">
-                  <i class="fas fa-search mr-1"></i> Rechercher
-                </button>
-
-                <button id="btnReset" class="btn btn-outline-secondary btn-pill" type="button">
-                  <i class="fas fa-eraser mr-1"></i> Réinitialiser
-                </button>
-
-                <div class="ml-auto d-flex align-items-center" style="gap:.5rem;">
-                  <span class="text-muted small" id="resultCount">Appliquez un filtre</span>
-                  <select id="pageSize" class="form-control tf-input" style="width:110px;">
-                    <option value="10" selected>10 / page</option>
-                    <option value="25">25 / page</option>
-                    <option value="50">50 / page</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </form>
+    <div class="lab-register">
+      <div class="lab-register-heading">
+        <div>
+          <h2>Échantillons à réceptionner</h2>
+          <p>Filtrez les dossiers, puis réceptionnez l’échantillon concerné.</p>
         </div>
       </div>
 
-      <div class="card-body p-0">
-        <div class="table-wrap">
-          <div class="loadbar" id="loadbar"></div>
-          <div class="table-responsive">
-            <table class="table table-hover tf-table mb-0">
-              <thead>
-                <tr>
-                  <th>DATE ENTREE</th>
-                  <th>DATE ECHANT</th>
-                  <th>ENTREPOT</th>
-                  <th>PRODUIT</th>
-                  <th>IMMATRICULATION</th>
-                  <th>NUM. DOSSIER</th>
-                  <th>NUM. RE</th>
-                  <th style="width:150px;">ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody id="samplesBody">
-                <tr><td colspan="8" class="tf-empty">Appliquez un filtre pour charger les données.</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="p-3 d-flex align-items-center justify-content-between flex-wrap" style="gap:.5rem;">
-            <div class="text-muted small" id="pageInfo">—</div>
-            <div class="btn-group">
-              <button id="btnPrev" class="btn btn-outline-secondary btn-pill" type="button" disabled>Précédent</button>
-              <button id="btnNext" class="btn btn-outline-secondary btn-pill" type="button" disabled>Suivant</button>
+      <div class="lab-filterbar">
+        <form id="filtersForm" autocomplete="off" role="search">
+          <div class="lab-filter-grid">
+            <div class="lab-field">
+              <label for="entrepot">Entrepôt</label>
+              <select class="form-control lab-input" id="entrepot" name="entrepot_id">
+                <option value="all">Tous les entrepôts</option>
+                {% if entrepots %}
+                  {% for e in entrepots %}
+                    <option value="{{ e.identrepot }}">{{ e.nomentrepot }}</option>
+                  {% endfor %}
+                {% endif %}
+              </select>
             </div>
+            <div class="lab-field">
+              <label for="num_dossier">N° de dossier</label>
+              <input class="form-control lab-input" id="num_dossier" name="num_dossier" placeholder="Numéro de dossier">
+            </div>
+            <div class="lab-field">
+              <label for="num_re">N° de rapport RE</label>
+              <input class="form-control lab-input" id="num_re" name="num_re" placeholder="Numéro RE">
+            </div>
+            <div class="lab-field">
+              <label for="immatriculation">Immatriculation</label>
+              <input class="form-control lab-input" id="immatriculation" name="immatriculation" placeholder="Plaque du véhicule">
+            </div>
+            <div class="lab-field">
+              <label for="qrcode">Code QR</label>
+              <input class="form-control lab-input" id="qrcode" name="qrcode" placeholder="Scanner ou saisir le code">
+            </div>
+          </div>
+          <div class="lab-actions">
+            <button id="btnSearch" class="btn btn-primary" type="submit">
+              <i class="fas fa-search mr-1" aria-hidden="true"></i> Rechercher
+            </button>
+            <button id="btnReset" class="btn btn-outline-secondary" type="button">Effacer les filtres</button>
+            <span class="lab-results" id="resultCount" aria-live="polite">Appliquez un filtre</span>
+            <label class="sr-only" for="pageSize">Résultats par page</label>
+            <select id="pageSize" class="form-control lab-input" style="width: 105px;">
+              <option value="10" selected>10 / page</option>
+              <option value="25">25 / page</option>
+              <option value="50">50 / page</option>
+            </select>
+          </div>
+        </form>
+      </div>
+
+      <div class="lab-table-wrap">
+        <div class="loadbar" id="loadbar"></div>
+        <div class="table-responsive">
+          <table class="table lab-table">
+            <thead>
+              <tr>
+                <th scope="col">Date d’entrée</th>
+                <th scope="col">Échantillonnage</th>
+                <th scope="col">Entrepôt</th>
+                <th scope="col">Produit</th>
+                <th scope="col">Immatriculation</th>
+                <th scope="col">N° de dossier</th>
+                <th scope="col">N° RE</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody id="samplesBody">
+              <tr><td colspan="8" class="lab-empty">Appliquez un filtre pour afficher les échantillons.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="lab-pagination">
+          <div class="text-muted small" id="pageInfo">—</div>
+          <div class="btn-group" role="group" aria-label="Pagination">
+            <button id="btnPrev" class="btn btn-outline-secondary" type="button" disabled>Précédent</button>
+            <button id="btnNext" class="btn btn-outline-secondary" type="button" disabled>Suivant</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- RESULT MODAL -->
-    <div class="modal fade" id="result-modal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal fade lab-result-modal" id="result-modal" tabindex="-1" role="dialog" aria-labelledby="result-modal-title" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered" role="document">
-        <div class="modal-content result-modal" id="result-modal-content">
-          <div class="modal-header result-modal__header">
-            <div class="result-modal__icon"><i id="result-modal-icon" class="fas fa-info-circle"></i></div>
-            <div class="result-modal__titles">
+        <div class="modal-content" id="result-modal-content">
+          <div class="modal-header">
+            <div class="result-modal__icon"><i id="result-modal-icon" class="fas fa-info-circle" aria-hidden="true"></i></div>
+            <div>
               <h5 class="modal-title" id="result-modal-title">Information</h5>
               <div class="result-modal__subtitle" id="result-modal-subtitle">Message</div>
             </div>
-            <button type="button" class="close" data-dismiss="modal" style="opacity:.75;">&times;</button>
+            <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
           </div>
           <div class="modal-body" id="result-modal-body"></div>
-          <div class="modal-footer result-modal__footer" id="result-modal-footer">
-            <button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Fermer</button>
+          <div class="modal-footer" id="result-modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Fermer</button>
           </div>
         </div>
       </div>
     </div>
-
   </div>
 </section>
 {% endblock %}
@@ -373,18 +287,18 @@
       $icon.attr('class','fas fa-check');
       $sub.text("Opération effectuée avec succès.");
       $body.html(bodyHtml || 'OK.');
-      $footer.html(`<button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Fermer</button>`);
+      $footer.html(`<button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Fermer</button>`);
     }else if(isError){
       $content.addClass('rm-danger');
       $icon.attr('class','fas fa-triangle-exclamation');
       $sub.text("Une erreur est survenue. Veuillez réessayer.");
       $body.html(bodyHtml || 'Erreur.');
-      $footer.html(`<button type="button" class="btn btn-danger btn-pill" data-dismiss="modal">Fermer</button>`);
+      $footer.html(`<button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Fermer</button>`);
     }else{
       $icon.attr('class','fas fa-info-circle');
       $sub.text("Information");
       $body.html(bodyHtml || '');
-      $footer.html(`<button type="button" class="btn btn-light btn-pill" data-dismiss="modal">Fermer</button>`);
+      $footer.html(`<button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Fermer</button>`);
     }
     $m.modal('show');
   }
@@ -420,9 +334,8 @@
     elBody.innerHTML = `
       <tr>
         <td colspan="8">
-          <div class="tf-empty" style="border:1px dashed var(--tf-border); border-radius:12px;">
-            <i class="fas fa-inbox fa-2x mb-2" style="color:rgba(15,23,42,.25)"></i>
-            <div style="font-weight:900; color:var(--tf-dark);">${escapeHtml(title)}</div>
+          <div class="lab-empty">
+            <strong>${escapeHtml(title)}</strong>
             <div>${escapeHtml(subtitle)}</div>
           </div>
         </td>
@@ -453,9 +366,9 @@
         <td>${escapeHtml(r["entrepot_echantillon__numrappechauto"] || '')}</td>
         <td>
           <button type="button"
-                  class="btn btn-warning btn-sm btn-pill tf-action-btn js-reception"
+                  class="btn lab-receive js-reception"
                   data-id="${escapeHtml(r.idcargaison)}">
-            <i class="fas fa-inbox mr-1"></i> Réception
+            <i class="fas fa-inbox mr-1" aria-hidden="true"></i> Réceptionner
           </button>
         </td>
       </tr>
@@ -549,7 +462,6 @@
     document.getElementById('num_re').value = '';
     document.getElementById('immatriculation').value = '';
     document.getElementById('qrcode').value = '';
-    document.getElementById('filter_f').value = '';
     lastQueryPayload = null;
     currentPage = 1;
     loadPage(currentPage);

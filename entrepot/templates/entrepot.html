@@ -5,7 +5,175 @@
 
 {% block content %}
 <style>
-  #meter-after .form-actions { display: none; }
+  .warehouse-page {
+    --warehouse-ink: #173844;
+    --warehouse-muted: #60767f;
+    --warehouse-border: #d9e3e6;
+    --warehouse-teal: #147d83;
+    width: 100%;
+    padding: 20px 22px 28px;
+    color: var(--warehouse-ink);
+  }
+  .warehouse-page .warehouse-shell { width: 100%; max-width: none; }
+  .warehouse-heading { margin-bottom: 16px; }
+  .warehouse-heading h1 { margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; letter-spacing: -.025em; }
+  .warehouse-heading p { margin: 0; color: var(--warehouse-muted); font-size: .88rem; }
+  .warehouse-summary {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 18px; overflow: hidden; background: #fff;
+    border: 1px solid var(--warehouse-border); border-radius: 8px;
+  }
+  .warehouse-stat { min-width: 0; padding: 12px 16px; border-right: 1px solid var(--warehouse-border); }
+  .warehouse-stat:last-child { border-right: 0; }
+  .warehouse-stat:first-child { background: #edf5f5; }
+  .warehouse-stat span { display: block; color: var(--warehouse-muted); font-size: .77rem; font-weight: 600; }
+  .warehouse-stat strong { display: block; margin-top: 2px; font-size: 1.35rem; line-height: 1.2; font-weight: 700; }
+  .warehouse-register { overflow: hidden; background: #fff; border: 1px solid var(--warehouse-border); border-radius: 8px; }
+  .warehouse-register-heading { padding: 14px 16px 10px; }
+  .warehouse-register-heading h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+  .warehouse-register-heading p { margin: 0; color: var(--warehouse-muted); font-size: .82rem; }
+  .warehouse-tabs {
+    display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; margin: 0;
+    padding: 0 12px; border-bottom: 1px solid var(--warehouse-border); scrollbar-width: thin;
+  }
+  .warehouse-tabs .nav-item { flex: none; }
+  .warehouse-tabs .nav-link {
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    padding: 9px 11px; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+    color: var(--warehouse-muted); font-size: .82rem; font-weight: 600;
+  }
+  .warehouse-tabs .nav-link:hover { color: var(--warehouse-teal); background: #f4f8f8; border-color: transparent; }
+  .warehouse-tabs .nav-link.active,
+  .warehouse-tabs .nav-link.active:hover { color: var(--warehouse-teal); background: transparent; border-color: var(--warehouse-teal); }
+  .warehouse-tabs .badge {
+    margin-left: 1px; padding: 3px 6px; border-radius: 5px;
+    background: #edf2f3; color: var(--warehouse-ink); font-size: .7rem; font-weight: 700;
+  }
+  .warehouse-tabs .nav-link.active .badge { background: #e1f0f0; color: #116c72; }
+  .warehouse-toolbar {
+    display: grid; grid-template-columns: minmax(170px, 1fr) minmax(240px, 1.4fr) auto;
+    gap: 10px; align-items: end; padding: 13px 16px; border-bottom: 1px solid var(--warehouse-border);
+  }
+  .warehouse-field { min-width: 0; margin: 0; }
+  .warehouse-field label { display: block; margin-bottom: 4px; color: var(--warehouse-muted); font-size: .73rem; font-weight: 700; }
+  .warehouse-field .form-control { height: 34px; border-color: #ccd9dd; border-radius: 5px; font-size: .82rem; }
+  .warehouse-field .form-control:focus { border-color: var(--warehouse-teal); box-shadow: 0 0 0 2px rgba(20,125,131,.13); }
+  .warehouse-toolbar-actions { display: flex; gap: 7px; }
+  .warehouse-toolbar-actions .btn { height: 34px; padding: 6px 12px; border-radius: 5px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+  .warehouse-page .btn-primary { background: var(--warehouse-teal); border-color: var(--warehouse-teal); }
+  .warehouse-page .btn-primary:hover { background: #116d73; border-color: #116d73; }
+  .warehouse-page .btn-outline-secondary { color: #48616a; border-color: #bdcdd2; }
+  .warehouse-page .btn-outline-secondary:hover { background: #edf3f4; color: var(--warehouse-ink); }
+  .warehouse-page a:focus-visible, .warehouse-page button:focus-visible { outline: 2px solid var(--warehouse-teal); outline-offset: 2px; }
+  .warehouse-table-scroll { width: 100%; overflow-x: auto; }
+  .warehouse-table-scroll table { width: 100%; min-width: 980px; margin: 0; border: 0; font-size: .8rem; }
+  .warehouse-table-scroll .table th {
+    padding: 9px 10px; border: 0; border-bottom: 1px solid var(--warehouse-border);
+    background: #f4f7f8; color: #536d76; font-size: .72rem; font-weight: 700;
+    white-space: nowrap; vertical-align: middle;
+  }
+  .warehouse-table-scroll .table th a { color: inherit; }
+  .warehouse-table-scroll .table td {
+    padding: 7px 10px; border: 0; border-bottom: 1px solid #e8eef0;
+    color: var(--warehouse-ink); vertical-align: middle; white-space: nowrap;
+  }
+  .warehouse-table-scroll .table-striped tbody tr:nth-of-type(odd) { background: #fff; }
+  .warehouse-table-scroll .table-striped tbody tr:nth-of-type(even) { background: #fafcfc; }
+  .warehouse-table-scroll .table tbody tr:hover { background: #eef6f6; }
+  .warehouse-table-scroll .table .btn { padding: 4px 8px; border-radius: 4px; font-size: .72rem; font-weight: 600; white-space: nowrap; box-shadow: none !important; }
+  .warehouse-table-scroll .table .btn-info,
+  .warehouse-table-scroll .table .btn-success { background: var(--warehouse-teal); border-color: var(--warehouse-teal); color: #fff; }
+  .warehouse-table-scroll .table .btn-info:hover,
+  .warehouse-table-scroll .table .btn-success:hover { background: #116d73; border-color: #116d73; }
+  .warehouse-page .pagination { gap: 4px; margin: 12px 16px !important; justify-content: flex-end; }
+  .warehouse-page .pagination .page-link { min-width: 30px; padding: 4px 8px; border: 1px solid var(--warehouse-border); border-radius: 4px; color: var(--warehouse-ink); font-size: .78rem; text-align: center; }
+  .warehouse-page .pagination .active .page-link { background: var(--warehouse-teal); border-color: var(--warehouse-teal); color: #fff; }
+  @media (max-width: 900px) {
+    .warehouse-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .warehouse-stat:nth-child(2) { border-right: 0; }
+    .warehouse-stat:nth-child(-n+2) { border-bottom: 1px solid var(--warehouse-border); }
+    .warehouse-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .warehouse-toolbar-actions { grid-column: 1 / -1; }
+  }
+  @media (max-width: 600px) {
+    .warehouse-page { padding: 14px 12px 24px; }
+    .warehouse-summary { margin-bottom: 14px; }
+    .warehouse-stat { padding: 10px 12px; }
+    .warehouse-stat strong { font-size: 1.2rem; }
+    .warehouse-toolbar { grid-template-columns: 1fr; padding: 12px; }
+    .warehouse-toolbar-actions { grid-column: auto; }
+    .warehouse-toolbar-actions .btn { flex: 1; }
+    .warehouse-page .pagination { max-width: calc(100% - 24px); margin: 10px 12px !important; overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; padding-bottom: 4px; }
+    .warehouse-page .pagination .page-item { flex: none; }
+  }
+
+  .warehouse-modal .modal-dialog { max-width: min(760px, calc(100vw - 24px)); }
+  .warehouse-modal.warehouse-modal-wide .modal-dialog { max-width: min(1120px, calc(100vw - 24px)); }
+  .warehouse-modal.warehouse-modal-small .modal-dialog { max-width: min(540px, calc(100vw - 24px)); }
+  .warehouse-modal .modal-content { overflow: hidden; border: 1px solid #d9e3e6 !important; border-radius: 8px !important; box-shadow: 0 18px 48px rgba(23,56,68,.14) !important; color: #173844; }
+  .warehouse-modal .modal-header { min-height: 56px; align-items: center; padding: 13px 18px !important; border-bottom: 1px solid #d9e3e6 !important; background: #fff !important; color: #173844 !important; }
+  .warehouse-modal .modal-header .modal-title { margin: 0; font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+  .warehouse-modal .modal-header .modal-title i { color: #147d83; }
+  .warehouse-modal .modal-header .close { margin: -8px -6px -8px auto; padding: 8px; color: #60767f !important; opacity: 1; font-size: 1.4rem; }
+  .warehouse-modal .modal-header .close:hover { color: #173844 !important; }
+  .warehouse-modal .modal-body { padding: 18px !important; }
+  .warehouse-modal .modal-footer { gap: 8px; padding: 12px 18px !important; border-top: 1px solid #d9e3e6 !important; background: #f7f9fa !important; }
+  .warehouse-modal .modal-footer .btn,
+  .warehouse-modal .form-actions .btn { min-height: 34px; padding: 6px 12px !important; border-radius: 5px; font-size: .82rem; font-weight: 600; box-shadow: none !important; }
+  .warehouse-modal .btn-primary,
+  .warehouse-modal .btn-success,
+  .warehouse-modal .btn-warning,
+  .warehouse-modal .btn-outline-primary { background: #147d83; border-color: #147d83; color: #fff; }
+  .warehouse-modal .btn-primary:hover,
+  .warehouse-modal .btn-success:hover,
+  .warehouse-modal .btn-warning:hover,
+  .warehouse-modal .btn-outline-primary:hover { background: #116d73; border-color: #116d73; color: #fff; }
+  .warehouse-modal .btn-outline-secondary { color: #48616a; border-color: #bdcdd2; }
+  .warehouse-modal .btn-outline-secondary:hover { background: #edf3f4; color: #173844; }
+  .warehouse-modal .text-primary { color: #147d83 !important; }
+  .warehouse-modal .badge-info { background: #e1f0f0; color: #116c72; }
+  .warehouse-modal .custom-control-input:checked ~ .custom-control-label::before { border-color: #147d83; background: #147d83; }
+  .warehouse-modal :is(button, input, select, textarea, a):focus-visible { outline: 2px solid #147d83; outline-offset: 2px; }
+  .warehouse-modal .form-group { margin-bottom: 12px; }
+  .warehouse-modal .warehouse-crispy-actions { display: none; }
+  .warehouse-modal .warehouse-appurement-actions { margin: 8px -18px -18px; padding: 12px 18px; border-top: 1px solid #d9e3e6; background: #f7f9fa; text-align: right; }
+  .warehouse-modal .warehouse-appurement-actions .btn { margin-left: 7px; }
+  .warehouse-modal label { margin-bottom: 4px; color: #4b6570; font-size: .78rem; font-weight: 700; }
+  .warehouse-modal .form-control { min-height: 34px; padding: 5px 9px; border: 1px solid #cbd9dd; border-radius: 5px; color: #173844; font-size: .84rem; }
+  .warehouse-modal .form-control:focus { border-color: #147d83; box-shadow: 0 0 0 2px rgba(20,125,131,.14); }
+  .warehouse-modal .card { border: 1px solid #d9e3e6 !important; border-radius: 6px; background: #fff !important; box-shadow: none !important; }
+  .warehouse-modal .card-body { padding: 14px; }
+  .warehouse-modal .alert { border-radius: 6px; font-size: .83rem; }
+  .warehouse-modal .wizard-table-container { border-color: #d9e3e6; background: #fff; }
+  .warehouse-modal .wizard-table-container th { padding: 8px; background: #f4f7f8; color: #536d76; border-bottom: 1px solid #d9e3e6; font-size: .74rem; }
+  .warehouse-modal .wizard-table-container td { padding: 7px 8px; border-top: 1px solid #edf1f2; }
+  .warehouse-modal .step-icon { width: 28px; height: 28px; line-height: 28px; background: #e5ecee; color: #60767f; font-size: .78rem; }
+  .warehouse-modal .step-item:not(:last-child):after { top: 13px; background: #d9e3e6; }
+  .warehouse-modal .step-item.active .step-icon,
+  .warehouse-modal .step-item.completed .step-icon { background: #147d83; color: #fff; }
+  .warehouse-modal .step-item.active .step-label,
+  .warehouse-modal .step-item.completed .step-label { color: #147d83; }
+  .warehouse-modal .step-item.completed:after { background: #147d83; }
+  .warehouse-modal .progress { border-radius: 4px; background: #e8eff0; }
+  .warehouse-modal .progress-bar { background: #147d83 !important; }
+  .warehouse-modal #sampling-step-progress .progress { height: 10px !important; }
+  .warehouse-modal #sampling-result .display-4,
+  .warehouse-modal #insp-success .display-4 { font-size: 2rem; }
+  .warehouse-modal #insp-res-summary .card-body { padding: 9px 11px !important; }
+  .warehouse-modal #insp-wizard-nav { padding: 15px 18px 10px !important; }
+  .warehouse-modal #insp-wizard-body { min-height: 280px !important; max-height: 65vh !important; }
+  .warehouse-modal .insp-step-container { padding: 18px !important; }
+  .warehouse-modal .insp-step-container h5 { margin-bottom: 12px !important; font-size: 1rem; }
+  .warehouse-modal #insp-summ-header { background: #f4f7f8 !important; color: #4b6570; }
+  .warehouse-modal .display-4 { font-size: 2.5rem; color: #147d83 !important; }
+  .warehouse-modal #sampling-result .alert-info { background: #edf5f5; color: #176e73; }
+  @media (max-width: 600px) {
+    .warehouse-modal .modal-dialog { margin: 12px auto; }
+    .warehouse-modal .modal-body { padding: 14px !important; }
+    .warehouse-modal .modal-footer { flex-wrap: wrap; }
+    .warehouse-modal .modal-footer .btn { flex: 1; white-space: normal; }
+    .warehouse-modal .step-label { font-size: .66rem; }
+  }
 
   /* Wizard Steps Nav */
   .wizard-steps-nav { counter-reset: step; }
@@ -31,176 +199,80 @@
   .btn-remove-row { color: #dc3545; cursor: pointer; transition: opacity .2s; }
   .btn-remove-row:hover { opacity: .7; }
 </style>
-<section class="content">
-  <div class="container-fluid">
+<section class="content warehouse-page">
+  <div class="warehouse-shell">
+    <header class="warehouse-heading">
+      <h1>{% trans "Opérations Entrepôt" %}</h1>
+      <p>{% trans "Suivi des cargaisons, de l'échantillonnage au déchargement" %}</p>
+    </header>
 
-    <!-- ================= PAGE HEADER ================= -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <div>
-        <h1 class="h4 mb-0 font-weight-bold">
-          <i class="fas fa-warehouse mr-2"></i>
-          {% trans "Opérations Entrepôt" %}
-        </h1>
-        <small class="text-muted">
-          {% trans "Gestion opérationnelle des cargaisons et échantillonnage" %}
-        </small>
-      </div>
+    <div class="warehouse-summary" aria-label="{% trans 'Résumé des opérations' %}">
+      <div class="warehouse-stat"><span>{% trans "Cargaisons du jour" %}</span><strong>{{ stats.today|default_if_none:"0" }}</strong></div>
+      <div class="warehouse-stat"><span>{% trans "Échantillonnées" %}</span><strong>{{ stats.sampled|default_if_none:"0" }}</strong></div>
+      <div class="warehouse-stat"><span>{% trans "En attente" %}</span><strong>{{ stats.pending|default_if_none:"0" }}</strong></div>
+      <div class="warehouse-stat"><span>{% trans "Alertes" %}</span><strong>{{ stats.alerts|default:"0" }}</strong></div>
     </div>
 
-    <!-- ================= KPI ROW ================= -->
-    <div class="row mb-4">
-      <div class="col-md-3">
-        <div class="card shadow-sm border-left-primary">
-          <div class="card-body">
-            <small class="text-muted text-uppercase">{% trans "Cargaisons du jour" %}</small>
-            <h4 class="font-weight-bold mb-0">{{ stats.today|default:"—" }}</h4>
-          </div>
-        </div>
+    <div class="warehouse-register">
+      <div class="warehouse-register-heading">
+        <h2>{% trans "Registre des cargaisons" %}</h2>
+        <p>{% trans "Choisissez une étape pour consulter et traiter les dossiers." %}</p>
       </div>
-
-      <div class="col-md-3">
-        <div class="card shadow-sm border-left-success">
-          <div class="card-body">
-            <small class="text-muted text-uppercase">{% trans "Échantillonnées" %}</small>
-            <h4 class="font-weight-bold mb-0">{{ stats.sampled|default:"—" }}</h4>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-md-3">
-        <div class="card shadow-sm border-left-warning">
-          <div class="card-body">
-            <small class="text-muted text-uppercase">{% trans "En attente" %}</small>
-            <h4 class="font-weight-bold mb-0">{{ stats.pending|default:"—" }}</h4>
-          </div>
-        </div>
-      </div>
-
-      <div class="col-md-3">
-        <div class="card shadow-sm border-left-danger">
-          <div class="card-body">
-            <small class="text-muted text-uppercase">{% trans "Alertes" %}</small>
-            <h4 class="font-weight-bold mb-0">{{ stats.alerts|default:"0" }}</h4>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ================= MAIN CARD ================= -->
-    <div class="card shadow-sm mb-4">
-      <div class="card-header bg-white border-bottom">
-        <ul class="nav nav-tabs card-header-tabs" id="entrepotTabs" role="tablist">
+      <nav aria-label="{% trans 'Étapes des cargaisons' %}">
+        <ul class="nav nav-tabs warehouse-tabs" id="entrepotTabs">
           <li class="nav-item">
-            <a class="nav-link active" data-toggle="tab" href="#pending">
-              <i class="fas fa-clock mr-1"></i>
+            <a class="nav-link {% if active_tab == 'pending' %}active{% endif %}" href="?tab=pending{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'pending' %}aria-current="page"{% endif %}>
               {% trans "En attente d'échantillonnage" %}
-              <span class="badge badge-primary ml-1">{{ stats.pending }}</span>
+              <span class="badge">{{ stats.pending|default:"0" }}</span>
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" data-toggle="tab" href="#to_inspect">
-              <i class="fas fa-search mr-1"></i>
+            <a class="nav-link {% if active_tab == 'to_inspect' %}active{% endif %}" href="?tab=to_inspect{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'to_inspect' %}aria-current="page"{% endif %}>
               {% trans "En attente d'inspection" %}
-              <span class="badge badge-warning ml-1">{{ stats.to_inspect }}</span>
+              <span class="badge">{{ stats.to_inspect|default:"0" }}</span>
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" data-toggle="tab" href="#inspected">
-              <i class="fas fa-search-plus mr-1"></i>
+            <a class="nav-link {% if active_tab == 'inspected' %}active{% endif %}" href="?tab=inspected{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'inspected' %}aria-current="page"{% endif %}>
               {% trans "Cargaisons inspectées" %}
-              <span class="badge badge-secondary ml-1">{{ stats.inspected }}</span>
+              <span class="badge">{{ stats.inspected|default:"0" }}</span>
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" data-toggle="tab" href="#to_unload">
-              <i class="fas fa-truck-loading mr-1"></i>
+            <a class="nav-link {% if active_tab == 'to_unload' %}active{% endif %}" href="?tab=to_unload{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'to_unload' %}aria-current="page"{% endif %}>
               {% trans "En attente de déchargement" %}
-              <span class="badge badge-info ml-1">{{ stats.to_unload }}</span>
+              <span class="badge">{{ stats.to_unload|default:"0" }}</span>
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" data-toggle="tab" href="#completed">
-              <i class="fas fa-check-circle mr-1"></i>
+            <a class="nav-link {% if active_tab == 'completed' %}active{% endif %}" href="?tab=completed{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'completed' %}aria-current="page"{% endif %}>
               {% trans "Cargaisons échantillonnées" %}
-              <span class="badge badge-success ml-1">{{ stats.sampled }}</span>
+              <span class="badge">{{ stats.sampled|default:"0" }}</span>
             </a>
           </li>
         </ul>
-      </div>
+      </nav>
 
-      <div class="card-body">
-        <!-- Barre de recherche multi-critères -->
-        <div class="row mb-4">
-          <div class="col-md-12">
-            <form method="get" action="" class="form-inline">
-              <div class="input-group shadow-sm w-100">
-                <!-- Recherche QRCode -->
-                <div class="input-group-prepend">
-                  <span class="input-group-text bg-primary text-white border-primary">
-                    <i class="fas fa-qrcode"></i>
-                  </span>
-                </div>
-                <input type="text" name="q" class="form-control border-primary" 
-                       placeholder="{% trans 'Scanner le QRCode...' %}" 
-                       value="{{ request.GET.q|default:'' }}" autofocus>
-                
-                <!-- Recherche par Immatriculation / Dossier / Déclaration -->
-                <div class="input-group-prepend ml-md-2">
-                  <span class="input-group-text bg-info text-white border-info">
-                    <i class="fas fa-search"></i>
-                  </span>
-                </div>
-                <input type="text" name="f" class="form-control border-info" 
-                       placeholder="{% trans 'Immatriculation, Num Dossier ou Déclaration...' %}" 
-                       value="{{ request.GET.f|default:'' }}" style="min-width: 300px;">
-
-                <div class="input-group-append">
-                  <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-filter mr-1"></i> {% trans "Filtrer" %}
-                  </button>
-                  {% if request.GET.q or request.GET.f %}
-                    <a href="{{ request.path }}" class="btn btn-outline-secondary" title="{% trans 'Effacer la recherche' %}">
-                      <i class="fas fa-times"></i>
-                    </a>
-                  {% endif %}
-                </div>
-              </div>
-            </form>
-          </div>
+      <form method="get" action="" class="warehouse-toolbar" role="search">
+        <input type="hidden" name="tab" value="{{ active_tab }}">
+        <div class="warehouse-field">
+          <label for="warehouse-qr">{% trans "Code QR" %}</label>
+          <input id="warehouse-qr" type="text" name="q" class="form-control" maxlength="250" placeholder="{% trans 'Scanner ou saisir un code QR' %}" value="{{ search_q }}">
         </div>
-
-        <div class="tab-content">
-          <div class="tab-pane fade show active" id="pending">
-            <div class="table-responsive">
-              {% render_table cargaison %}
-            </div>
-          </div>
-          <div class="tab-pane fade" id="to_inspect">
-            <div class="table-responsive">
-              {% render_table cargaison3 %}
-            </div>
-          </div>
-          <div class="tab-pane fade" id="inspected">
-            <div class="table-responsive">
-              {% render_table cargaison5 %}
-            </div>
-          </div>
-          <div class="tab-pane fade" id="to_unload">
-            <div class="table-responsive">
-              {% render_table cargaison4 %}
-            </div>
-          </div>
-          <div class="tab-pane fade" id="completed">
-            <div class="table-responsive">
-              {% render_table cargaison2 %}
-            </div>
-          </div>
+        <div class="warehouse-field">
+          <label for="warehouse-reference">{% trans "Référence de cargaison" %}</label>
+          <input id="warehouse-reference" type="text" name="f" class="form-control" maxlength="255" placeholder="{% trans 'Immatriculation, dossier ou déclaration' %}" value="{{ search_f }}">
         </div>
-      </div>
+        <div class="warehouse-toolbar-actions">
+          <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1" aria-hidden="true"></i>{% trans "Rechercher" %}</button>
+          {% if search_q or search_f %}
+            <a href="?tab={{ active_tab }}" class="btn btn-outline-secondary">{% trans "Effacer" %}</a>
+          {% endif %}
+        </div>
+      </form>
 
-      <div class="card-footer text-muted small">
-        <i class="fas fa-info-circle mr-1"></i>
-        {% trans "Gérez les opérations quotidiennes de prélèvement et de suivi." %}
+      <div class="warehouse-table-scroll">
+        {% render_table active_table %}
       </div>
     </div>
 
@@ -208,7 +280,7 @@
 </section>
 
 <!-- ================= MODAL : ÉCHANTILLONNAGE ================= -->
-<div class="modal fade" id="modal-sampling" tabindex="-1" role="dialog">
+<div class="modal fade warehouse-modal" id="modal-sampling" tabindex="-1" role="dialog">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content shadow-lg border-0">
 
@@ -217,14 +289,13 @@
           <i class="fas fa-vial mr-2"></i>
           {% trans "Échantillonnage de la cargaison" %}
         </h5>
-        <button type="button" class="close text-white" data-dismiss="modal">
-          <span>&times;</span>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="{% trans 'Fermer' %}">
+          <span aria-hidden="true">&times;</span>
         </button>
       </div>
 
       <form id="sampling-form">
         {% csrf_token %}
-        <!-- ✅ CRITICAL: PK always sent -->
         <input type="hidden" name="pk" id="sampling-pk">
 
         <div class="modal-body p-4" id="sampling-form-container">
@@ -252,16 +323,16 @@
 </div>
 
 <!-- ================= MODAL : APPUREMENT (KALEMIE) ================= -->
-<div class="modal fade" id="appurement_volume" tabindex="-1" role="dialog">
+<div class="modal fade warehouse-modal" id="appurement_volume" tabindex="-1" role="dialog">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header bg-warning text-dark">
         <h5 class="modal-title font-weight-bold">
           <i class="fas fa-balance-scale mr-2"></i>
-          {% trans "Inspection Quantitative (Appurement)" %}
+          {% trans "Appurement des volumes" %}
         </h5>
-        <button type="button" class="close" data-dismiss="modal">
-          <span>&times;</span>
+        <button type="button" class="close" data-dismiss="modal" aria-label="{% trans 'Fermer' %}">
+          <span aria-hidden="true">&times;</span>
         </button>
       </div>
       <div class="modal-body">
@@ -272,16 +343,16 @@
 </div>
 
 <!-- ================= MODAL : DECHARGEMENT ================= -->
-<div class="modal fade" id="modal-dech" tabindex="-1" role="dialog">
+<div class="modal fade warehouse-modal" id="modal-dech" tabindex="-1" role="dialog">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header bg-warning text-dark">
         <h5 class="modal-title font-weight-bold">
           <i class="fas fa-truck-loading mr-2"></i>
-          {% trans "OPÉRATION DE DÉCHARGEMENT" %}
+          {% trans "Déchargement de la cargaison" %}
         </h5>
-        <button type="button" class="close" data-dismiss="modal">
-          <span>&times;</span>
+        <button type="button" class="close" data-dismiss="modal" aria-label="{% trans 'Fermer' %}">
+          <span aria-hidden="true">&times;</span>
         </button>
       </div>
       <div class="modal-body">
@@ -298,7 +369,7 @@
 </div>
 
 <!-- ================= MODAL : INSPECTION END-TO-END ================= -->
-<div class="modal fade" id="modal-inspection" tabindex="-1" role="dialog" data-backdrop="static">
+<div class="modal fade warehouse-modal warehouse-modal-wide" id="modal-inspection" tabindex="-1" role="dialog" data-backdrop="static">
   <div class="modal-dialog modal-xl modal-dialog-centered">
     <div class="modal-content shadow-lg border-0" style="border-radius: 12px; overflow: hidden;">
 
@@ -307,7 +378,7 @@
           <i class="fas fa-search mr-2"></i>
           {% trans "Inspection de la cargaison" %}
         </h5>
-        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="{% trans 'Fermer' %}">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
@@ -361,7 +432,7 @@
         <!-- Step Containers -->
         <div id="insp-step-1" class="insp-step-container p-4" style="display: none;">
             <div class="text-center mb-4">
-                <h5 class="font-weight-bold">{% trans "Type d'Inspection" %}</h5>
+                <h5 class="font-weight-bold">{% trans "Type d'inspection" %}</h5>
                 <p class="text-muted">{% trans "Comment les mesures seront-elles effectuées ?" %}</p>
             </div>
             <div class="row justify-content-center">
@@ -369,7 +440,7 @@
                     <div class="card card-outline card-primary shadow-sm">
                         <div class="card-body">
                             <div class="form-group">
-                                <label class="font-weight-bold">{% trans "Méthode Principale" %}</label>
+                                <label class="font-weight-bold">{% trans "Méthode principale" %}</label>
                                 <div class="custom-control custom-radio mb-3">
                                     <input class="custom-control-input" type="radio" id="insp-type-tanker" name="insp_type" value="tanker" checked>
                                     <label for="insp-type-tanker" class="custom-control-label">
@@ -395,7 +466,7 @@
 
         <div id="insp-step-2" class="insp-step-container p-4" style="display: none;">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="font-weight-bold mb-0">{% trans "Gestion des Scellés (Seals)" %}</h5>
+                <h5 class="font-weight-bold mb-0">{% trans "Scellés" %}</h5>
                 <button type="button" class="btn btn-sm btn-primary" id="btn-insp-add-seal">
                     <i class="fas fa-plus mr-1"></i> {% trans "Ajouter un scellé" %}
                 </button>
@@ -404,7 +475,7 @@
                 <table class="table table-hover mb-0">
                     <thead class="bg-light">
                         <tr>
-                            <th>{% trans "Manifold #" %}</th>
+                            <th>{% trans "N° de manifold" %}</th>
                             <th>{% trans "État" %}</th>
                             <th style="width: 50px;"></th>
                         </tr>
@@ -417,16 +488,16 @@
         </div>
 
         <div id="insp-step-3" class="insp-step-container p-4" style="display: none;">
-            <h5 class="font-weight-bold mb-4">{% trans "Mesures d'Inspection" %}</h5>
+            <h5 class="font-weight-bold mb-4">{% trans "Mesures d'inspection" %}</h5>
             <div class="card shadow-sm border-0 bg-light">
                 <div class="card-body">
                     <div class="row">
                         <div class="col-md-6 form-group">
-                            <label>{% trans "DENSITE (Ex. 820.907)" %}</label>
+                            <label>{% trans "Densité (ex. 820,907)" %}</label>
                             <input type="number" step="any" id="insp-dens" class="form-control" placeholder="0.000">
                         </div>
                         <div class="col-md-6 form-group">
-                            <label>{% trans "TEMPERATURE" %}</label>
+                            <label>{% trans "Température" %}</label>
                             <input type="number" step="any" id="insp-temp" class="form-control" placeholder="0.0">
                         </div>
                     </div>
@@ -450,7 +521,7 @@
                     </div>
                     <div class="row mt-2">
                         <div class="col-md-12 form-group">
-                            <label>{% trans "Observations / Remarques" %}</label>
+                            <label>{% trans "Observations" %}</label>
                             <textarea id="insp-obs" class="form-control" rows="2" placeholder="{% trans 'Commentaires éventuels...' %}"></textarea>
                         </div>
                     </div>
@@ -567,7 +638,7 @@
 </div>
 
 <!-- ================= MODAL : PROGRESSION ÉCHANTILLONNAGE ================= -->
-<div class="modal fade" id="modal-sampling-progress" data-backdrop="static" data-keyboard="false" tabindex="-1" role="dialog">
+<div class="modal fade warehouse-modal warehouse-modal-small" id="modal-sampling-progress" data-backdrop="static" data-keyboard="false" tabindex="-1" role="dialog">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header bg-primary text-white">
@@ -579,7 +650,7 @@
       <div class="modal-body py-4">
         <div id="sampling-step-progress">
             <p id="sampling-status-text" class="text-muted mb-2">{% trans "Initialisation..." %}</p>
-            <div class="progress mb-3" style="height: 25px; border-radius: 12px;">
+              <div class="progress mb-3">
               <div id="sampling-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
             </div>
         </div>
@@ -736,11 +807,14 @@ function initInspectionWizard(id) {
 }
 
 function fillSelect(selector, list, valKey, textKey, selectedVal) {
-    const el = $(selector).empty().append('<option value="">---</option>');
+    const el = $(selector).empty().append($('<option>').val('').text('---'));
     list.forEach(item => {
-        const selected = item[valKey] == selectedVal ? 'selected' : '';
-        el.append(`<option value="${item[valKey]}" ${selected}>${item[textKey]}</option>`);
+        el.append($('<option>').val(item[valKey]).text(item[textKey]).prop('selected', item[valKey] == selectedVal));
     });
+}
+
+function escapeWarehouseText(value) {
+    return $('<div>').text(value == null ? '' : String(value)).html();
 }
 
 function renderStep(step) {
@@ -800,7 +874,7 @@ $('input[name="insp_type"]').change(function() {
 $('#btn-insp-add-seal').click(function() {
     const rowId = Date.now();
     const states = wizardState.choices.seal_states;
-    let options = states.map(s => `<option value="${s.idsealstate}">${s.sealstate}</option>`).join('');
+    let options = states.map(s => `<option value="${escapeWarehouseText(s.idsealstate)}">${escapeWarehouseText(s.sealstate)}</option>`).join('');
     
     $('#insp-seals-body').append(`
         <tr data-id="${rowId}">
@@ -831,7 +905,7 @@ $('#btn-insp-add-detail').click(function() {
     const isShore = wizardState.data.inspection_type === 'shore';
     const rowId = Date.now();
     const states = wizardState.choices.seal_states;
-    let options = states.map(s => `<option value="${s.idsealstate}">${s.sealstate}</option>`).join('');
+    let options = states.map(s => `<option value="${escapeWarehouseText(s.idsealstate)}">${escapeWarehouseText(s.sealstate)}</option>`).join('');
     
     let html = `<tr data-id="${rowId}">`;
     if (isShore) {
@@ -957,7 +1031,7 @@ function renderSummary() {
         <div class="col-md-6">
             <h6 class="font-weight-bold border-bottom pb-1">{% trans "Configuration" %}</h6>
             <table class="table table-sm table-borderless">
-                <tr><td>{% trans "Type:" %}</td><td class="font-weight-bold">${d.inspection_type.toUpperCase()}</td></tr>
+                <tr><td>{% trans "Type:" %}</td><td class="font-weight-bold">${escapeWarehouseText(d.inspection_type.toUpperCase())}</td></tr>
                 <tr><td>{% trans "Scellés:" %}</td><td class="font-weight-bold">${d.seals.length}</td></tr>
                 <tr><td>{% trans "Détails:" %}</td><td class="font-weight-bold">${d.details.length}</td></tr>
             </table>
@@ -965,9 +1039,9 @@ function renderSummary() {
         <div class="col-md-6">
             <h6 class="font-weight-bold border-bottom pb-1">{% trans "Mesures" %}</h6>
             <table class="table table-sm table-borderless">
-                <tr><td>{% trans "Densité:" %}</td><td class="font-weight-bold">${d.measurements.dens}</td></tr>
-                <tr><td>{% trans "Temp:" %}</td><td class="font-weight-bold">${d.measurements.temp}</td></tr>
-                <tr><td>{% trans "Obs:" %}</td><td class="font-weight-bold">${d.measurements.observations || '-'}</td></tr>
+                <tr><td>{% trans "Densité:" %}</td><td class="font-weight-bold">${escapeWarehouseText(d.measurements.dens)}</td></tr>
+                <tr><td>{% trans "Temp:" %}</td><td class="font-weight-bold">${escapeWarehouseText(d.measurements.temp)}</td></tr>
+                <tr><td>{% trans "Obs:" %}</td><td class="font-weight-bold">${escapeWarehouseText(d.measurements.observations || '-')}</td></tr>
             </table>
         </div>
     `;
@@ -1016,10 +1090,10 @@ $('#btn-insp-submit').click(function() {
 
 function showFinalErrors(msg, errors) {
     const list = $('#insp-error-list').empty();
-    list.append(`<li class="font-weight-bold">${msg}</li>`);
+    list.append($('<li class="font-weight-bold">').text(msg));
     if (errors) {
         for (let key in errors) {
-            errors[key].forEach(e => list.append(`<li>${key}: ${e}</li>`));
+            errors[key].forEach(e => list.append($('<li>').text(`${key}: ${e}`)));
         }
     }
     $('#insp-error-area').show();
@@ -1077,7 +1151,7 @@ $('#sampling-form').on('submit', function (e) {
 function pollSamplingTaskStatus(taskId) {
     const pollInterval = setInterval(function() {
         $.ajax({
-            url: `/accounts/task-status/${taskId}/`,
+            url: `/entrepot/sampling-status/${encodeURIComponent(taskId)}/`,
             type: 'GET',
             success: function(data) {
                 if (data.task_status === 'SUCCESS') {
@@ -1116,29 +1190,9 @@ function showSamplingSummary(result) {
     $('#sampling-result').show();
     $('#sampling-modal-footer').show();
     
-    if (result.pdf_base64) {
-        $('#btn-download-report').off('click').on('click', function() {
-            try {
-                const binary = atob(result.pdf_base64);
-                const bytes = new Uint8Array(binary.length);
-                for (let i = 0; i < binary.length; i++) {
-                    bytes[i] = binary.charCodeAt(i);
-                }
-                const blob = new Blob([bytes], { type: 'application/pdf' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `Rapport_Echantillonnage_${selectedCargaisonId}.pdf`;
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(() => {
-                    document.body.removeChild(a);
-                    window.URL.revokeObjectURL(url);
-                }, 100);
-            } catch (e) {
-                console.error("PDF Download error:", e);
-                alert("{% trans 'Erreur lors de la préparation du téléchargement.' %}");
-            }
+    if (result.report_url) {
+        $('#btn-download-report').prop('disabled', false).off('click').on('click', function() {
+            window.location.assign(result.report_url);
         });
     } else {
         $('#btn-download-report').prop('disabled', true).text("{% trans 'Rapport non disponible' %}");

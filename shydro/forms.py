@@ -1,7 +1,7 @@
 from bootstrap_datepicker_plus.widgets import DatePickerInput
 from crispy_forms.bootstrap import Field, FormActions, Div
 from crispy_forms.helper import FormHelper, Layout
-from crispy_forms.layout import Submit, Row, Reset, Column, Fieldset
+from crispy_forms.layout import Submit, Row, Reset, Column, Fieldset, HTML
 from django import forms
 from django_countries.fields import CountryField
 
@@ -204,26 +204,26 @@ class ChangementNatureProduit(forms.Form):
 
 
 class RegularisationNouvelleEntree(forms.ModelForm):
-    voie = forms.ModelChoiceField(queryset=Voie.objects.all().only('idvoie', 'nomvoie'), label="TYPE VOIE D'ENTREE")
-    frontiere = forms.ModelChoiceField(queryset=Ville.objects.all().order_by('nomville').only('idville', 'nomville'), label="FRONTIERE D'ENTREE")
+    voie = forms.ModelChoiceField(queryset=Voie.objects.all().only('idvoie', 'nomvoie'), label="Voie d'entrée")
+    frontiere = forms.ModelChoiceField(queryset=Ville.objects.all().order_by('nomville').only('idville', 'nomville'), label="Frontière d'entrée")
     typeunitetransport = forms.ModelChoiceField(queryset=TypeUniteTransport.objects.all().order_by('unitetransport').only('idunite', 'unitetransport'),
-                                                label="TYPE D'UNITE DE TRANPORT", required=False)
+                                                label="Unité de transport", required=False)
     provenance = CountryField().formfield()
     importateur = forms.ModelChoiceField(queryset=Importateur.objects.all().order_by('nomimportateur').only('idimportateur', 'nomimportateur'),
-                                         label="FOURNISSEUR", required=True)
-    produit = forms.ModelChoiceField(queryset=Produit.objects.all().only('idproduit', 'nomproduit'), label="NATURE DU PRODUIT")
+                                         label="Fournisseur", required=True)
+    produit = forms.ModelChoiceField(queryset=Produit.objects.all().only('idproduit', 'nomproduit'), label="Produit")
     entrepot = forms.ModelChoiceField(queryset=Entrepot.objects.all().order_by('nomentrepot').only('identrepot', 'nomentrepot'),
-                                      label="ENTREPOT DE DESTINATION")
-    immatriculation = forms.CharField(label="IMMATRICULATION")
-    transitaire = forms.CharField(label='TRANSITAIRE')
-    declaration = forms.CharField(label="N°.DECLARATION/T1", required=False)
-    volume = forms.FloatField(label="VOLUME AMBIANT", required=True)
+                                      label="Entrepôt de destination")
+    immatriculation = forms.CharField(label="Immatriculation")
+    transitaire = forms.CharField(label='Transitaire')
+    declaration = forms.CharField(label="N° déclaration/T1", required=False)
+    volume = forms.FloatField(label="Volume ambiant (m³)", required=True)
 
     # Nouveau ajout sur le formulaire d'enregistrement a l'entree
-    volume15 = forms.FloatField(label="VOLUME A 15°C", required=False)
-    volume20 = forms.FloatField(label="VOLUME A 20°C", required=False)
-    tonnagevide = forms.FloatField(label="TONNAGE VIDE", required=False)
-    tonnageair = forms.FloatField(label="TONNAGE AIR", required=False)
+    volume15 = forms.FloatField(label="Volume à 15 °C (m³)", required=False)
+    volume20 = forms.FloatField(label="Volume à 20 °C (m³)", required=False)
+    tonnagevide = forms.FloatField(label="Tonnage vide", required=False)
+    tonnageair = forms.FloatField(label="Tonnage air", required=False)
 
     class Meta:
         model = Cargaison
@@ -232,59 +232,80 @@ class RegularisationNouvelleEntree(forms.ModelForm):
                  'volume15','volume20','tonnagevide','tonnageair']
 
     def __init__(self, *args, **kwargs):
+        user = kwargs.pop('user', None)
         super(RegularisationNouvelleEntree, self).__init__(*args, **kwargs)
+        if user is not None:
+            self.fields['entrepot'].queryset = Entrepot.objects.filter(
+                ville__affectationville__username_id=user.pk
+            ).distinct().order_by('nomentrepot').only('identrepot', 'nomentrepot')
         self.helper = FormHelper()
+        self.helper.form_tag = False
         self.helper.form_id = 'nouvelle-cargaison'
         self.helper.layout = Layout(
-            Row(
-                Column('voie', css_class='form-group col-md-4 mb-0'),
-                Column('frontiere', css_class='form-group col-md-4 mb-0'),
-                Column('typeunitetransport', css_class='form-group col-md-4 mb-0'),
-                css_class='form-row'
+            Div(
+                HTML('<h6>Entrée et transport</h6>'),
+                Row(
+                    Column('voie', css_class='form-group col-md-4 mb-0'),
+                    Column('frontiere', css_class='form-group col-md-4 mb-0'),
+                    Column('typeunitetransport', css_class='form-group col-md-4 mb-0'),
+                    css_class='form-row'
+                ),
+                Row(
+                    Column('immatriculation', css_class='form-group col-md-4 mb-0'),
+                    Column('transitaire', css_class='form-group col-md-4 mb-0'),
+                    Column('provenance', label='Provenance', css_class='form-group col-md-4 mb-0'),
+                    css_class='form-row'
+                ),
+                css_class='reg-form-section'
             ),
-            Row(
-                Column('immatriculation', css_class='form-group col-md-3 mb-0'),
-                Column('transitaire', css_class='form-group col-md-3 mb-0'),
-                Column('provenance', label='PROVENANCE', css_class='form-group col-md-3 mb-0'),
-                Column('importateur', css_class='form-group col-md-3 mb-0'),
-                css_class='form-row'
+            Div(
+                HTML('<h6>Références et destination</h6>'),
+                Row(
+                    Column('importateur', css_class='form-group col-md-6 mb-0'),
+                    Column('declaration', css_class='form-group col-md-6 mb-0'),
+                    css_class='form-row'
+                ),
+                Row(
+                    Column('entrepot', css_class='form-group col-md-6 mb-0'),
+                    Column('produit', css_class='form-group col-md-6 mb-0'),
+                    css_class='form-row'
+                ),
+                css_class='reg-form-section'
             ),
-            Row(
-                Column('declaration', css_class='form-group col-md-4 mb-0'),
-                Column('entrepot', css_class='form-group col-md-4 mb-0'),
-                Column('produit', css_class='form-group col-md-4 mb-0'),
-                css_class='form-row'
-            ),
-            Row(
-                Column('volume', css_class='form-group col-md-4 mb-0'),
-                Column('volume15', css_class='form-group col-md-4 mb-0'),
-                Column('volume20', css_class='form-group col-md-4 mb-0'),
-                css_class='form-row'
-
-            ),
-            Row(
-                Column('tonnagevide', css_class='form-group col-md-6 mb-0'),
-                Column('tonnageair', css_class='form-group col-md-6 mb-0'),
-                css_class='form-row'
-
+            Div(
+                HTML('<h6>Quantités</h6>'),
+                Row(
+                    Column('volume', css_class='form-group col-md-4 mb-0'),
+                    Column('volume15', css_class='form-group col-md-4 mb-0'),
+                    Column('volume20', css_class='form-group col-md-4 mb-0'),
+                    css_class='form-row'
+                ),
+                Row(
+                    Column('tonnagevide', css_class='form-group col-md-6 mb-0'),
+                    Column('tonnageair', css_class='form-group col-md-6 mb-0'),
+                    css_class='form-row'
+                ),
+                css_class='reg-form-section'
             ),
             FormActions(
-                Submit('VALIDER', 'ENREGISTRER', css_class='btn btn-success px-5 font-weight-bold'),
-                Reset('CLEAR', 'ANNULER', css_class='btn btn-outline-secondary px-5'),
+                Submit('VALIDER', 'Enregistrer la cargaison', css_class='btn btn-primary'),
+                Reset('CLEAR', 'Réinitialiser', css_class='btn btn-outline-secondary'),
+                css_class='reg-form-actions'
             ),
         )
 
 
 # Formulaire pour Ajout d'importateur
 class ImportateurRegularisationForm(forms.Form):
-    nomimportateur = forms.CharField(label='NOM IMPORTATEUR')
-    adresseimportateur = forms.CharField(label='ADRESSE', required=False)
+    nomimportateur = forms.CharField(label="Nom de l'importateur")
+    adresseimportateur = forms.CharField(label='Adresse', required=False)
     nifimportateur = forms.CharField(label='NIF', required=False)
-    email = forms.EmailField(label='EMAIL',widget=forms.EmailInput, required=False)
+    email = forms.EmailField(label='Adresse e-mail',widget=forms.EmailInput, required=False)
 
     def __init__(self, *args, **kwargs):
         super(ImportateurRegularisationForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper()
+        self.helper.form_tag = False
         self.helper.form_method = 'POST'
         self.helper.form_show_labels = True
         self.helper.form_class = 'form-horizontal'
@@ -305,21 +326,22 @@ class ImportateurRegularisationForm(forms.Form):
                         css_class='form-row'
                         ),
             FormActions(
-                Submit('ENREGISTRER', 'ENREGISTRER', css_class='btn btn-primary px-5 font-weight-bold'),
-                Reset('ANNULER', 'ANNULER', css_class='btn btn-outline-secondary px-5'),
+                Submit('ENREGISTRER', "Enregistrer l'importateur", css_class='btn btn-primary'),
+                Reset('ANNULER', 'Réinitialiser', css_class='btn btn-outline-secondary'),
             ),
         )
 
 
 # Formulaire pour ajout des entrepots
 class EntrepotRegularisationForm(forms.Form):
-    nomentrepot = forms.CharField(label='NOM ENTREPOT')
-    adresseentrepot = forms.CharField(label='ADRESSE ENTREPOT', required=False)
-    ville = forms.ModelChoiceField(queryset=Ville.objects.all().order_by('-nomville').only('idville', 'nomville'),label='VILLE')
+    nomentrepot = forms.CharField(label="Nom de l'entrepôt")
+    adresseentrepot = forms.CharField(label="Adresse de l'entrepôt", required=False)
+    ville = forms.ModelChoiceField(queryset=Ville.objects.all().order_by('nomville').only('idville', 'nomville'), label='Ville')
 
     def __init__(self, *args, **kwargs):
         super(EntrepotRegularisationForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper()
+        self.helper.form_tag = False
         self.helper.form_method = 'POST'
         self.helper.form_show_labels = True
         self.helper.form_class = 'form-horizontal'
@@ -336,8 +358,8 @@ class EntrepotRegularisationForm(forms.Form):
                 css_class='form-row'
                 ),
             FormActions(
-                Submit('ENREGISTRER', 'ENREGISTRER', css_class='btn btn-primary px-5 font-weight-bold'),
-                Reset('ANNULER', 'ANNULER', css_class='btn btn-outline-secondary px-5'),
+                Submit('ENREGISTRER', "Enregistrer l'entrepôt", css_class='btn btn-primary'),
+                Reset('ANNULER', 'Réinitialiser', css_class='btn btn-outline-secondary'),
             ),
         )
 

@@ -1,9 +1,5 @@
 {% load static %}
 {% load i18n %}
-{% load bootstrap4 %}
-{% bootstrap_css %}
-{% bootstrap_javascript jquery='full' %}
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -11,6 +7,11 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <title>TrackFlow+</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    {# jQuery + Bootstrap 4 JS load once, in the head: page templates run inline scripts inside {% block content %}. #}
+    {# Bootstrap CSS comes from adminlte.min.css (it bundles Bootstrap 4.6). #}
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
 
     {# Fonts / Icons #}
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
@@ -25,6 +26,105 @@
 
     {# DataTables (Bootstrap 4 integration) — stable with AdminLTE 3 #}
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/dataTables.bootstrap4.min.css">
+
+<style>
+  .modern-navbar {
+    min-height: 58px;
+    padding: 7px 18px;
+    background: #fff;
+    border-bottom: 1px solid #d9e3e6;
+    box-shadow: none;
+  }
+  .modern-navbar .nav-leading, .modern-navbar .nav-account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .modern-navbar .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid #d9e3e6;
+    border-radius: 5px;
+    background: #fff;
+    color: #173844;
+    font-size: .95rem;
+  }
+  .modern-navbar .menu-toggle:hover { background: #f4f7f8; }
+  .modern-navbar .nav-brand {
+    display: none;
+    color: #173844;
+    font-weight: 700;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+  .modern-navbar .nav-account { margin-left: auto; }
+  .modern-navbar .nav-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 50%;
+    background: #e9f3f4;
+    color: #165c63;
+    font-size: .78rem;
+    font-weight: 700;
+  }
+  .modern-navbar .nav-identity {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.1;
+  }
+  .modern-navbar .nav-user-name {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #173844;
+    font-size: .88rem;
+    font-weight: 600;
+  }
+  .modern-navbar .nav-divider {
+    height: 24px;
+    width: 1px;
+    margin: 0 4px;
+    background: #d9e3e6;
+  }
+  .modern-navbar .nav-signout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 7px 9px;
+    border-radius: 5px;
+    color: #425d66;
+    font-size: .84rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .modern-navbar .nav-signout:hover { background: #f4f7f8; color: #173844; }
+  .modern-navbar :is(button, a):focus-visible { outline: 2px solid #147d83; outline-offset: 2px; }
+  @media (max-width: 991.98px) {
+    .modern-navbar .nav-brand { display: inline; }
+  }
+  @media (max-width: 767px) {
+    .modern-navbar { padding: 7px 12px; }
+    .modern-navbar .nav-identity, .modern-navbar .nav-divider, .modern-navbar .nav-signout-label { display: none; }
+    .modern-navbar .nav-account { gap: 5px; }
+    .modern-navbar .nav-signout { width: 38px; padding: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .modern-navbar *, .modern-navbar *::before, .modern-navbar *::after { transition: none !important; }
+  }
+</style>
 
     <style>
         body {
@@ -157,28 +257,24 @@
 <div class="wrapper">
 
     <!-- Navbar -->
-    <nav class="main-header navbar navbar-expand navbar-white navbar-light">
-        <ul class="navbar-nav">
-            <li class="nav-item">
-                <a class="nav-link" data-widget="pushmenu" href="#" role="button">
-                    <i class="fas fa-bars"></i>
-                </a>
-            </li>
-        </ul>
-
-        <ul class="navbar-nav ml-auto align-items-center" style="gap:.5rem;">
-            <li class="nav-item d-none d-md-block">
-        <span class="user-pill">
-          <i class="fa fa-circle-check text-success"></i>
-          {{ request.user.first_name }} {{ request.user.last_name }}
-        </span>
-            </li>
-            <li class="nav-item">
-                <a href="{% url 'logout' %}" class="btn btn-sm btn-logout">
-                    <i class="fas fa-right-from-bracket"></i> Déconnexion
-                </a>
-            </li>
-        </ul>
+    <nav class="main-header navbar modern-navbar" aria-label="Barre supérieure">
+        <div class="nav-leading">
+            <button type="button" id="main-menu-toggle" class="menu-toggle" data-widget="pushmenu" aria-label="Ouvrir le menu" aria-controls="main-sidebar" aria-expanded="false">
+                <i class="fas fa-bars" aria-hidden="true"></i>
+            </button>
+            <span class="nav-brand">TrackFlow+</span>
+        </div>
+        <div class="nav-account">
+            <span class="nav-avatar" aria-hidden="true">{{ request.user.first_name|default:request.user.username|slice:":1" }}{{ request.user.last_name|slice:":1" }}</span>
+            <span class="nav-identity">
+                <span class="nav-user-name">{% if request.user.first_name or request.user.last_name %}{{ request.user.first_name }} {{ request.user.last_name }}{% else %}{{ request.user.username }}{% endif %}</span>
+            </span>
+            <span class="nav-divider" aria-hidden="true"></span>
+            <a href="{% url 'logout' %}" class="nav-signout" aria-label="Déconnexion">
+                <i class="fas fa-right-from-bracket" aria-hidden="true"></i>
+                <span class="nav-signout-label">Déconnexion</span>
+            </a>
+        </div>
     </nav>
 
     <!-- Sidebar -->
@@ -245,11 +341,7 @@
 
 </div>
 
-{# ✅ JS ORDER (Bootstrap 4 stack) #}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-
-{# Bootstrap 4 bundle (includes Popper) — REQUIRED for AdminLTE 3 #}
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+{# ✅ JS ORDER (Bootstrap 4 stack): jQuery and the Bootstrap bundle are loaded in <head> #}
 
 {# DataTables 1.x (Bootstrap4 integration) #}
 <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
@@ -258,6 +350,31 @@
 {# overlayScrollbars (local) + AdminLTE (local) #}
 <script src="{% static 'plugins/overlayScrollbars/js/jquery.overlayScrollbars.min.js' %}"></script>
 <script src="{% static 'dist/js/adminlte.min.js' %}"></script>
+<script>
+  (function () {
+    var toggle = document.getElementById('main-menu-toggle');
+    if (!toggle) return;
+    function syncMenuState() {
+      var mobile = window.matchMedia('(max-width: 991.98px)').matches;
+      var expanded = mobile
+        ? document.body.classList.contains('sidebar-open')
+        : !document.body.classList.contains('sidebar-collapse');
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.setAttribute('aria-label', mobile
+        ? (expanded ? 'Fermer le menu' : 'Ouvrir le menu')
+        : (expanded ? 'Réduire le menu' : 'Afficher le menu'));
+    }
+    new MutationObserver(syncMenuState).observe(document.body, {attributes: true, attributeFilter: ['class']});
+    window.addEventListener('resize', syncMenuState);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
+        toggle.click();
+        toggle.focus();
+      }
+    });
+    syncMenuState();
+  })();
+</script>
 
 {# Sentry Browser SDK (Tracing + Replay). Only initialize if DSN is provided #}
 {% if SENTRY_DSN_JS %}
