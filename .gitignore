@@ -21,10 +21,6 @@ docs
 __pycache__/
 *.py[cod]
 
-/enreg/migrations/*
-!/enreg/migrations/0005_reconcile_cargaison_pending_index.py
-!/enreg/migrations/0007_cargaison_payment_scope_index.py
-/accounts/migrations/
 /k8s/config/
 /k8s/deployment/
 /k8s/upgraded k8s/
