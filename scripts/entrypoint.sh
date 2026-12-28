@@ -28,8 +28,9 @@ if [ ! -d "/dev/shm" ]; then
 fi
 
 echo "[entrypoint] starting gunicorn..."
+WEB_PORT="${PORT:-8000}"
 exec gunicorn hydrocarbures.wsgi:application \
-  --bind 0.0.0.0:8000 \
+  --bind "0.0.0.0:${WEB_PORT}" \
   --workers "$GUNICORN_WORKERS" \
   --threads "$GUNICORN_THREADS" \
   --timeout "$GUNICORN_TIMEOUT" \
