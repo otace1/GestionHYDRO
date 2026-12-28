@@ -5,6 +5,7 @@ import io
 import json
 import secrets
 import string
+from urllib.parse import urlencode
 
 from django.contrib.auth import (
     authenticate,
@@ -14,6 +15,7 @@ from django.contrib.auth import (
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.debug import sensitive_post_parameters
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
 from django.db.models import Q, Exists, OuterRef, Subquery
@@ -21,7 +23,7 @@ from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
 from django.http import StreamingHttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.views.decorators.cache import never_cache
 from celery.result import AsyncResult
 from .tasks import purge_old_logs
@@ -56,92 +58,81 @@ from .tables import ListeUtilisateurs, DetailsAffectation, DetailsVille, Signatu
 # Fonction pour authemntifier les utilisateurs
 @ensure_csrf_cookie
 @csrf_protect
+@never_cache
+@sensitive_post_parameters('password')
+@require_http_methods(['GET', 'POST'])
 def login_user(request):
     template = 'accounts/login.html'
-    next = request.GET.get('next')
+    next_value = request.POST.get('next') if request.method == 'POST' else request.GET.get('next')
+    safe_next = _safe_login_next(request, next_value)
     form = UserLoginForm(request.POST or None)
-    username = password = ''
+    login_error = False
 
-    if request.POST:
-        username = request.POST['username']
-        password = request.POST['password']
-        user = authenticate(username=username, password=password)
-        if user is not None:
-            if user.is_active:
-                login(request, user)
-                re = request.user
-                role = re.role_id
+    if request.method == 'POST':
+        if form.is_valid():
+            user = authenticate(
+                request,
+                username=form.cleaned_data['username'],
+                password=form.cleaned_data['password'],
+            )
+        else:
+            user = None
+        if user is not None and user.is_active:
+            login(request, user)
+            role = user.role_id
 
-                if next and url_has_allowed_host_and_scheme(url=next, allowed_hosts={request.get_host()}):
-                    return redirect(next)
+            if safe_next:
+                return redirect(safe_next)
 
-                # Roles frontière
-                if role == 2:
-                    return redirect('cargaison')
-                else:
-                    # Rôle administration
-                    if role == 1 or role == 8:
-                        return redirect('dashboard')
-                    else:
-                        # rôle HYDROCARBURES
-                        if role == 7:
-                            return redirect('tableaudeBordHydro')
-                        else:
-                            # rôle Encodeur entrepot
-                            if role == 3:
-                                return redirect('entrepot')
-                            else:
-                                # rôle reception au labo
-                                if role == 4:
-                                    return redirect('labo')
-                                else:
-                                    # rôle encodage labo
-                                    if role == 5:
-                                        return redirect('analyse')
-                                    else:
-                                        # rôle validation chef de service labo
-                                        if role == 6:
-                                            return redirect('validation1')
-                                        else:
-                                            # rôle validation chef de division labo
-                                            if role == 10:
-                                                return redirect('validation2')
-                                            else:
-                                                # rôle particulier Sans Labo
-                                                if role == 9:
-                                                    return redirect('entrepot')
-                                                else:
-                                                    if role == 11:
-                                                        return redirect('codification')
-                                                    else:
-                                                        if role == 13:
-                                                            return redirect('rapportActivite')
+            role_destinations = {
+                2: 'cargaison',
+                1: 'dashboard',
+                8: 'dashboard',
+                7: 'tableaudeBordHydro',
+                3: 'entrepot',
+                4: 'labo',
+                5: 'analyse',
+                6: 'validation1',
+                10: 'validation2',
+                9: 'entrepot',
+                11: 'codification',
+                13: 'rapportActivite',
+            }
+            return redirect(role_destinations.get(role, 'help_guide'))
+        login_error = True
 
-    # print('TEST LOGOUT')
     context = {
-        'form': form
+        'form': form,
+        'login_error': login_error,
+        'safe_next': safe_next,
+        'session_expired': request.GET.get('reason') == 'timeout',
     }
     return render(request, template, context)
 
 
-@login_required(login_url='login')
-# Fontion pour logout les utilisateurs
+def _safe_login_next(request, value):
+    """Accept only local application paths for a post-login return."""
+    if not value or len(value) > 2048 or not value.startswith('/') or value.startswith('//'):
+        return ''
+    if not url_has_allowed_host_and_scheme(value, allowed_hosts=set(), require_https=request.is_secure()):
+        return ''
+    return value
+
+
+@never_cache
+@require_GET
 def logout_user(request):
     reason = request.GET.get('reason')
-    next_url = request.GET.get('next')
+    next_url = _safe_login_next(request, request.GET.get('next'))
     logout(request)
 
-    response_url = '/'
-    params = []
-    if reason:
-        params.append(f'reason={reason}')
+    params = {}
+    if reason == 'timeout':
+        params['reason'] = 'timeout'
     if next_url:
-        params.append(f'next={next_url}')
+        params['next'] = next_url
 
-    if params:
-        response_url += '?' + '&'.join(params)
-
-    return redirect(response_url)
+    return redirect('/' + ('?' + urlencode(params) if params else ''))
 
 
 @login_required(login_url='login')

@@ -2,7 +2,6 @@ from crispy_forms.bootstrap import FormActions
 from crispy_forms.helper import FormHelper
 from django import forms
 from django.contrib.auth import get_user_model
-from django.db.models import Q
 from jsignature.forms import JSignatureField
 from jsignature.widgets import JSignatureWidget
 from crispy_forms.layout import Layout, Row, Column, Submit, Reset, Field
@@ -14,23 +13,8 @@ User = get_user_model()
 
 # Login form pour la connextion des utilisateurs sur le systeme
 class UserLoginForm(forms.Form):
-    username = forms.CharField()
+    username = forms.CharField(max_length=20)
     password = forms.CharField(widget=forms.PasswordInput)
-
-    def clean(self, *args, **kwargs):
-        username = self.cleaned_data.get('username')
-        password = self.cleaned_data.get('password')
-        user_qs_final = User.objects.filter(
-            Q(username__iexact=username)
-        ).distinct()
-
-        if not user_qs_final.exists() and user_qs_final.count != 1:
-            raise forms.ValidationError("Identifiants incorrects")
-
-        user_obj = user_qs_final.first()
-        if not user_obj.check_password(password):
-            raise forms.ValidationError("Identifiants incorrects")
-        return super(UserLoginForm, self).clean(*args, **kwargs)
 
 
 # Form pour l'enregistrement de nouvel utilisateurs

@@ -453,7 +453,7 @@
                 if (timeLeft <= 0) {
                     clearInterval(countdownInterval);
                     localStorage.removeItem(lastActivityKey);
-                    window.location.href = "{% url 'logout' %}?next={{ request.path }}&reason=timeout";
+                    window.location.href = "{% url 'logout' %}?reason=timeout&next=" + encodeURIComponent(window.location.pathname);
                 }
             }, 1000);
         }

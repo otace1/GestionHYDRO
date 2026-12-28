@@ -1,271 +1,73 @@
 {% load static %}
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>TrackFlow+</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-
-  <!-- Performance -->
-  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion · TrackFlow+</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-  <!-- Fonts -->
-  <link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600,700&display=swap" rel="stylesheet">
-
-  <!-- Icons -->
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
-
-  <!-- AdminLTE -->
-  <link rel="stylesheet" href="{% static 'dist/css/adminlte.min.css' %}">
-
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root{
-      --tf-bg: #0b1220;
-      --tf-card: rgba(255,255,255,.06);
-      --tf-card-border: rgba(255,255,255,.12);
-      --tf-text: rgba(255,255,255,.92);
-      --tf-muted: rgba(255,255,255,.65);
-      --tf-accent: #f2c94c;
-      --tf-shadow: 0 20px 60px rgba(0,0,0,.35);
-      --tf-radius: 18px;
+    :root { --ink:#123148; --deep:#0b2233; --teal:#157a80; --canvas:#f3f7f8; --amber:#b7792b; --muted:#587080; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:var(--canvas); color:var(--ink); font:400 16px/1.5 "Source Sans 3","Segoe UI",sans-serif; }
+    button, input { font:inherit; }
+    .login-shell { min-height:100vh; display:grid; grid-template-columns:minmax(340px,42%) minmax(0,1fr); }
+    .login-context { display:flex; flex-direction:column; position:relative; overflow:hidden; padding:clamp(28px,4vw,64px); background:var(--deep); color:#fff; }
+    .login-context::after { content:""; position:absolute; inset:auto -8% -22% auto; width:min(75vw,540px); aspect-ratio:1; border:1px solid rgba(255,255,255,.08); border-radius:50%; box-shadow:0 0 0 76px rgba(255,255,255,.025),0 0 0 154px rgba(255,255,255,.018); pointer-events:none; }
+    .brand { display:flex; align-items:center; gap:14px; position:relative; z-index:1; }
+    .brand-mark { width:52px; height:52px; display:grid; place-items:center; border:1px solid rgba(255,255,255,.28); border-radius:12px; background:rgba(255,255,255,.10); }
+    .brand-mark img { width:38px; height:38px; object-fit:contain; }
+    .brand-name { font-size:24px; font-weight:700; line-height:1; letter-spacing:-.03em; }
+    .brand-caption { margin-top:5px; color:#b9d0da; font-size:14px; }
+    .context-main { position:relative; z-index:1; margin:auto 0; padding:70px 0; }
+    .context-main h1 { max-width:520px; margin:0 0 16px; font-size:clamp(36px,4vw,58px); line-height:1.08; letter-spacing:-.045em; font-weight:600; }
+    .context-main p { max-width:430px; margin:0; color:#c5d5dc; font-size:18px; }
+    .journey { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); max-width:520px; margin-top:48px; border-top:1px solid rgba(255,255,255,.28); }
+    .journey span { position:relative; display:block; padding:18px 8px 0 0; color:#c5d5dc; font-size:13px; line-height:1.2; }
+    .journey span::before { content:""; position:absolute; top:-4px; left:0; width:7px; height:7px; border-radius:50%; background:#d5a75a; }
+    .context-foot { position:relative; z-index:1; color:#a9c0cb; font-size:14px; }
+    .login-content { display:flex; flex-direction:column; justify-content:center; padding:clamp(28px,7vw,100px); }
+    .login-panel { width:100%; max-width:470px; margin:auto; }
+    .login-content-foot { width:100%; max-width:470px; margin:0 auto; color:var(--muted); font-size:14px; }
+    @media (max-width:850px) {
+      .login-shell { grid-template-columns:1fr; }
+      .login-context { min-height:180px; padding:25px 28px; }
+      .context-main { margin:27px 0 0; padding:0; }
+      .context-main h1 { font-size:30px; margin-bottom:0; }
+      .context-main p, .journey, .context-foot { display:none; }
+      .login-content { min-height:calc(100vh - 180px); padding:42px 28px 24px; }
     }
-
-    body.hold-transition.login-page{
-      min-height: 100vh;
-      margin: 0;
-      font-family: "Source Sans Pro", system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-      color: var(--tf-text);
-      background:
-        radial-gradient(1200px 600px at 15% 10%, rgba(242,201,76,.28), transparent 60%),
-        radial-gradient(900px 500px at 85% 20%, rgba(86,204,242,.22), transparent 55%),
-        radial-gradient(900px 600px at 50% 100%, rgba(111,207,151,.18), transparent 60%),
-        linear-gradient(180deg, var(--tf-bg), #070b14);
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      padding: 24px 14px;
-    }
-
-    .tf-shell{
-      width: 100%;
-      max-width: 980px;
-      display:grid;
-      grid-template-columns: 1.05fr .95fr;
-      gap: 18px;
-      align-items: stretch;
-    }
-
-    /* Left panel (branding/info) */
-    .tf-left{
-      border-radius: var(--tf-radius);
-      padding: 28px 26px;
-      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
-      border: 1px solid var(--tf-card-border);
-      box-shadow: var(--tf-shadow);
-      overflow:hidden;
-      position:relative;
-    }
-    .tf-left:before{
-      content:"";
-      position:absolute;
-      inset:-2px;
-      background: radial-gradient(700px 260px at 20% 0%, rgba(242,201,76,.25), transparent 60%);
-      pointer-events:none;
-    }
-
-    .tf-brand{
-      position:relative;
-      display:flex;
-      align-items:center;
-      gap: 14px;
-      margin-bottom: 16px;
-    }
-    .tf-logo{
-      width: 54px;
-      height: 54px;
-      border-radius: 14px;
-      background: rgba(255,255,255,.10);
-      border: 1px solid rgba(255,255,255,.14);
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      overflow:hidden;
-      flex: 0 0 auto;
-    }
-    .tf-logo img{
-      width: 82%;
-      height: auto;
-      display:block;
-    }
-    .tf-brand h1{
-      font-size: 1.35rem;
-      font-weight: 700;
-      margin: 0;
-      line-height: 1.1;
-      letter-spacing: .2px;
-    }
-    .tf-brand p{
-      margin: 4px 0 0 0;
-      color: var(--tf-muted);
-      font-size: .95rem;
-    }
-
-    .tf-left h2{
-      position:relative;
-      margin: 18px 0 8px 0;
-      font-weight: 700;
-      letter-spacing: .2px;
-      font-size: 1.35rem;
-    }
-    .tf-left .tf-lead{
-      position:relative;
-      color: var(--tf-muted);
-      margin: 0 0 18px 0;
-      line-height: 1.45;
-    }
-
-    .tf-bullets{
-      position:relative;
-      margin: 0;
-      padding: 0;
-      list-style:none;
-      display:grid;
-      gap: 10px;
-    }
-    .tf-bullets li{
-      display:flex;
-      gap: 10px;
-      align-items:flex-start;
-      color: rgba(255,255,255,.82);
-    }
-    .tf-bullets i{
-      margin-top: 3px;
-      color: var(--tf-accent);
-    }
-
-    .tf-footer-note{
-      position:relative;
-      margin-top: 18px;
-      font-size: .9rem;
-      color: var(--tf-muted);
-    }
-
-    /* Right panel (form card) */
-    .tf-right{
-      border-radius: var(--tf-radius);
-      padding: 18px;
-      background: var(--tf-card);
-      border: 1px solid var(--tf-card-border);
-      box-shadow: var(--tf-shadow);
-      display:flex;
-      align-items:center;
-      justify-content:center;
-    }
-
-    .tf-card{
-      width: 100%;
-      max-width: 430px;
-      background: rgba(15, 23, 42, .65);
-      border: 1px solid rgba(255,255,255,.12);
-      border-radius: 16px;
-      padding: 18px;
-      backdrop-filter: blur(10px);
-    }
-
-    .tf-card-header{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-    .tf-card-title{
-      margin: 0;
-      font-size: 1.1rem;
-      font-weight: 700;
-    }
-    .tf-card-subtitle{
-      margin: 2px 0 0 0;
-      color: var(--tf-muted);
-      font-size: .92rem;
-    }
-
-    /* Responsive */
-    @media (max-width: 900px){
-      .tf-shell{
-        grid-template-columns: 1fr;
-        max-width: 560px;
-      }
-      .tf-left{
-        padding: 22px 18px;
-      }
-      .tf-right{
-        padding: 14px;
-      }
-    }
-
-    /* Small utilities */
-    .tf-divider{
-      height: 1px;
-      background: rgba(255,255,255,.12);
-      margin: 14px 0;
+    @media (max-width:480px) {
+      .login-context { min-height:148px; padding:20px; }
+      .brand-mark { width:42px; height:42px; }
+      .brand-mark img { width:32px; height:32px; }
+      .brand-name { font-size:21px; }
+      .context-main { margin-top:20px; }
+      .context-main h1 { font-size:25px; }
+      .login-content { min-height:calc(100vh - 148px); padding:32px 20px 20px; }
     }
   </style>
 </head>
-
-<body class="hold-transition login-page">
-
-  <main class="tf-shell">
-
-    <!-- Left / Branding -->
-    <section class="tf-left">
-      <div class="tf-brand">
-        <div class="tf-logo" aria-hidden="true">
-          <img src="{% static 'img/logo.png' %}" alt="">
-        </div>
-        <div>
-          <h1>TrackFlow+</h1>
-          <p>Plateforme de suivi & opérations</p>
-        </div>
+<body>
+  <main class="login-shell">
+    <section class="login-context" aria-label="TrackFlow+">
+      <div class="brand">
+        <span class="brand-mark"><img src="{% static 'img/logo.png' %}" alt=""></span>
+        <div><div class="brand-name">TrackFlow+</div><div class="brand-caption">Gestion des cargaisons</div></div>
       </div>
-
-      <h2>Accès sécurisé</h2>
-      <p class="tf-lead">
-        Connectez-vous pour accéder à vos tableaux de bord, rapports, régularisations et opérations terrain.
-      </p>
-
-      <ul class="tf-bullets">
-        <li><i class="fa-solid fa-shield-halved"></i><span>Session sécurisée avec contrôles d’accès par rôle.</span></li>
-        <li><i class="fa-solid fa-bolt"></i><span>Interface optimisée pour mobile, tablette et desktop.</span></li>
-        <li><i class="fa-solid fa-chart-line"></i><span>Suivi et reporting en temps réel.</span></li>
-      </ul>
-
-      <div class="tf-divider"></div>
-      <div class="tf-footer-note">
-        Besoin d’assistance ? Contactez l’administrateur système.
+      <div class="context-main">
+        <h1>Un suivi précis, à chaque étape.</h1>
+        <p>Accédez aux dossiers de cargaison et aux opérations qui relèvent de votre rôle.</p>
+        <div class="journey" aria-label="Parcours des cargaisons"><span>Entrée</span><span>Contrôle</span><span>Analyse</span><span>Déchargement</span></div>
       </div>
+      <div class="context-foot">Besoin d’aide ? Contactez votre administrateur.</div>
     </section>
-
-    <!-- Right / Form -->
-    <section class="tf-right">
-      <div class="tf-card">
-        <div class="tf-card-header">
-          <div>
-            <p class="tf-card-title">Ouverture de session</p>
-            <p class="tf-card-subtitle">Veuillez saisir vos identifiants</p>
-          </div>
-          <i class="fa-solid fa-right-to-bracket" style="color: var(--tf-accent); font-size: 1.35rem;"></i>
-        </div>
-
-        {% block login %}{% endblock %}
-      </div>
+    <section class="login-content" aria-label="Connexion">
+      <div class="login-panel">{% block login %}{% endblock %}</div>
+      <p class="login-content-foot">Accès réservé aux utilisateurs autorisés.</p>
     </section>
-
   </main>
-
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
 </body>
 </html>

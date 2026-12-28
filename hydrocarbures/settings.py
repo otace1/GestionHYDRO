@@ -16,6 +16,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.contrib.messages import constants as messages
 from datetime import timedelta
 from celery.schedules import crontab
+from .db_tls import mysql_ssl_configuration
 
 # BASE_DIR definition
 
@@ -249,7 +250,7 @@ else:
             "OPTIONS": {
                 "autocommit": True,
                 "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-                "ssl": {"ca": "/app/hydrocarbures/ca.crt"},
+                "ssl": mysql_ssl_configuration(),
             },
             # Keep DB connections open briefly to avoid handshake overhead
             "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
