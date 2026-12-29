@@ -3,6 +3,24 @@
 from django.db import migrations, models
 
 
+class AlterPrintDateIfNeeded(migrations.AlterField):
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.model_name)
+        with schema_editor.connection.cursor() as cursor:
+            description = schema_editor.connection.introspection.get_table_description(
+                cursor, model._meta.db_table
+            )
+        for column in description:
+            if column.name == 'printDate':
+                field_type = schema_editor.connection.introspection.get_field_type(
+                    column.type_code, column
+                )
+                if field_type == 'DateField' and column.null_ok:
+                    return
+                break
+        super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -10,7 +28,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AlterField(
+        AlterPrintDateIfNeeded(
             model_name='impressionresultat',
             name='printDate',
             field=models.DateField(blank=True, null=True),
