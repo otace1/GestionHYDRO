@@ -464,6 +464,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'analytics.tasks.sync_cargaison_to_warehouse',
         'schedule': 21600.0,  # 6 hours in seconds
     },
+    'purge-expired-jwt-tokens-daily': {
+        'task': 'api.tasks.purge_expired_jwt_tokens',
+        'schedule': crontab(hour=3, minute=30),
+    },
 }
 if AUDIT_LOG_PURGE_ENABLED:
     CELERY_BEAT_SCHEDULE['purge-logs-daily'] = {
