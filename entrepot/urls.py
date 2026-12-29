@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path('', views.GestionEchantillonage.tableauechantillonnage, name='entrepot'),
+    path('rapport-activite/', views.warehouse_activity_report, name='warehouse_activity_report'),
     path('echantilloner/', views.GestionEchantillonage.echantilloner, name='echantilloner'),
     path('rechercher/', views.GestionEchantillonage.rechercheqrcode, name='rechercher'),
     path('rechercherre/', views.GestionEchantillonage.rechercherre, name='rechercherre'),

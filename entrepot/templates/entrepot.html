@@ -15,9 +15,10 @@
     color: var(--warehouse-ink);
   }
   .warehouse-page .warehouse-shell { width: 100%; max-width: none; }
-  .warehouse-heading { margin-bottom: 16px; }
+  .warehouse-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
   .warehouse-heading h1 { margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; letter-spacing: -.025em; }
   .warehouse-heading p { margin: 0; color: var(--warehouse-muted); font-size: .88rem; }
+  .warehouse-report-link { white-space: nowrap; font-size: .82rem; font-weight: 700; }
   .warehouse-summary {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     margin-bottom: 18px; overflow: hidden; background: #fff;
@@ -97,6 +98,7 @@
   }
   @media (max-width: 600px) {
     .warehouse-page { padding: 14px 12px 24px; }
+    .warehouse-heading { align-items: flex-start; flex-direction: column; }
     .warehouse-summary { margin-bottom: 14px; }
     .warehouse-stat { padding: 10px 12px; }
     .warehouse-stat strong { font-size: 1.2rem; }
@@ -202,8 +204,13 @@
 <section class="content warehouse-page">
   <div class="warehouse-shell">
     <header class="warehouse-heading">
-      <h1>{% trans "Opérations Entrepôt" %}</h1>
-      <p>{% trans "Suivi des cargaisons, de l'échantillonnage au déchargement" %}</p>
+      <div>
+        <h1>{% trans "Opérations Entrepôt" %}</h1>
+        <p>{% trans "Suivi des cargaisons, de l'échantillonnage au déchargement" %}</p>
+      </div>
+      <a class="btn btn-primary warehouse-report-link" href="{% url 'warehouse_activity_report' %}">
+        <i class="fas fa-chart-bar mr-1" aria-hidden="true"></i>{% trans "Rapport d’activité" %}
+      </a>
     </header>
 
     <div class="warehouse-summary" aria-label="{% trans 'Résumé des opérations' %}">

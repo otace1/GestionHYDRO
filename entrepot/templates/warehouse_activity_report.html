@@ -1,0 +1,124 @@
+{% extends 'base_template/base_template.html' %}
+{% load humanize %}
+
+{% block content %}
+<style>
+  .warehouse-report { width: 100%; padding: 20px 22px 28px; color: #173844; }
+  .warehouse-report-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .warehouse-report h1 { margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; }
+  .warehouse-report p { margin: 0; color: #60767f; font-size: .85rem; }
+  .warehouse-report-card { background: #fff; border: 1px solid #d9e3e6; border-radius: 8px; margin-bottom: 16px; }
+  .warehouse-report-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; padding: 15px; }
+  .warehouse-report-filter label { display: block; margin-bottom: 4px; color: #60767f; font-size: .74rem; font-weight: 700; }
+  .warehouse-report-filter .form-control { height: 35px; font-size: .82rem; }
+  .warehouse-report-filter .btn { height: 35px; white-space: nowrap; }
+  .warehouse-report .btn-primary { background: #147d83; border-color: #147d83; }
+  .warehouse-report .btn-primary:hover { background: #116d73; border-color: #116d73; }
+  .warehouse-report-error { color: #aa3444; font-size: .76rem; margin-top: 3px; }
+  .warehouse-report-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; }
+  .warehouse-report-stat { padding: 12px 15px; border-right: 1px solid #d9e3e6; }
+  .warehouse-report-stat:last-child { border: 0; }
+  .warehouse-report-stat:first-child { background: #edf5f5; }
+  .warehouse-report-stat span { display: block; color: #60767f; font-size: .75rem; font-weight: 600; }
+  .warehouse-report-stat strong { display: block; font-size: 1.25rem; line-height: 1.25; }
+  .warehouse-report-table-head { padding: 13px 15px; border-bottom: 1px solid #d9e3e6; }
+  .warehouse-report-table-head h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+  .warehouse-report-scroll { width: 100%; overflow-x: auto; }
+  .warehouse-report table { width: 100%; min-width: 1050px; margin: 0; font-size: .79rem; }
+  .warehouse-report th { padding: 9px 10px; background: #f4f7f8; color: #536d76; font-size: .71rem; border-bottom: 1px solid #d9e3e6; white-space: nowrap; }
+  .warehouse-report td { padding: 7px 10px; border-top: 0; border-bottom: 1px solid #e8eef0; white-space: nowrap; vertical-align: middle; }
+  .warehouse-report tbody tr:nth-child(even) { background: #fafcfc; }
+  .warehouse-report tbody tr:hover { background: #eef6f6; }
+  .warehouse-report .status { display: inline-block; max-width: 210px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; border-radius: 4px; padding: 3px 7px; background: #edf5f5; color: #176e73; font-weight: 600; }
+  .warehouse-report-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; font-size: .78rem; }
+  .warehouse-report-footer .pagination { margin: 0; }
+  .warehouse-report-empty { padding: 22px 15px; color: #60767f; font-size: .85rem; }
+  @media (max-width: 850px) { .warehouse-report-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .warehouse-report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .warehouse-report-stat { border-bottom: 1px solid #d9e3e6; } }
+  @media (max-width: 600px) { .warehouse-report { padding: 14px 12px 24px; } .warehouse-report-head { align-items: flex-start; flex-direction: column; } .warehouse-report-filter { grid-template-columns: 1fr; } .warehouse-report-footer { align-items: flex-start; flex-direction: column; } }
+</style>
+<section class="content warehouse-report">
+  <header class="warehouse-report-head">
+    <div>
+      <h1>Rapport d’activité des entrepôts</h1>
+      <p>Activité des entrepôts auxquels vous êtes affecté, selon la date d’entrée des cargaisons.</p>
+    </div>
+    <a href="{% url 'entrepot' %}" class="btn btn-outline-secondary btn-sm">Retour aux opérations</a>
+  </header>
+
+  <div class="warehouse-report-card">
+    <form class="warehouse-report-filter" method="get" aria-label="Filtres du rapport">
+      <div>
+        <label for="{{ form.date_from.id_for_label }}">{{ form.date_from.label }}</label>
+        {{ form.date_from }}
+        {% for error in form.date_from.errors %}<div class="warehouse-report-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div>
+        <label for="{{ form.date_to.id_for_label }}">{{ form.date_to.label }}</label>
+        {{ form.date_to }}
+        {% for error in form.date_to.errors %}<div class="warehouse-report-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div>
+        <label for="{{ form.warehouse.id_for_label }}">{{ form.warehouse.label }}</label>
+        {{ form.warehouse }}
+        {% for error in form.warehouse.errors %}<div class="warehouse-report-error">{{ error }}</div>{% endfor %}
+      </div>
+      <button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-filter mr-1" aria-hidden="true"></i>Afficher</button>
+    </form>
+  </div>
+
+  {% if not warehouses %}
+    <div class="warehouse-report-card warehouse-report-empty">Aucun entrepôt ne vous est affecté.</div>
+  {% elif summary %}
+    <div class="warehouse-report-card warehouse-report-summary" aria-label="Résumé de la période">
+      <div class="warehouse-report-stat"><span>Cargaisons</span><strong>{{ summary.cargo_count|intcomma }}</strong></div>
+      <div class="warehouse-report-stat"><span>Volume déclaré</span><strong>{{ summary.declared_volume|default_if_none:0|floatformat:1 }} m³</strong></div>
+      <div class="warehouse-report-stat"><span>Échantillonnées</span><strong>{{ summary.sampled_count|intcomma }}</strong></div>
+      <div class="warehouse-report-stat"><span>Inspectées</span><strong>{{ summary.inspected_count|intcomma }}</strong></div>
+      <div class="warehouse-report-stat"><span>Déchargées</span><strong>{{ summary.unloaded_count|intcomma }}</strong></div>
+    </div>
+  {% endif %}
+
+  {% if page %}
+  <div class="warehouse-report-card">
+    <div class="warehouse-report-table-head">
+      <h2>Registre des cargaisons</h2>
+      <p>25 dossiers par page, du plus récent au plus ancien.</p>
+    </div>
+    {% if page.object_list %}
+    <div class="warehouse-report-scroll">
+      <table class="table table-sm" aria-label="Cargaisons des entrepôts affectés">
+        <thead><tr><th>Date entrée</th><th>Dossier</th><th>Camion</th><th>Fournisseur</th><th>Entrepôt</th><th>Produit</th><th>Statut</th><th class="text-right">Volume (m³)</th><th>Échantillonnage</th><th>Inspection</th><th>Déchargement</th></tr></thead>
+        <tbody>
+          {% for row in page.object_list %}
+          <tr>
+            <td>{{ row.dateheurecargaison|date:"d/m/Y H:i" }}</td>
+            <td>{% if row.numdos %}{{ row.numdos }}{% elif row.numdossier %}{{ row.numdossier }}{% else %}—{% endif %}</td>
+            <td>{{ row.immatriculation|default:"—" }}</td>
+            <td>{{ row.importateur__nomimportateur }}</td>
+            <td>{{ row.entrepot__nomentrepot }}</td>
+            <td>{{ row.produit__nomproduit }}</td>
+            <td><span class="status" title="{{ row.etat }}">{{ row.etat }}</span></td>
+            <td class="text-right">{{ row.volume|floatformat:1 }}</td>
+            <td>{{ row.date_echantillon|date:"d/m/Y"|default:"—" }}</td>
+            <td>{{ row.date_inspection|date:"d/m/Y"|default:"—" }}</td>
+            <td>{{ row.dateDechargement|date:"d/m/Y"|default:"—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="warehouse-report-empty">Aucune cargaison pour cette période et cet entrepôt.</div>{% endif %}
+    <div class="warehouse-report-footer">
+      <span>{{ page.paginator.count|intcomma }} cargaison{{ page.paginator.count|pluralize }} · page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+      {% if page.has_other_pages %}
+      <nav aria-label="Pagination du rapport"><ul class="pagination pagination-sm">
+        {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?{{ filter_query }}&amp;page={{ page.previous_page_number }}">Précédent</a></li>{% endif %}
+        <li class="page-item active"><span class="page-link">{{ page.number }}</span></li>
+        {% if page.has_next %}<li class="page-item"><a class="page-link" href="?{{ filter_query }}&amp;page={{ page.next_page_number }}">Suivant</a></li>{% endif %}
+      </ul></nav>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

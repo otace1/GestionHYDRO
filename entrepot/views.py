@@ -43,6 +43,7 @@ from django.views.decorators.http import require_GET
 from django.utils import timezone
 from celery.result import AsyncResult
 from .dashboard import TAB_FILTERS, dashboard_stats, parse_cargo_id, parse_search, search_cargo, warehouse_cargo
+from .activity_report import WarehouseActivityFilters, assigned_warehouses, report_queryset, report_summary
 
 
 def get_assigned_cargo(request, pk, *, lock=False, related=()):
@@ -85,6 +86,42 @@ def get_entrepot_stats(user, q=None, f=None):
     counts = dashboard_stats(user, q or '', f or '')
     counts['sampled'] = counts['completed']
     return counts
+
+
+@login_required(login_url='login')
+@require_GET
+def warehouse_activity_report(request):
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+
+    warehouses = assigned_warehouses(request.user)
+    today = timezone.localdate()
+    data = request.GET.copy()
+    if not data.get('date_from') and 'date_from' not in data:
+        data['date_from'] = (today - datetime.timedelta(days=29)).isoformat()
+    if not data.get('date_to') and 'date_to' not in data:
+        data['date_to'] = today.isoformat()
+    form = WarehouseActivityFilters(data, warehouses=warehouses)
+    summary = None
+    page = None
+    if form.is_valid() and warehouses:
+        queryset = report_queryset([warehouse.pk for warehouse in warehouses], form.cleaned_data)
+        summary = report_summary(queryset)
+        rows = queryset.order_by('-dateheurecargaison', '-pk').values(
+            'idcargaison', 'dateheurecargaison', 'numdos', 'numdossier',
+            'immatriculation', 'importateur__nomimportateur', 'entrepot__nomentrepot',
+            'produit__nomproduit', 'etat', 'volume', 'date_echantillon',
+            'date_inspection', 'dateDechargement',
+        )
+        page = Paginator(rows, 25).get_page(request.GET.get('page'))
+
+    return render(request, 'warehouse_activity_report.html', {
+        'form': form,
+        'warehouses': warehouses,
+        'summary': summary,
+        'page': page,
+        'filter_query': urlencode({key: value for key, value in data.items() if key != 'page'}),
+    })
 
 
 # Gestion des echantillonages
