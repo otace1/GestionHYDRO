@@ -22,6 +22,7 @@ from enreg.models import (
     Entrepot_echantillon, LaboReception, AffectationParametre
 )
 from enreg.certificate_pdf import render_certificate_pdf_content
+from .generated_document_storage import generated_document_storage
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ def generate_impression_report_task(self, user_id, filters):
     now = timezone.now()
     file_name = f'rapport_impressions_{now:%Y%m%d_%H%M%S}.{extension}'
     path = f'reports/impressions/{now:%Y/%m}/{uuid4().hex}.{extension}'
-    storage_key = default_storage.save(path, ContentFile(content))
+    storage_key = generated_document_storage(default_storage).save(path, ContentFile(content))
     return {'storage_key': storage_key, 'file_name': file_name,
             'format': extension, 'total': total}
 
@@ -132,7 +133,7 @@ def generate_certificates_pdf_task(self, selected_ids, province, sign_gauche_dat
     file_name = f"certificats_{ts}.pdf"
     rel_path = f"pdf/certificats/{now_dt.strftime('%Y')}/{now_dt.strftime('%m')}/{file_name}"
     
-    storage_path = default_storage.save(rel_path, ContentFile(output.read()))
+    storage_path = generated_document_storage(default_storage).save(rel_path, ContentFile(output.read()))
     self.update_state(state='PROGRESS', meta={
         'total': total, 'done': processed_count, 'percent': 96, 'phase': 'finalizing',
         'failed': total - len(rendered_data),

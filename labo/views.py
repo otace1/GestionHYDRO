@@ -31,6 +31,7 @@ from enreg.certificate_verification import (
     get_certificate_verification_url,
 )
 from enreg.certificate_pdf import render_certificate_pdf_content, render_certificate_pdf_response
+from .generated_document_storage import generated_document_storage
 from enreg.models import (
     TypeUniteTransport, Nationalites, Banques, Voie, Ville, Importateur, Entrepot, Produit, Cargaison,
     Entrepot_echantillon, LaboReception, Resultat, Dechargement, BureauDGDA, Paiement, LiquidationModel,
@@ -4495,13 +4496,14 @@ def impressionReportDownload(request, task_id):
     result = task.result if isinstance(task.result, dict) else {}
     storage_key = result.get('storage_key')
     extension = result.get('format')
-    if not storage_key or extension not in ('pdf', 'xlsx') or not default_storage.exists(storage_key):
+    storage = generated_document_storage(default_storage)
+    if not storage_key or extension not in ('pdf', 'xlsx') or not storage.exists(storage_key):
         return HttpResponse('Fichier introuvable', status=404)
     content_type = ('application/pdf' if extension == 'pdf'
                     else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     try:
         return FileResponse(
-            default_storage.open(storage_key, 'rb'), content_type=content_type,
+            storage.open(storage_key, 'rb'), content_type=content_type,
             as_attachment=extension != 'pdf' or request.GET.get('inline') != '1',
             filename=result.get('file_name', f'rapport_impressions.{extension}'),
         )
@@ -6112,12 +6114,13 @@ def downloadCertificatesBulk(request, task_id):
     storage_key = result['storage_key']
     file_name = result.get('file_name', f"certificats_bulk_{timezone.now().strftime('%Y%m%d')}.pdf")
 
-    if not default_storage.exists(storage_key):
+    storage = generated_document_storage(default_storage)
+    if not storage.exists(storage_key):
         return HttpResponse("Le fichier n'existe plus.", status=404)
 
     try:
         return FileResponse(
-            default_storage.open(storage_key, 'rb'),
+            storage.open(storage_key, 'rb'),
             content_type='application/pdf',
             as_attachment=request.GET.get('inline') != '1',
             filename=file_name,
