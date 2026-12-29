@@ -4,6 +4,9 @@ from . import views
 urlpatterns = [
     path('', views.GestionEchantillonage.tableauechantillonnage, name='entrepot'),
     path('rapport-activite/', views.warehouse_activity_report, name='warehouse_activity_report'),
+    path('rapport-activite/export/', views.start_warehouse_activity_export, name='warehouse_activity_export_start'),
+    path('rapport-activite/export/<uuid:task_id>/status/', views.warehouse_activity_export_status, name='warehouse_activity_export_status'),
+    path('rapport-activite/export/<uuid:task_id>/download/', views.warehouse_activity_export_download, name='warehouse_activity_export_download'),
     path('echantilloner/', views.GestionEchantillonage.echantilloner, name='echantilloner'),
     path('rechercher/', views.GestionEchantillonage.rechercheqrcode, name='rechercher'),
     path('rechercherre/', views.GestionEchantillonage.rechercherre, name='rechercherre'),

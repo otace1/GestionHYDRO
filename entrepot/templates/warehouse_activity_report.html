@@ -5,6 +5,14 @@
 <style>
   .warehouse-report { width: 100%; padding: 20px 22px 28px; color: #173844; }
   .warehouse-report-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .warehouse-report-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .warehouse-report-export { background: #16744a; border-color: #16744a; color: #fff; font-size: .82rem; font-weight: 700; }
+  .warehouse-report-export:hover { background: #11613d; border-color: #11613d; color: #fff; }
+  .warehouse-report-export:disabled { opacity: .6; }
+  .warehouse-export-progress { padding: 12px 15px; }
+  .warehouse-export-progress .progress { height: 8px; background: #e6eeee; margin: 7px 0; }
+  .warehouse-export-progress .progress-bar { background: #16744a; }
+  .warehouse-export-progress a { font-size: .82rem; font-weight: 700; }
   .warehouse-report h1 { margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; }
   .warehouse-report p { margin: 0; color: #60767f; font-size: .85rem; }
   .warehouse-report-card { background: #fff; border: 1px solid #d9e3e6; border-radius: 8px; margin-bottom: 16px; }
@@ -48,8 +56,27 @@
       <h1>Rapport d’activité des entrepôts</h1>
       <p>Activité des entrepôts auxquels vous êtes affecté, selon la date d’entrée des cargaisons.</p>
     </div>
-    <a href="{% url 'entrepot' %}" class="btn btn-outline-secondary btn-sm">Retour aux opérations</a>
+    <div class="warehouse-report-head-actions">
+      <a href="{% url 'entrepot' %}" class="btn btn-outline-secondary btn-sm">Retour aux opérations</a>
+      {% if summary.cargo_count %}
+      <form id="warehouse-export-form" method="post" action="{% url 'warehouse_activity_export_start' %}">
+        {% csrf_token %}
+        <input type="hidden" name="date_from" value="{{ form.cleaned_data.date_from|date:'Y-m-d' }}">
+        <input type="hidden" name="date_to" value="{{ form.cleaned_data.date_to|date:'Y-m-d' }}">
+        <input type="hidden" name="warehouse" value="{{ form.cleaned_data.warehouse }}">
+        <button id="warehouse-export-button" class="btn btn-sm warehouse-report-export" type="submit"><i class="fas fa-file-excel mr-1" aria-hidden="true"></i>Exporter Excel</button>
+      </form>
+      {% endif %}
+    </div>
   </header>
+
+  {% if summary.cargo_count %}
+  <div id="warehouse-export-progress" class="warehouse-report-card warehouse-export-progress" role="status" aria-live="polite" hidden>
+    <span id="warehouse-export-message">Préparation de l’export…</span>
+    <div class="progress"><div id="warehouse-export-bar" class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="width: 0%"></div></div>
+    <a id="warehouse-export-download" href="#" hidden>Télécharger le fichier Excel</a>
+  </div>
+  {% endif %}
 
   <div class="warehouse-report-card">
     <form class="warehouse-report-filter" method="get" aria-label="Filtres du rapport">
@@ -137,4 +164,64 @@
   </div>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block javascript %}
+  const exportForm = document.getElementById('warehouse-export-form');
+  if (exportForm) {
+    const exportButton = document.getElementById('warehouse-export-button');
+    const progress = document.getElementById('warehouse-export-progress');
+    const message = document.getElementById('warehouse-export-message');
+    const bar = document.getElementById('warehouse-export-bar');
+    const download = document.getElementById('warehouse-export-download');
+
+    function showProgress(value, label) {
+      progress.hidden = false;
+      const percent = Math.max(0, Math.min(100, Number(value) || 0));
+      bar.style.width = `${percent}%`;
+      bar.setAttribute('aria-valuenow', String(percent));
+      message.textContent = label;
+    }
+
+    async function pollExport(taskId) {
+      try {
+        const response = await fetch(`${exportForm.action}${encodeURIComponent(taskId)}/status/`, {credentials: 'same-origin'});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Suivi de l’export indisponible.');
+        if (data.state === 'SUCCESS') {
+          showProgress(100, `${data.rows} cargaison(s) exportée(s).`);
+          download.href = data.download_url;
+          download.hidden = false;
+          exportButton.disabled = false;
+        } else if (data.state === 'FAILURE') {
+          throw new Error(data.error || 'Échec de génération.');
+        } else {
+          showProgress(data.progress, data.total ? `${data.done} / ${data.total} cargaisons traitées…` : 'Export en cours…');
+          window.setTimeout(() => pollExport(taskId), 2000);
+        }
+      } catch (error) {
+        showProgress(0, error.message);
+        exportButton.disabled = false;
+      }
+    }
+
+    exportForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      exportButton.disabled = true;
+      download.hidden = true;
+      showProgress(0, 'Démarrage de l’export…');
+      try {
+        const response = await fetch(exportForm.action, {
+          method: 'POST', credentials: 'same-origin', body: new FormData(exportForm),
+          headers: {'X-CSRFToken': exportForm.querySelector('[name=csrfmiddlewaretoken]').value},
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Export impossible.');
+        pollExport(data.task_id);
+      } catch (error) {
+        showProgress(0, error.message);
+        exportButton.disabled = false;
+      }
+    });
+  }
 {% endblock %}

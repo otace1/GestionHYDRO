@@ -1,15 +1,22 @@
 from datetime import timedelta
+from io import BytesIO
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import UUID
 
+from django.core.files.storage import FileSystemStorage
 from django.http import HttpResponse
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 
 from accounts.models import AffectationEntrepot, AffectationVille, MyUser, Roles
 from enreg.models import Cargaison, Entrepot, Entrepot_echantillon, Importateur, Inspection, Produit, Ville, Voie
 
 from .activity_report import WarehouseActivityFilters
+from .tasks import export_warehouse_activity_xlsx
 
 
 class WarehouseActivityReportTests(TestCase):
@@ -42,6 +49,7 @@ class WarehouseActivityReportTests(TestCase):
         self.assertEqual(response.context['summary']['cargo_count'], 1)
         self.assertContains(response, 'CAMION-' + str(self.assigned.pk))
         self.assertNotContains(response, 'CAMION-' + str(self.other.pk))
+        self.assertContains(response, 'Exporter Excel')
 
     def test_main_page_links_to_report(self):
         response = self.client.get(reverse('entrepot'))
@@ -105,3 +113,77 @@ class WarehouseActivityReportTests(TestCase):
         self.user.save(update_fields=['role'])
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 403)
+
+    def test_export_start_rejects_other_warehouse_and_records_scope(self):
+        url = reverse('warehouse_activity_export_start')
+        today = timezone.localdate().isoformat()
+        with patch('entrepot.views.export_warehouse_activity_xlsx.delay') as delay:
+            rejected = self.client.post(url, {'date_from': today, 'date_to': today, 'warehouse': str(self.other.pk)})
+            self.assertEqual(rejected.status_code, 400)
+            delay.assert_not_called()
+            task_id = 'ed5ae490-f087-4b1e-89f1-c752fcb1e4ca'
+            delay.return_value = SimpleNamespace(id=task_id)
+            accepted = self.client.post(url, {'date_from': today, 'date_to': today, 'warehouse': str(self.assigned.pk)})
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.json()['task_id'], task_id)
+        self.assertEqual(self.client.session['warehouse_activity_exports'][task_id], [self.assigned.pk])
+        self.assertEqual(delay.call_args.args[2], [self.assigned.pk])
+
+    def test_export_start_requires_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        today = timezone.localdate().isoformat()
+        response = client.post(reverse('warehouse_activity_export_start'), {
+            'date_from': today, 'date_to': today, 'warehouse': '',
+        })
+        self.assertEqual(response.status_code, 403)
+
+    def test_export_download_requires_ownership_and_current_assignment(self):
+        task_id = UUID('ed5ae490-f087-4b1e-89f1-c752fcb1e4ca')
+        status_url = reverse('warehouse_activity_export_status', args=[task_id])
+        download_url = reverse('warehouse_activity_export_download', args=[task_id])
+        result = {'storage_key': 'warehouse_activity/report.xlsx', 'file_name': 'report.xlsx',
+                  'rows': 1, 'scope_ids': [self.assigned.pk]}
+        task = SimpleNamespace(state='SUCCESS', result=result)
+        with patch('entrepot.views.AsyncResult', return_value=task):
+            self.assertEqual(self.client.get(status_url).status_code, 404)
+            session = self.client.session
+            session['warehouse_activity_exports'] = {str(task_id): [self.assigned.pk]}
+            session.save()
+            self.assertEqual(self.client.get(status_url).json()['state'], 'SUCCESS')
+            with patch('entrepot.views.generated_document_storage', return_value=SimpleNamespace(open=lambda *args: BytesIO(b'xlsx'))):
+                download = self.client.get(download_url)
+            self.assertEqual(download.status_code, 200)
+            self.assertIn('attachment', download['Content-Disposition'])
+            with patch('entrepot.views.assigned_warehouses', return_value=[]):
+                self.assertEqual(self.client.get(status_url).status_code, 404)
+                self.assertEqual(self.client.get(download_url).status_code, 404)
+
+    def test_export_task_writes_only_assigned_rows_as_excel_text(self):
+        cargo = Cargaison.objects.get(entrepot=self.assigned)
+        cargo.immatriculation = '=1+1'
+        cargo.save(update_fields=['immatriculation'])
+        today = timezone.localdate().isoformat()
+        params = {'date_from': today, 'date_to': today, 'warehouse': ''}
+        with TemporaryDirectory() as directory:
+            storage = FileSystemStorage(location=directory)
+            with patch('entrepot.tasks.generated_document_storage', return_value=storage):
+                result = export_warehouse_activity_xlsx.apply(
+                    args=(params, self.user.pk, [self.assigned.pk]), throw=True,
+                ).get()
+            with storage.open(result['storage_key'], 'rb') as file:
+                workbook = load_workbook(file, read_only=True)
+                rows = list(workbook['Cargaisons'].rows)
+            self.assertEqual(result['rows'], 1)
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[1][3].value, '=1+1')
+            self.assertEqual(rows[1][3].data_type, 's')
+
+    def test_export_task_rechecks_assignment_before_reading_cargo(self):
+        today = timezone.localdate().isoformat()
+        with self.assertRaises(ValueError):
+            export_warehouse_activity_xlsx.apply(
+                args=({'date_from': today, 'date_to': today, 'warehouse': ''},
+                      self.user.pk, [self.other.pk]),
+                throw=True,
+            ).get()

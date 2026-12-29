@@ -13,8 +13,9 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.core.paginator import PageNotAnInteger, EmptyPage, Paginator
 from django.db.models import Q, Sum, Case, When, FloatField, F, Value, CharField
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import FileResponse, HttpResponse, HttpResponseBadRequest
 from django.http import JsonResponse
+from django.core.files.storage import default_storage
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.db import transaction
@@ -40,10 +41,13 @@ from .tables import *
 from .tasks import process_sampling_task
 from django.views.decorators.http import require_POST
 from django.views.decorators.http import require_GET
+from django.views.decorators.cache import never_cache
 from django.utils import timezone
 from celery.result import AsyncResult
 from .dashboard import TAB_FILTERS, dashboard_stats, parse_cargo_id, parse_search, search_cargo, warehouse_cargo
 from .activity_report import WarehouseActivityFilters, assigned_warehouses, report_queryset, report_summary
+from .tasks import export_warehouse_activity_xlsx
+from labo.generated_document_storage import generated_document_storage
 
 
 def get_assigned_cargo(request, pk, *, lock=False, related=()):
@@ -136,6 +140,107 @@ def warehouse_activity_report(request):
         'page': page,
         'filter_query': urlencode({key: value for key, value in data.items() if key != 'page'}),
     })
+
+
+@login_required(login_url='login')
+@require_POST
+def start_warehouse_activity_export(request):
+    if request.user.role_id not in (1, 3, 9):
+        raise PermissionDenied
+    if request.content_type not in ('application/x-www-form-urlencoded', 'multipart/form-data'):
+        return JsonResponse({'error': 'Requête invalide.'}, status=400)
+    content_length = request.META.get('CONTENT_LENGTH', '')
+    if str(content_length).isdecimal() and int(content_length) > 4096:
+        return JsonResponse({'error': 'Requête trop volumineuse.'}, status=400)
+    if len(request.body) > 4096:
+        return JsonResponse({'error': 'Requête trop volumineuse.'}, status=400)
+    warehouses = assigned_warehouses(request.user)
+    if not warehouses:
+        return JsonResponse({'error': 'Aucun entrepôt affecté.'}, status=400)
+    form = WarehouseActivityFilters(request.POST, warehouses=warehouses)
+    if not form.is_valid():
+        return JsonResponse({'error': 'Corrigez les filtres avant l’export.'}, status=400)
+    cleaned = form.cleaned_data
+    params = {
+        'date_from': cleaned['date_from'].isoformat(),
+        'date_to': cleaned['date_to'].isoformat(),
+        'warehouse': cleaned['warehouse'],
+    }
+    scope_ids = [int(cleaned['warehouse'])] if cleaned['warehouse'] else [warehouse.pk for warehouse in warehouses]
+    throttle_key = f'warehouse:activity-export:queue:{request.user.pk}'
+    if not cache.add(throttle_key, True, 30):
+        return JsonResponse({'error': 'Un export vient d’être demandé. Réessayez dans quelques instants.'}, status=429)
+    try:
+        task = export_warehouse_activity_xlsx.delay(params, request.user.pk, scope_ids)
+    except Exception:
+        cache.delete(throttle_key)
+        return JsonResponse({'error': 'Impossible de démarrer l’export.'}, status=503)
+    tasks = request.session.get('warehouse_activity_exports', {})
+    tasks[str(task.id)] = scope_ids
+    request.session['warehouse_activity_exports'] = dict(list(tasks.items())[-5:])
+    return JsonResponse({'task_id': task.id})
+
+
+def _owned_warehouse_export(request, task_id):
+    if request.user.role_id not in (1, 3, 9):
+        return None
+    scope_ids = request.session.get('warehouse_activity_exports', {}).get(str(task_id))
+    if not isinstance(scope_ids, list) or not scope_ids:
+        return None
+    current_ids = {warehouse.pk for warehouse in assigned_warehouses(request.user)}
+    return scope_ids if set(scope_ids).issubset(current_ids) else None
+
+
+@login_required(login_url='login')
+@never_cache
+@require_GET
+def warehouse_activity_export_status(request, task_id):
+    scope_ids = _owned_warehouse_export(request, task_id)
+    if not scope_ids:
+        return JsonResponse({'error': 'Export introuvable.'}, status=404)
+    task = AsyncResult(str(task_id))
+    state = task.state or 'PENDING'
+    if state == 'SUCCESS':
+        result = task.result if isinstance(task.result, dict) else {}
+        if result.get('scope_ids') != scope_ids or not result.get('storage_key'):
+            return JsonResponse({'error': 'Export indisponible.'}, status=404)
+        return JsonResponse({
+            'state': 'SUCCESS', 'progress': 100, 'rows': result.get('rows', 0),
+            'download_url': reverse('warehouse_activity_export_download', kwargs={'task_id': task_id}),
+        })
+    if state in ('FAILURE', 'REVOKED'):
+        return JsonResponse({'state': 'FAILURE', 'error': 'Échec de génération. Réduisez la période ou réessayez.'})
+    meta = task.info if state == 'PROGRESS' and isinstance(task.info, dict) else {}
+    percent = meta.get('percent', 0)
+    return JsonResponse({
+        'state': state, 'progress': max(0, min(99, percent)) if isinstance(percent, (int, float)) else 0,
+        'done': meta.get('done', 0), 'total': meta.get('total', 0),
+    })
+
+
+@login_required(login_url='login')
+@never_cache
+@require_GET
+def warehouse_activity_export_download(request, task_id):
+    scope_ids = _owned_warehouse_export(request, task_id)
+    if not scope_ids:
+        return HttpResponse('Fichier introuvable.', status=404)
+    task = AsyncResult(str(task_id))
+    if task.state != 'SUCCESS':
+        return HttpResponse('Export non disponible.', status=404)
+    result = task.result if isinstance(task.result, dict) else {}
+    if result.get('scope_ids') != scope_ids or not result.get('storage_key'):
+        return HttpResponse('Fichier introuvable.', status=404)
+    try:
+        storage = generated_document_storage(default_storage)
+        return FileResponse(
+            storage.open(result['storage_key'], 'rb'),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            filename=result.get('file_name', 'rapport_entrepots.xlsx'),
+        )
+    except Exception:
+        return HttpResponse('Fichier introuvable.', status=404)
 
 
 # Gestion des echantillonages
