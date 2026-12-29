@@ -79,6 +79,17 @@ class WarehouseRequestTests(SimpleTestCase):
         self.assertIn('qte', form.errors)
         self.assertFalse(MeterAfter({'meterafter': '-1'}).is_valid())
 
+    def test_sampling_quantity_accepts_normal_decimal_values(self):
+        empty_form = Echantilloner()
+        method = list(empty_form.fields['methodeutilisee'].choices)[1][0]
+        aspect = list(empty_form.fields['conformite'].choices)[1][0]
+        form = Echantilloner({
+            'matricule': 'A', 'methodeutilisee': method,
+            'qte': '1.5', 'conformite': aspect,
+        })
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.fields['qte'].widget.attrs['step'], '0.01')
+
 
 class WarehouseMobileGuardTests(SimpleTestCase):
     def test_mobile_sampling_rejects_malformed_id(self):

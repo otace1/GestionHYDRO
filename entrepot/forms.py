@@ -101,7 +101,7 @@ class Echantilloner(forms.Form):
         label="Quantité prélevée (L)",
         required=True,
         min_value=0.01,
-        widget=forms.NumberInput(attrs={'placeholder': 'Ex: 1.5', 'step': '0.1'})
+        widget=forms.NumberInput(attrs={'placeholder': 'Ex: 1.5', 'step': '0.01', 'inputmode': 'decimal'})
     )
     conformite = forms.ChoiceField(
         choices=conformite_sampling,
