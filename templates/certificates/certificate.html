@@ -1,4 +1,3 @@
-{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -173,7 +172,7 @@
     <tr>
         <!-- LOGO -->
         <td class="text-left w-10">
-            <img src="{% static 'Logo_occ_new.png' %}" class="logo-occ"/>
+            <img src="{{ occ_logo_data_uri }}" class="logo-occ" alt="Logo OCC"/>
         </td>
         <!-- HEADER -->
         <td class="text-center font-13 w-80 header-compact">

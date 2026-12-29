@@ -1,5 +1,8 @@
 import base64
+from functools import lru_cache
+from pathlib import Path
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -14,6 +17,15 @@ from labo.utils import render_to_pdf_content
 
 
 CERTIFICATE_TEMPLATE = "certificates/certificate.html"
+
+
+@lru_cache(maxsize=1)
+def _occ_logo_data_uri():
+    """Embed the tracked logo; PDF workers must not depend on a public asset URL."""
+    content = (Path(settings.BASE_DIR) / 'media' / 'Logo_occ_new.png').read_bytes()
+    if not content.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError('Le logo OCC du certificat est invalide.')
+    return 'data:image/png;base64,' + base64.b64encode(content).decode('ascii')
 
 
 FIELD_MAPS = {
@@ -410,6 +422,7 @@ def build_certificate_context(
         "date_impression_document": date_impression_document or timezone.localdate(),
         "certificate_verification_url": certificate_verification_url,
         "certificate_qr_data_uri": certificate_qr_data_uri,
+        "occ_logo_data_uri": _occ_logo_data_uri(),
         "declarant": getattr(cargaison, "declarant", None) or getattr(cargaison, "transitaire", None) or "",
     }
     
