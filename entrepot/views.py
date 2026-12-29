@@ -107,13 +107,27 @@ def warehouse_activity_report(request):
     if form.is_valid() and warehouses:
         queryset = report_queryset([warehouse.pk for warehouse in warehouses], form.cleaned_data)
         summary = report_summary(queryset)
+        inspection_city_ids = set(AffectationVille.objects.filter(
+            username_id=request.user.pk,
+        ).values_list('ville_id', flat=True))
         rows = queryset.order_by('-dateheurecargaison', '-pk').values(
             'idcargaison', 'dateheurecargaison', 'numdos', 'numdossier',
             'immatriculation', 'importateur__nomimportateur', 'entrepot__nomentrepot',
-            'produit__nomproduit', 'etat', 'volume', 'date_echantillon',
-            'date_inspection', 'dateDechargement',
+            'entrepot__ville_id', 'produit__nomproduit', 'etat', 'volume',
+            'gsv_total', 'entrepot_echantillon__dateechantillonage',
+            'inspection__dateinspection', 'inspection__dens', 'inspection__temp',
+            'dateDechargement',
         )
         page = Paginator(rows, 25).get_page(request.GET.get('page'))
+        page.object_list = list(page.object_list)
+        for row in page.object_list:
+            row['has_sampling_report'] = row['entrepot_echantillon__dateechantillonage'] is not None
+            row['has_inspection_report'] = (
+                row['inspection__dateinspection'] is not None
+                and row['inspection__dens'] is not None
+                and row['inspection__temp'] is not None
+                and row['entrepot__ville_id'] in inspection_city_ids
+            )
 
     return render(request, 'warehouse_activity_report.html', {
         'form': form,
@@ -704,7 +718,8 @@ def rapportechantillonage(request, pk):
     pdf = render_to_pdf(template, data)
     if pdf is None:
         return HttpResponse('Rapport indisponible.', status=503)
-    pdf['Content-Disposition'] = f'attachment; filename="rapport-echantillonnage-{pk}.pdf"'
+    disposition = 'inline' if request.GET.get('view') == '1' else 'attachment'
+    pdf['Content-Disposition'] = f'{disposition}; filename="rapport-echantillonnage-{pk}.pdf"'
     return pdf
 
 

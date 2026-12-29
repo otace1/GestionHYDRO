@@ -15,7 +15,7 @@
   .warehouse-report .btn-primary { background: #147d83; border-color: #147d83; }
   .warehouse-report .btn-primary:hover { background: #116d73; border-color: #116d73; }
   .warehouse-report-error { color: #aa3444; font-size: .76rem; margin-top: 3px; }
-  .warehouse-report-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; }
+  .warehouse-report-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: hidden; }
   .warehouse-report-stat { padding: 12px 15px; border-right: 1px solid #d9e3e6; }
   .warehouse-report-stat:last-child { border: 0; }
   .warehouse-report-stat:first-child { background: #edf5f5; }
@@ -24,16 +24,22 @@
   .warehouse-report-table-head { padding: 13px 15px; border-bottom: 1px solid #d9e3e6; }
   .warehouse-report-table-head h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
   .warehouse-report-scroll { width: 100%; overflow-x: auto; }
-  .warehouse-report table { width: 100%; min-width: 1050px; margin: 0; font-size: .79rem; }
+  .warehouse-report table { width: 100%; min-width: 1220px; margin: 0; font-size: .79rem; }
   .warehouse-report th { padding: 9px 10px; background: #f4f7f8; color: #536d76; font-size: .71rem; border-bottom: 1px solid #d9e3e6; white-space: nowrap; }
   .warehouse-report td { padding: 7px 10px; border-top: 0; border-bottom: 1px solid #e8eef0; white-space: nowrap; vertical-align: middle; }
   .warehouse-report tbody tr:nth-child(even) { background: #fafcfc; }
   .warehouse-report tbody tr:hover { background: #eef6f6; }
   .warehouse-report .status { display: inline-block; max-width: 210px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; border-radius: 4px; padding: 3px 7px; background: #edf5f5; color: #176e73; font-weight: 600; }
+  .warehouse-report-actions { display: flex; align-items: center; gap: 5px; }
+  .warehouse-report-actions .btn { padding: 3px 7px; border-radius: 4px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+  .warehouse-report-actions .btn-outline-primary { border-color: #9bcdd0; color: #116d73; }
+  .warehouse-report-actions .btn-outline-primary:hover { background: #147d83; border-color: #147d83; color: #fff; }
+  .warehouse-report-actions .btn-outline-secondary { border-color: #bdcdd2; color: #48616a; }
   .warehouse-report-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; font-size: .78rem; }
   .warehouse-report-footer .pagination { margin: 0; }
   .warehouse-report-empty { padding: 22px 15px; color: #60767f; font-size: .85rem; }
-  @media (max-width: 850px) { .warehouse-report-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .warehouse-report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .warehouse-report-stat { border-bottom: 1px solid #d9e3e6; } }
+  @media (max-width: 1050px) { .warehouse-report-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } .warehouse-report-stat { border-bottom: 1px solid #d9e3e6; } }
+  @media (max-width: 850px) { .warehouse-report-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) { .warehouse-report { padding: 14px 12px 24px; } .warehouse-report-head { align-items: flex-start; flex-direction: column; } .warehouse-report-filter { grid-template-columns: 1fr; } .warehouse-report-footer { align-items: flex-start; flex-direction: column; } }
 </style>
 <section class="content warehouse-report">
@@ -72,6 +78,7 @@
     <div class="warehouse-report-card warehouse-report-summary" aria-label="Résumé de la période">
       <div class="warehouse-report-stat"><span>Cargaisons</span><strong>{{ summary.cargo_count|intcomma }}</strong></div>
       <div class="warehouse-report-stat"><span>Volume déclaré</span><strong>{{ summary.declared_volume|default_if_none:0|floatformat:1 }} m³</strong></div>
+      <div class="warehouse-report-stat"><span>GSV inspecté</span><strong>{{ summary.gsv_inspected|default_if_none:0|floatformat:1 }} m³</strong></div>
       <div class="warehouse-report-stat"><span>Échantillonnées</span><strong>{{ summary.sampled_count|intcomma }}</strong></div>
       <div class="warehouse-report-stat"><span>Inspectées</span><strong>{{ summary.inspected_count|intcomma }}</strong></div>
       <div class="warehouse-report-stat"><span>Déchargées</span><strong>{{ summary.unloaded_count|intcomma }}</strong></div>
@@ -87,7 +94,7 @@
     {% if page.object_list %}
     <div class="warehouse-report-scroll">
       <table class="table table-sm" aria-label="Cargaisons des entrepôts affectés">
-        <thead><tr><th>Date entrée</th><th>Dossier</th><th>Camion</th><th>Fournisseur</th><th>Entrepôt</th><th>Produit</th><th>Statut</th><th class="text-right">Volume (m³)</th><th>Échantillonnage</th><th>Inspection</th><th>Déchargement</th></tr></thead>
+        <thead><tr><th>Date entrée</th><th>Dossier</th><th>Camion</th><th>Fournisseur</th><th>Entrepôt</th><th>Produit</th><th>Statut</th><th class="text-right">Volume (m³)</th><th class="text-right">GSV (m³)</th><th>Échantillonnage</th><th>Inspection</th><th>Déchargement</th><th>Actions</th></tr></thead>
         <tbody>
           {% for row in page.object_list %}
           <tr>
@@ -99,9 +106,18 @@
             <td>{{ row.produit__nomproduit }}</td>
             <td><span class="status" title="{{ row.etat }}">{{ row.etat }}</span></td>
             <td class="text-right">{{ row.volume|floatformat:1 }}</td>
-            <td>{{ row.date_echantillon|date:"d/m/Y"|default:"—" }}</td>
-            <td>{{ row.date_inspection|date:"d/m/Y"|default:"—" }}</td>
+            <td class="text-right">{% if row.inspection__dateinspection %}{{ row.gsv_total|floatformat:1 }}{% else %}—{% endif %}</td>
+            <td>{{ row.entrepot_echantillon__dateechantillonage|date:"d/m/Y"|default:"—" }}</td>
+            <td>{{ row.inspection__dateinspection|date:"d/m/Y"|default:"—" }}</td>
             <td>{{ row.dateDechargement|date:"d/m/Y"|default:"—" }}</td>
+            <td>
+              {% if row.has_sampling_report or row.has_inspection_report %}
+              <div class="warehouse-report-actions">
+                {% if row.has_sampling_report %}<a class="btn btn-outline-primary" href="{% url 'rapportechantillonage' row.idcargaison %}?view=1" target="_blank" rel="noopener" aria-label="Afficher le rapport d’échantillonnage de la cargaison {{ row.idcargaison }}"><i class="fas fa-vial mr-1" aria-hidden="true"></i>Échantillonnage</a>{% endif %}
+                {% if row.has_inspection_report %}<a class="btn btn-outline-secondary" href="{% url 'rapport' row.idcargaison %}" target="_blank" rel="noopener" aria-label="Afficher le rapport d’inspection de la cargaison {{ row.idcargaison }}"><i class="fas fa-clipboard-check mr-1" aria-hidden="true"></i>Inspection</a>{% endif %}
+              </div>
+              {% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
           </tr>
           {% endfor %}
         </tbody>

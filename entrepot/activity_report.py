@@ -55,7 +55,8 @@ def report_summary(queryset):
     return queryset.aggregate(
         cargo_count=Count('pk'),
         declared_volume=Sum('volume'),
-        sampled_count=Count('pk', filter=Q(date_echantillon__isnull=False)),
-        inspected_count=Count('pk', filter=Q(date_inspection__isnull=False)),
+        gsv_inspected=Sum('gsv_total', filter=Q(inspection__dateinspection__isnull=False)),
+        sampled_count=Count('pk', filter=Q(entrepot_echantillon__dateechantillonage__isnull=False)),
+        inspected_count=Count('pk', filter=Q(inspection__dateinspection__isnull=False)),
         unloaded_count=Count('pk', filter=Q(dateDechargement__isnull=False)),
     )
