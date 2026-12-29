@@ -5,7 +5,7 @@ from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
-from django.http import HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_GET
@@ -14,9 +14,10 @@ from django.contrib.auth import update_session_auth_hash, get_user_model
 from .forms import (
     UserProfileForm, BureauDGDAForm, BanqueForm, LiquidationModelForm,
     ImportateurForm, EntrepotForm, VilleForm, ProduitForm, VoieForm,
-    ReportConfigurationForm
+    ReportConfigurationForm, CertificatePrintSettingsForm, DocumentPrintProfileForm
 )
-from .models import ReportConfiguration
+from .models import CertificatePrintSettings, DocumentPrintProfile, ReportConfiguration
+from .document_print import ACTIVE_PRINT_TEMPLATES, logo_bytes, printable_templates
 from enreg.models import (
     Cargaison, Importateur, Entrepot, BureauDGDA, Banques, LiquidationModel,
     Ville, Produit, Voie
@@ -180,6 +181,92 @@ def app_settings(request):
             'server_time': django.utils.timezone.now(),
         }
     return render(request, 'app_settings.html', context)
+
+
+@login_required(login_url='login')
+@require_http_methods(['GET', 'POST'])
+@never_cache
+def document_print_settings(request):
+    if not request.user.is_admin:
+        return HttpResponseForbidden('Accès refusé.')
+
+    config = CertificatePrintSettings.objects.filter(pk=1).first() or CertificatePrintSettings(pk=1)
+    choices = [(name, ACTIVE_PRINT_TEMPLATES[name]) for name in sorted(printable_templates())]
+    selected_profile = None
+    profile_id = request.POST.get('profile_id') if request.method == 'POST' else request.GET.get('profile')
+    if profile_id and not str(profile_id).isdecimal():
+        return HttpResponseBadRequest('Identifiant de document invalide.')
+    if profile_id:
+        selected_profile = get_object_or_404(
+            DocumentPrintProfile, pk=profile_id, template_name__in=printable_templates(),
+        )
+    config_form = CertificatePrintSettingsForm(instance=config)
+    profile_form = DocumentPrintProfileForm(instance=selected_profile, template_choices=choices)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'save_branding':
+            config_form = CertificatePrintSettingsForm(request.POST, request.FILES, instance=config)
+            if config_form.is_valid():
+                config_form.save()
+                messages.success(request, 'Configuration des documents enregistrée.')
+                return redirect('settings_documents')
+        elif action == 'save_profile':
+            profile_form = DocumentPrintProfileForm(request.POST, instance=selected_profile, template_choices=choices)
+            if profile_form.is_valid():
+                try:
+                    profile_form.save()
+                except IntegrityError:
+                    profile_form.add_error('template_name', 'Ce document possède déjà une configuration.')
+                else:
+                    messages.success(request, 'Format du document enregistré.')
+                    return redirect('settings_documents')
+        elif action == 'delete_profile' and selected_profile:
+            selected_profile.delete()
+            messages.success(request, 'Configuration particulière supprimée.')
+            return redirect('settings_documents')
+        else:
+            return HttpResponseBadRequest('Action invalide.')
+
+    return render(request, 'app_settings/document_print.html', {
+        'config_form': config_form,
+        'certificate_fields': [config_form[name] for name in (
+            'document_reference', 'province_prefix', 'laboratory_name', 'report_title',
+            'product_heading', 'sample_heading', 'analysis_heading', 'requirements_label',
+            'results_label', 'method_label', 'decision_rule', 'result_scope_text', 'footer_text',
+        )],
+        'sampling_fields': [config_form[name] for name in (
+            'sampling_report_title', 'sampling_agent_heading', 'sampling_client_heading',
+            'sampling_goods_heading',
+        )],
+        'inspection_fields': [config_form[name] for name in (
+            'inspection_report_title', 'inspection_seals_heading', 'inspection_arrival_heading',
+            'inspection_specifications_heading', 'inspection_inspector_heading',
+        )],
+        'profile_form': profile_form,
+        'profiles': DocumentPrintProfile.objects.filter(
+            template_name__in=printable_templates(),
+        ).order_by('template_name'),
+        'selected_profile': selected_profile,
+        'has_custom_logo': bool(config.logo),
+    })
+
+
+@login_required(login_url='login')
+@require_GET
+@never_cache
+def document_logo_preview(request):
+    if not request.user.is_admin:
+        return HttpResponseForbidden('Accès refusé.')
+    config = CertificatePrintSettings.objects.filter(pk=1).first() or CertificatePrintSettings()
+    image = logo_bytes(config)
+    if image is None:
+        return HttpResponse(status=204)
+    content, mime = image
+    response = HttpResponse(content, content_type=mime)
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Content-Disposition'] = 'inline; filename="logo-document"'
+    return response
 
 
 @login_required(login_url='login')

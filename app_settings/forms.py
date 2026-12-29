@@ -6,9 +6,137 @@ from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Row, Column, Submit, Reset
 from crispy_forms.bootstrap import FormActions
 from enreg.models import BureauDGDA, Banques, LiquidationModel, Importateur, Entrepot, Ville, Produit, Voie
-from .models import ReportConfiguration
+from .models import CertificatePrintSettings, DocumentPrintProfile, ReportConfiguration
 
 User = get_user_model()
+
+
+class CertificatePrintSettingsForm(forms.ModelForm):
+    class Meta:
+        model = CertificatePrintSettings
+        fields = [
+            'logo', 'show_logo', 'page_size', 'page_margin_mm', 'logo_width_px',
+            'apply_page_format_to_all',
+            'document_reference', 'country_name', 'issuer_name', 'province_prefix',
+            'laboratory_name', 'report_title', 'product_heading', 'sample_heading',
+            'analysis_heading', 'requirements_label', 'results_label', 'method_label',
+            'decision_rule', 'result_scope_text', 'footer_text',
+            'show_client_details', 'show_sample_details', 'show_analysis',
+            'show_conclusion', 'show_signatures', 'show_footer', 'show_verification_qr',
+            'sampling_report_title', 'sampling_agent_heading', 'sampling_client_heading',
+            'sampling_goods_heading', 'inspection_report_title', 'inspection_seals_heading',
+            'inspection_arrival_heading', 'inspection_specifications_heading',
+            'inspection_inspector_heading',
+        ]
+        labels = {
+            'logo': 'Logo OCC personnalisé',
+            'show_logo': 'Afficher le logo',
+            'page_size': 'Format du papier',
+            'page_margin_mm': 'Marges (mm)',
+            'logo_width_px': 'Largeur du logo (px)',
+            'apply_page_format_to_all': 'Appliquer le format et les marges à tous les PDF',
+            'document_reference': 'Référence du document',
+            'country_name': 'Nom du pays',
+            'issuer_name': "Nom de l'organisme",
+            'province_prefix': 'Préfixe de la direction provinciale',
+            'laboratory_name': 'Nom du laboratoire',
+            'report_title': 'Titre du certificat',
+            'product_heading': 'Rubrique produit',
+            'sample_heading': "Rubrique identification de l'échantillon",
+            'analysis_heading': 'Rubrique paramètres',
+            'requirements_label': 'Colonne exigences',
+            'results_label': 'Colonne résultats',
+            'method_label': "Colonne méthode d'essais",
+            'decision_rule': 'Règle de décision',
+            'result_scope_text': 'Portée des résultats',
+            'footer_text': 'Pied de page',
+            'show_client_details': 'Afficher les coordonnées du client',
+            'show_sample_details': "Afficher l'identification de l'échantillon",
+            'show_analysis': "Afficher le tableau d'analyses",
+            'show_conclusion': 'Afficher la conclusion',
+            'show_signatures': 'Afficher les signatures',
+            'show_footer': 'Afficher le pied de page',
+            'show_verification_qr': 'Afficher le QR code de vérification',
+            'sampling_report_title': "Titre du rapport d’échantillonnage",
+            'sampling_agent_heading': 'Rubrique agent échantillonneur',
+            'sampling_client_heading': 'Rubrique client',
+            'sampling_goods_heading': 'Rubrique marchandise',
+            'inspection_report_title': 'Titre du rapport d’inspection',
+            'inspection_seals_heading': 'Rubrique scellés inférieurs',
+            'inspection_arrival_heading': 'Rubrique arrivée et déchargement',
+            'inspection_specifications_heading': 'Rubrique spécifications',
+            'inspection_inspector_heading': 'Rubrique inspecteur',
+        }
+        widgets = {'footer_text': forms.Textarea(attrs={'rows': 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            if not isinstance(field.widget, forms.CheckboxInput):
+                field.widget.attrs['class'] = 'form-control'
+        self.fields['logo'].widget.attrs.update({'accept': 'image/png,image/jpeg'})
+
+    def clean_logo(self):
+        logo = self.cleaned_data.get('logo')
+        if not logo or not hasattr(logo, 'content_type'):
+            return logo
+        if logo.size > 2 * 1024 * 1024:
+            raise ValidationError('Le logo ne peut pas dépasser 2 Mo.')
+        if logo.image.format not in ('PNG', 'JPEG'):
+            raise ValidationError('Utilisez une image PNG ou JPEG.')
+        if max(logo.image.size) > 2000:
+            raise ValidationError('Les dimensions ne peuvent pas dépasser 2000 px.')
+        return logo
+
+    def clean_page_margin_mm(self):
+        value = self.cleaned_data['page_margin_mm']
+        if not 5 <= value <= 20:
+            raise ValidationError('Indiquez une marge entre 5 et 20 mm.')
+        return value
+
+    def clean_logo_width_px(self):
+        value = self.cleaned_data['logo_width_px']
+        if not 40 <= value <= 140:
+            raise ValidationError('Indiquez une largeur entre 40 et 140 px.')
+        return value
+
+
+class DocumentPrintProfileForm(forms.ModelForm):
+    class Meta:
+        model = DocumentPrintProfile
+        fields = ['template_name', 'original_title', 'printed_title', 'page_size', 'page_margin_mm']
+        labels = {
+            'template_name': 'Modèle de document',
+            'original_title': 'Titre actuel à remplacer',
+            'printed_title': 'Nouveau titre imprimé',
+            'page_size': 'Format particulier',
+            'page_margin_mm': 'Marges particulières (mm)',
+        }
+
+    def __init__(self, *args, **kwargs):
+        template_choices = kwargs.pop('template_choices', ())
+        super().__init__(*args, **kwargs)
+        self.fields['template_name'].widget = forms.Select(
+            choices=[('', 'Choisir un document'), *template_choices],
+            attrs={'class': 'form-control'},
+        )
+        for name, field in self.fields.items():
+            if name != 'template_name':
+                field.widget.attrs['class'] = 'form-control'
+
+    def clean(self):
+        cleaned = super().clean()
+        original = cleaned.get('original_title', '').strip()
+        replacement = cleaned.get('printed_title', '').strip()
+        if bool(original) != bool(replacement):
+            raise ValidationError('Indiquez le titre actuel et le nouveau titre ensemble.')
+        margin = cleaned.get('page_margin_mm')
+        if margin is not None and not 5 <= margin <= 25:
+            self.add_error('page_margin_mm', 'Indiquez une marge entre 5 et 25 mm.')
+        from .document_print import printable_templates
+        if cleaned.get('template_name') not in printable_templates():
+            self.add_error('template_name', 'Ce modèle de document n’est pas autorisé.')
+        return cleaned
 
 class ReportConfigurationForm(forms.ModelForm):
     class Meta:

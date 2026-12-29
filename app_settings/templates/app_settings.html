@@ -15,6 +15,7 @@
             {% if is_settings_admin %}
             <a href="?tab=referentials" {% if active_tab == 'referentials' %}class="active" aria-current="page"{% endif %}><i class="fas fa-database" aria-hidden="true"></i> Référentiels</a>
             <a href="?tab=reporting" {% if active_tab == 'reporting' %}class="active" aria-current="page"{% endif %}><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Rapports</a>
+            <a href="{% url 'settings_documents' %}"><i class="fas fa-print" aria-hidden="true"></i> Documents à imprimer</a>
             <a href="?tab=maintenance" {% if active_tab == 'maintenance' %}class="active" aria-current="page"{% endif %}><i class="fas fa-tools" aria-hidden="true"></i> Maintenance</a>
             <a href="?tab=system" {% if active_tab == 'system' %}class="active" aria-current="page"{% endif %}><i class="fas fa-info-circle" aria-hidden="true"></i> Système</a>
             {% endif %}

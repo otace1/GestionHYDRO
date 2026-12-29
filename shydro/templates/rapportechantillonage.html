@@ -27,7 +27,7 @@
         </td>
         <td colspan="3" style="width:80%;font-size:10.5px;font-family:'Times New Roman'">
             <span><center><b style="font-size:16px">OFFICE CONGOLAIS DE CONTROLE</b></center></span><br/>
-            <span><center><b style="font-size:16px">RAPPORT D’ECHANTILLONNAGE N° {{ numrappechauto }}</b></center></span><br/>
+            <span><center><b style="font-size:16px">{{ document_print_settings.sampling_report_title|default:'RAPPORT D’ECHANTILLONNAGE' }} N° {{ numrappechauto }}</b></center></span><br/>
             <span><center><b style="font-size:10px">Etablissement Public à caractère technique et scientifique créé par Ordonnance-loi n° 74-013 du 10 janvier 1974</b></center></span>
             <span><center><b style="font-size:10px">telle que modifiée par le décret n° 09/42 du 03 décembre 2009 fixant ses statuts.</b></center></span>
             <span><center><b style="font-size:10px">98, avenue du Port, Kinshasa/Gombe – B.P. 8806 – NIF A0700325M – E-mail : occ_dg@occ.cd – site Web : www.occ.cd</b></center></span><br/>
@@ -52,7 +52,7 @@
 <br/>
 <table cellspacing="1" cellpadding="3px" border="0" style="border-collapse: collapse;width: 100%;color: black;border: hidden;solid black;">
     <tr>
-        <td align="left" style="width: 100%;font-size: 12px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;"><b>Agent échantillonneur</b></td>
+        <td align="left" style="width: 100%;font-size: 12px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;"><b>{{ document_print_settings.sampling_agent_heading|default:'Agent échantillonneur' }}</b></td>
     </tr>
 </table>
 
@@ -70,7 +70,7 @@
 <br/>
 <table cellspacing="1" cellpadding="3px" border="0" style="border-collapse: collapse;width: 100%;color: black;border: hidden;solid black;">
     <tr>
-        <td align="left" style="width: 100%;font-size: 12px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;"><b>Client</b></td>
+        <td align="left" style="width: 100%;font-size: 12px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;"><b>{{ document_print_settings.sampling_client_heading|default:'Client' }}</b></td>
     </tr>
 </table>
 
@@ -108,7 +108,7 @@
 
 <table cellspacing="1" cellpadding="3px" border="0" style="border-collapse: collapse;width: 100%;color: black;border: hidden;solid black;">
     <tr>
-        <td align="left" style="width: 100%;font-size: 12px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;"><b>Marchandise</b></td>
+        <td align="left" style="width: 100%;font-size: 12px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;"><b>{{ document_print_settings.sampling_goods_heading|default:'Marchandise' }}</b></td>
     </tr>
 </table>
 

@@ -5,7 +5,6 @@ import math
 import uuid
 
 from django.contrib.auth import get_user_model, authenticate
-from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Value, CharField, When, Case
@@ -26,7 +25,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.models import MyUser, UserActivityLog, AffectationVille, AffectationEntrepot
 from entrepot.calculs import *
 from entrepot.numrappech import numRappEch
-from entrepot.dashboard import warehouse_cargo
+from entrepot.dashboard import parse_cargo_id, warehouse_cargo
+from entrepot.forms import methodes as sampling_methods
 from labo.codeLabo import codeLabo
 from labo.numCq import numCq
 from shydro.numact import num_cert_inspection
@@ -762,20 +762,132 @@ def attenteRequisitionListe(request):
     return paginator.get_paginated_response(serializer.data)
 
 
+LIST_PAGE_SIZE = 20
+LIST_MAX_PAGE_SIZE = 100
+EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+SAMPLING_PENDING = "En attente d'echantillonage"
+SAMPLING_ROLES = (1, 3, 9)
+UNLOADING_READY = 'Conforme aux exigences'
+UNLOADED = 'Cargaison dechargee'
+
+
+def _refusal(message, status_code):
+    """An error whose `detail` the mobile application shows to the agent."""
+    return Response({"detail": message}, status=status_code)
+
+
+def _positive_int(value, default):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def _list_cursor(cargo):
+    """Position of a cargo in the list: '<microseconds since the epoch>_<id>'."""
+    microseconds = (cargo.dateheurecargaison - EPOCH) // datetime.timedelta(microseconds=1)
+    return f"{microseconds}_{cargo.pk}"
+
+
+def _parse_list_cursor(value):
+    microseconds, cargo_id = value.split('_')
+    return EPOCH + datetime.timedelta(microseconds=int(microseconds)), int(cargo_id)
+
+
+def _cargo_row(cargo):
+    return {
+        "id": cargo.pk,
+        "dateheurecargaison": cargo.dateheurecargaison.date() if cargo.dateheurecargaison else None,
+        "importateur": cargo.nom_importateur,
+        "immatriculation": cargo.immatriculation,
+        "produit": cargo.nom_produit,
+        "volume": cargo.volume,
+    }
+
+
+def _numbered_cargo_row(cargo):
+    return {**_cargo_row(cargo), "numdos": cargo.numdos, "requisition": cargo.numreq}
+
+
+def _waiting_cargo_page(request, etat, make_row, paging_on_request=False, **filters):
+    """
+    Cargo of the user's warehouses in the state `etat` (and matching `filters`), newest first.
+
+    `cursor` (the `next` value of the previous response) continues after the last
+    row received, so cargo arriving or leaving in between moves no other row.
+    `page` is still accepted, without that guarantee.
+
+    With `paging_on_request`, `count` and `next` are returned only if the request
+    has a `cursor`, even empty: the released application shows every top-level
+    value of some lists as a row.
+    """
+    search_query = request.GET.get('search', '').strip()
+    page_size = min(
+        _positive_int(request.GET.get('page_size', request.GET.get('pagination')), LIST_PAGE_SIZE),
+        LIST_MAX_PAGE_SIZE,
+    )
+    cursor = request.GET.get('cursor')
+
+    data = warehouse_cargo(request.user).filter(etat=etat, **filters).only(
+        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
+        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
+    ).order_by('-dateheurecargaison', '-idcargaison')
+
+    if search_query:
+        data = data.filter(
+            Q(immatriculation__icontains=search_query) |
+            Q(nom_importateur__icontains=search_query) |
+            Q(nom_produit__icontains=search_query) |
+            Q(numdos__icontains=search_query) |
+            Q(numreq__icontains=search_query)
+        )
+
+    count = data.count()
+
+    if cursor:
+        try:
+            last_date, last_id = _parse_list_cursor(cursor)
+        except (ValueError, OverflowError):
+            return _refusal("Curseur invalide.", status.HTTP_400_BAD_REQUEST)
+        data = data.filter(
+            Q(dateheurecargaison__lt=last_date) |
+            Q(dateheurecargaison=last_date, idcargaison__lt=last_id)
+        )
+        start = 0
+    else:
+        start = (_positive_int(request.GET.get('page'), 1) - 1) * page_size
+
+    # One extra row tells whether anything follows this page.
+    rows = list(data[start:start + page_size + 1]) if start < count else []
+    has_next = len(rows) > page_size
+    rows = rows[:page_size]
+
+    result_list = [make_row(cargo) for cargo in rows]
+    if paging_on_request and cursor is None:
+        return Response({"last_response": result_list})
+    return Response({
+        "count": count,
+        "next": _list_cursor(rows[-1]) if has_next else None,
+        "last_response": result_list,
+    })
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def scanEchantillonnage(request):
-    user = request.user.id
-    qrCode = request.data['qrCode']
-    try:
-        c=Cargaison.objects.get(qrcode=qrCode,entrepot__affectationentrepot__username_id=user)
-        if c.etat == "En attente d'echantillonage":
-            context = {'id':c.idcargaison}
-            return Response(context,status=status.HTTP_200_OK)
-        else:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-    except:
-        return Response(status=status.HTTP_404_NOT_FOUND)
+    """Find a cargo waiting for sampling by its QR code."""
+    qr_code = str(request.data.get('qrCode') or '').strip()
+    if not qr_code:
+        return _refusal("Le QR code est vide.", status.HTTP_400_BAD_REQUEST)
+    cargo = warehouse_cargo(request.user).filter(qrcode=qr_code).first()
+    if cargo is None:
+        return _refusal("Cargaison introuvable dans vos entrepôts.", status.HTTP_404_NOT_FOUND)
+    if Entrepot_echantillon.objects.filter(idcargaison=cargo).exists():
+        return _refusal("Un échantillon a déjà été enregistré pour cette cargaison.", status.HTTP_403_FORBIDDEN)
+    if cargo.etat != SAMPLING_PENDING:
+        return _refusal("Cette cargaison n'est pas en attente d'échantillonnage.", status.HTTP_403_FORBIDDEN)
+    return Response(_numbered_cargo_row(cargo), status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
@@ -803,182 +915,144 @@ def scanInspection(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def scanDechargement(request):
-    user = request.user.id
-    qrCode = request.data['qrCode']
+    """Find a truck ready for unloading by its QR code."""
+    qr_code = str(request.data.get('qrCode') or '').strip()
+    if not qr_code:
+        return _refusal("Le QR code est vide.", status.HTTP_400_BAD_REQUEST)
     try:
-        c=Cargaison.objects.get(qrcode=qrCode)
-        # qs = Cargaison.objects.filter(Q(etat='Conforme aux exigences') | Q(etat='En attente de dechargement'),
-        #                               Q(voie__idvoie=1) | Q(voie__idvoie=2) | Q(voie__idvoie=3), before=False,
-        #                               entrepot__affectationentrepot__username_id=id).order_by('-dateheurecargaison')
-        if c.etat == "En attente de dechargement" or c.etat == 'Conforme aux exigences':
-            context = {'id':c.idcargaison}
-            return Response(context,status=status.HTTP_200_OK)
-        else:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-    except:
-        return Response(status=status.HTTP_404_NOT_FOUND)
+        cargo = Cargaison.objects.get(qrcode=qr_code)
+    except (Cargaison.DoesNotExist, Cargaison.MultipleObjectsReturned):
+        return _refusal("Cargaison introuvable.", status.HTTP_404_NOT_FOUND)
+    if cargo.etat == UNLOADED:
+        return _refusal("Cette cargaison est déjà déchargée.", status.HTTP_403_FORBIDDEN)
+    if cargo.etat not in (UNLOADING_READY, 'En attente de dechargement'):
+        return _refusal("Cette cargaison n'est pas prête pour le déchargement.", status.HTTP_403_FORBIDDEN)
+    return Response(_numbered_cargo_row(cargo), status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def methodesEchantillonnage(request):
+    """The sampling methods of the web form, as enregistrementEchantillonnage accepts them."""
+    return Response({'methodes': [value for value, _ in sampling_methods if value]})
+
+
+def _sampling_text(value):
+    """A text typed by the agent, or None if it is empty, too long or the word "null"."""
+    text = str(value or '').strip()
+    # The application has sent missing values as the text "null".
+    if not text or len(text) > 256 or text.lower() in ('null', 'none', 'undefined'):
+        return None
+    return text
+
+
+def _sampling_report(cargo, sample):
+    """What the application needs to show and print a sampling report."""
+    sampled_at = sample.dateechantillonage
+    return {
+        'id': cargo.pk,
+        'qrCode': cargo.qrcode,
+        'numDossier': cargo.numdos,
+        'numRappEch': sample.numrappechauto,
+        'dateEchantillonnage': timezone.localtime(sampled_at).isoformat(timespec='seconds') if sampled_at else None,
+        'nomClient': cargo.nom_importateur,
+        'entrepot': cargo.nom_entrepot,
+        'qteLabo': sample.qte,
+        'natureMarchandise': 'PRODUIT PETROLIER',
+        'marqueProduit': cargo.nom_produit,
+        'qteMarchandise': cargo.volume,
+        'origine': cargo.provenance.name,
+        'immatriculation': cargo.immatriculation,
+        'methodeEchantillonnage': sample.methodeutilisee,
+        'matriculeAgent': sample.matricule,
+    }
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def enregistrementEchantillonnage(request):
-    if request.user.role_id not in (1, 3, 9):
-        return Response(status=status.HTTP_403_FORBIDDEN)
-    cargo_id = str(request.data.get('id', ''))
-    matriculeAgent = str(request.data.get('matriculeAgent', '')).strip()
-    methodeUtilisee = str(request.data.get('methodeUtilisee', '')).strip()
+    if request.user.role_id not in SAMPLING_ROLES:
+        return _refusal("Vous n'êtes pas autorisé à enregistrer un échantillon.", status.HTTP_403_FORBIDDEN)
+    cargo_id = parse_cargo_id(request.data.get('id'))
+    if cargo_id is None:
+        return _refusal("Cargaison invalide.", status.HTTP_400_BAD_REQUEST)
+    matricule = _sampling_text(request.data.get('matriculeAgent'))
+    if matricule is None:
+        return _refusal("Indiquez le matricule de l'échantillonneur.", status.HTTP_400_BAD_REQUEST)
+    methode = _sampling_text(request.data.get('methodeUtilisee'))
+    if methode is None:
+        return _refusal("Choisissez une méthode d'échantillonnage.", status.HTTP_400_BAD_REQUEST)
     qte = request.data.get('qte')
-    if (not cargo_id.isdecimal() or len(cargo_id) > 10 or not matriculeAgent
-            or not methodeUtilisee or len(matriculeAgent) > 256 or len(methodeUtilisee) > 256):
-        return Response(status=status.HTTP_400_BAD_REQUEST)
     try:
         quantity = float(qte)
-        if not math.isfinite(quantity) or quantity <= 0:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
     except (TypeError, ValueError):
-        return Response(status=status.HTTP_400_BAD_REQUEST)
+        quantity = math.nan
+    if not math.isfinite(quantity) or quantity <= 0:
+        return _refusal("Indiquez une quantité valide, supérieure à zéro.", status.HTTP_400_BAD_REQUEST)
+
+    already_sampled = _refusal("Un échantillon a déjà été enregistré pour cette cargaison.", status.HTTP_409_CONFLICT)
     try:
         with transaction.atomic():
             c = warehouse_cargo(request.user).select_related('entrepot__ville').select_for_update().get(pk=cargo_id)
-            if c.etat != "En attente d'echantillonage" or Entrepot_echantillon.objects.filter(idcargaison=c).exists():
-                return Response(status=status.HTTP_409_CONFLICT)
+            if Entrepot_echantillon.objects.filter(idcargaison=c).exists():
+                return already_sampled
+            if c.etat != SAMPLING_PENDING:
+                return _refusal("Cette cargaison n'est pas en attente d'échantillonnage.", status.HTTP_409_CONFLICT)
             numrappech = numRappEch(c, c.entrepot.ville)
             c.rapechctrl = 1
             c.etatInspection = True
             c.etat = 'Echantillonner'
             c.save(update_fields=['etat', 'rapechctrl', 'etatInspection'])
-            e = Entrepot_echantillon.objects.create(
-                idcargaison=c, numrappechauto=numrappech, matricule=matriculeAgent,
-                methodeutilisee=methodeUtilisee, qte=str(qte),
+            sample = Entrepot_echantillon.objects.create(
+                idcargaison=c, numrappechauto=numrappech, matricule=matricule,
+                methodeutilisee=methode, qte=str(qte),
             )
             UserActivityLog.objects.create(
                 user=request.user, action='Sample Data creation',
                 description=f'User has created a new sampling record for {c.idcargaison} successfully',
             )
-        context = {
-            'qrCode':c.qrcode,
-            'numDossier':c.numdos,
-            'numRappEch': numrappech,
-            'nomClient':c.nom_importateur,
-            'entrepot': c.nom_entrepot,
-            'qteLabo': qte,
-            'natureMarchandise':'PRODUIT PETROLIER',
-            'marqueProduit': c.nom_produit,
-            'qteMarchandise': c.volume,
-            'origine':c.provenance.name,
-            'immatriculation':c.immatriculation,
-            'methodeEchantillonnage':methodeUtilisee,
-            'matriculeAgent':matriculeAgent,
-        }
-
-        return Response(context,status=status.HTTP_200_OK)
+        return Response(_sampling_report(c, sample), status=status.HTTP_200_OK)
     except Cargaison.DoesNotExist:
-        return Response(status=status.HTTP_404_NOT_FOUND)
+        return _refusal("Cargaison introuvable dans vos entrepôts.", status.HTTP_404_NOT_FOUND)
     except IntegrityError:
-        return Response(status=status.HTTP_409_CONFLICT)
+        return already_sampled
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def rapportEchantillonnage(request):
+    """The sampling report of a cargo, by `id` or `qrCode`, to print it again."""
+    if request.user.role_id not in SAMPLING_ROLES:
+        return _refusal("Vous n'êtes pas autorisé à consulter ce rapport.", status.HTTP_403_FORBIDDEN)
+    cargo_id = parse_cargo_id(request.GET.get('id'))
+    qr_code = request.GET.get('qrCode', '').strip()
+    if cargo_id is not None:
+        reference = {'pk': cargo_id}
+    elif qr_code:
+        reference = {'qrcode': qr_code}
+    else:
+        return _refusal("Indiquez une cargaison valide.", status.HTTP_400_BAD_REQUEST)
+    cargo = warehouse_cargo(request.user).filter(**reference).first()
+    if cargo is None:
+        return _refusal("Cargaison introuvable dans vos entrepôts.", status.HTTP_404_NOT_FOUND)
+    sample = Entrepot_echantillon.objects.filter(idcargaison=cargo).first()
+    if sample is None:
+        return _refusal("Aucun échantillon n'est enregistré pour cette cargaison.", status.HTTP_404_NOT_FOUND)
+    return Response(_sampling_report(cargo, sample), status=status.HTTP_200_OK)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonEchantillonnageList(request):
-    user_id = request.user.id
-    search_query = request.GET.get('search', '')
-
-    # Pre-fetch allowed entrepots for the user to avoid joins in the main query
-    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
-
-    data = Cargaison.objects.filter(
-        etat="En attente d'echantillonage",
-        entrepot_id__in=entrepot_ids
-    ).values(
-        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
-        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
-    ).order_by('-dateheurecargaison')
-
-    if search_query:
-        data = data.filter(
-            Q(immatriculation__icontains=search_query) |
-            Q(nom_importateur__icontains=search_query) |
-            Q(nom_produit__icontains=search_query) |
-            Q(numdos__icontains=search_query) |
-            Q(numreq__icontains=search_query)
-        )
-
-    # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))
-    requested_page = int(request.GET.get('page', 1))
-    if requested_page <= 0:
-        requested_page = 1
-
-    paginator = Paginator(data, page_size)
-    paginated_data = paginator.get_page(requested_page)
-
-    result_list = [
-        {
-            "id": values['idcargaison'],
-            "numdos": values['numdos'],
-            "requisition": values['numreq'],
-            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
-            "importateur": values['nom_importateur'],
-            "immatriculation": values['immatriculation'],
-            "produit": values['nom_produit'],
-            "volume": values['volume'],
-        }
-        for values in paginated_data
-    ]
-
-    return Response({"last_response": result_list})
+    """Cargo waiting for sampling in the user's warehouses. See _waiting_cargo_page."""
+    return _waiting_cargo_page(request, SAMPLING_PENDING, _numbered_cargo_row, paging_on_request=True)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonListeDechargement(request):
-    user_id = request.user.id
-    search_query = request.GET.get('search', '')
-
-    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
-
-    data = Cargaison.objects.filter(
-        etat='Conforme aux exigences', before=False,
-        entrepot_id__in=entrepot_ids
-    ).values(
-        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
-        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
-    ).order_by('-dateheurecargaison')
-
-    if search_query:
-        data = data.filter(
-            Q(immatriculation__icontains=search_query) |
-            Q(nom_importateur__icontains=search_query) |
-            Q(nom_produit__icontains=search_query) |
-            Q(numdos__icontains=search_query) |
-            Q(numreq__icontains=search_query)
-        )
-
-    # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))
-    requested_page = int(request.GET.get('page', 1))
-    if requested_page <= 0:
-        requested_page = 1
-
-    paginator = Paginator(data, page_size)
-    paginated_data = paginator.get_page(requested_page)
-
-    result_list = [
-        {
-            "id": values['idcargaison'],
-            "numdos": values['numdos'],
-            "requisition": values['numreq'],
-            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
-            "importateur": values['nom_importateur'],
-            "immatriculation": values['immatriculation'],
-            "produit": values['nom_produit'],
-            "volume": values['volume'],
-        }
-        for values in paginated_data
-    ]
-
-    return Response({"last_response": result_list})
+    """Trucks ready for unloading in the user's warehouses. See _waiting_cargo_page."""
+    return _waiting_cargo_page(request, UNLOADING_READY, _numbered_cargo_row, paging_on_request=True, before=False)
 
 
 @api_view(['GET'])
@@ -1057,51 +1131,8 @@ def cargaisonInspectionList(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def cargaisonRequisitionList(request):
-    user_id = request.user.id
-    search_query = request.GET.get('search', '')
-
-    entrepot_ids = AffectationEntrepot.objects.filter(username_id=user_id).values_list('entrepot_id', flat=True)
-
-    data = Cargaison.objects.filter(
-        etat="En attente requisition",
-        entrepot_id__in=entrepot_ids
-    ).values(
-        'idcargaison', 'numdos', 'numreq', 'dateheurecargaison',
-        'nom_importateur', 'immatriculation', 'nom_produit', 'volume'
-    ).order_by('-dateheurecargaison')
-
-    if search_query:
-        data = data.filter(
-            Q(immatriculation__icontains=search_query) |
-            Q(nom_importateur__icontains=search_query) |
-            Q(nom_produit__icontains=search_query) |
-            Q(numdos__icontains=search_query) |
-            Q(numreq__icontains=search_query)
-        )
-
-    # Configure pagination
-    page_size = int(request.GET.get('pagination', 5))
-    requested_page = int(request.GET.get('page', 1))
-    if requested_page <= 0:
-        requested_page = 1
-
-    paginator = Paginator(data, page_size)
-    paginated_data = paginator.get_page(requested_page)
-
-    result_list = [
-        {
-            "id": values['idcargaison'],
-            "dateheurecargaison": values['dateheurecargaison'].date() if values['dateheurecargaison'] else None,
-            "importateur": values['nom_importateur'],
-            "immatriculation": values['immatriculation'],
-            "produit": values['nom_produit'],
-            "volume": values['volume'],
-        }
-        for values in paginated_data
-    ]
-
-    return Response({"last_response": result_list})
-
+    """Waiting requisitions of the user's warehouses. See _waiting_cargo_page."""
+    return _waiting_cargo_page(request, "En attente requisition", _cargo_row)
 
 
 @api_view(['POST'])
@@ -1355,43 +1386,38 @@ def rapportInspection(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def dechargementCargaison(request):
-    id = request.data['id']
-    meterafter = request.POST['meterafter']
-    meterbefore = request.POST['meterbefore']
+    cargo_id = parse_cargo_id(request.data.get('id'))
+    if cargo_id is None:
+        return _refusal("Cargaison invalide.", status.HTTP_400_BAD_REQUEST)
+    meterafter = request.data.get('meterafter')
+    if meterafter is None or request.data.get('meterbefore') is None:
+        return _refusal("Indiquez les index du compteur avant et après.", status.HTTP_400_BAD_REQUEST)
 
-    # Check if 'meterafter' is a valid number or convert it to 0 if it's None or empty.
-    if meterafter is None or not str(meterafter).isnumeric():
+    # Unchanged on purpose: only whole numbers without a decimal point are kept,
+    # and the reading before unloading is not stored. Storing the values the
+    # application sends would change the certified quantity and the fees.
+    if not str(meterafter).isnumeric():
         meterafter = 0
 
-    if meterbefore is None or not str(meterbefore).isnumeric():
-        meterbefore = 0
-
     try:
-        cargaison = Cargaison.objects.get(idcargaison=id)
-        inspection = Inspection.objects.get(idcargaison_id=cargaison)
-
-        inspection.meterafter = meterafter
-        inspection.save(update_fields=['meterafter', 'meterbefore'])
-        cargaison.etat = 'Cargaison dechargee'
-        cargaison.dateDechargement = datetime.datetime.today()
-        cargaison.save(update_fields=['etat', 'dateDechargement'])
-
-        context = {
-            'id':id
-        }
-
-        UserActivityLog.objects.create(
-            user=request.user,
-            action="Offload of the Truck",
-            description=f"User has confirmed the offload of the Truck for the record  {cargaison.idcargaison}",
-        )
-
-        return Response(context, status=status.HTTP_200_OK)
-    except ObjectDoesNotExist:
-        context = {
-            'id':id
-        }
-        return Response(context,status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            cargaison = Cargaison.objects.get(idcargaison=cargo_id)
+            inspection = Inspection.objects.get(idcargaison=cargaison)
+            inspection.meterafter = meterafter
+            inspection.save(update_fields=['meterafter'])
+            cargaison.etat = UNLOADED
+            cargaison.dateDechargement = datetime.datetime.today()
+            cargaison.save(update_fields=['etat', 'dateDechargement'])
+            UserActivityLog.objects.create(
+                user=request.user,
+                action="Offload of the Truck",
+                description=f"User has confirmed the offload of the Truck for the record  {cargaison.idcargaison}",
+            )
+    except Cargaison.DoesNotExist:
+        return _refusal("Cargaison introuvable.", status.HTTP_404_NOT_FOUND)
+    except Inspection.DoesNotExist:
+        return _refusal("La cargaison n'a pas encore été inspectée.", status.HTTP_403_FORBIDDEN)
+    return Response({'id': request.data['id']}, status=status.HTTP_200_OK)
 
 #
 # ReceptionLabo

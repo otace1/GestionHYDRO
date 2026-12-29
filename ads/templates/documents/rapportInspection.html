@@ -35,7 +35,7 @@
         </td>
         <td colspan="3"
             style="width:60%;font-size:10.5px;font-family:'Times New Roman'; border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;">
-            <span><b>INSPECTION CERTIFICATE N°: </b> {{ numCertInspection }} </span><br/>
+            <span><b>{{ document_print_settings.inspection_report_title|default:'INSPECTION CERTIFICATE' }} N°: </b> {{ numCertInspection }} </span><br/>
             <span><b>MATRC.  TRUCK / TOWED : </b> {{ cargaison.immatriculation }}</span><br/>
             <span><b>ENTRANCE : </b> {{ cargaison.frontiere }}</span><br/>
             <span><b>ARRIVAL DATE :</b> {{ cargaison.dateheurecargaison }}</span><br/>
@@ -80,7 +80,7 @@
     <tr>
         <td align="center"
             style="width: 100%;font-size: 8px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;">
-            <b>LOWER SEALS</b>
+            <b>{{ document_print_settings.inspection_seals_heading|default:'LOWER SEALS' }}</b>
         </td>
 
     </tr>
@@ -125,7 +125,7 @@
     <tr>
         <td align="center"
             style="width: 42.5%;font-size: 8px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;">
-            <b>ON ARRIVAL AND TO BE DISCHARGED</b></td>
+            <b>{{ document_print_settings.inspection_arrival_heading|default:'ON ARRIVAL AND TO BE DISCHARGED' }}</b></td>
     </tr>
 </table>
 
@@ -229,7 +229,7 @@
     <tr>
         <td align="center"
             style="width: 33.4%;font-size: 8px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;">
-            <b>SPECIFICATIONS</b></td>
+            <b>{{ document_print_settings.inspection_specifications_heading|default:'SPECIFICATIONS' }}</b></td>
         <td align="center"
             style="width: 33.4%;font-size: 8px;font-family: 'Times New Roman';border-left: 0.1px solid black;border-top: 0.10px solid black;border-bottom: 0.10px solid black; border-right:0.10px solid black;">
             <b>L.T. QUANTITY</b></td>
@@ -509,7 +509,7 @@
     <tr>
         <td align="center" style="width: 50%;font-size: 8px;font-family: 'Times New Roman'"><b>RECEIVER
             REPRESENTATIVE</b></td>
-        <td align="center" style="width: 50%;font-size: 8px;font-family: 'Times New Roman'"><b>INSPECTOR</b></td>
+        <td align="center" style="width: 50%;font-size: 8px;font-family: 'Times New Roman'"><b>{{ document_print_settings.inspection_inspector_heading|default:'INSPECTOR' }}</b></td>
     </tr>
     <tr>
         <td align="center" style="width: 50%;font-size: 8px;font-family: 'Times New Roman'"><b>(Name & Signature)</b>

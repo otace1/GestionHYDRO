@@ -1,0 +1,70 @@
+{% extends 'base_template/base_template.html' %}
+{% block content %}
+<section class="content document-settings">
+  <div class="container-fluid py-3">
+    <div class="document-settings-head">
+      <div>
+        <a href="{% url 'app_settings' %}" class="document-back"><i class="fas fa-arrow-left" aria-hidden="true"></i> Paramètres</a>
+        <h1>Documents à imprimer</h1>
+        <p>Configurez l’identité commune des PDF, puis les détails de chaque document.</p>
+      </div>
+      <div class="document-head-icon" aria-hidden="true"><i class="fas fa-print"></i></div>
+    </div>
+
+    {% if messages %}<div role="status">{% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="document-card">
+      {% csrf_token %}<input type="hidden" name="action" value="save_branding">
+      <div class="document-card-title"><span class="document-icon"><i class="fas fa-building" aria-hidden="true"></i></span><div><h2>Identité et format communs</h2><p>Logo et organisme utilisés par tous les documents générés en PDF.</p></div></div>
+      {% if config_form.non_field_errors %}<div class="alert alert-danger">{{ config_form.non_field_errors }}</div>{% endif %}
+      <div class="document-grid">
+        <div class="document-field document-logo-field">
+          <label for="{{ config_form.logo.id_for_label }}">{{ config_form.logo.label }}</label>
+          <div class="document-logo-row"><div class="document-logo-preview">{% if config_form.instance.show_logo %}<img src="{% url 'settings_document_logo' %}" alt="Logo actuellement utilisé">{% else %}<span>Masqué</span>{% endif %}</div><div>{{ config_form.logo }}<small>PNG ou JPEG, 2 Mo maximum. Le logo par défaut reste disponible si aucun fichier n’est choisi.</small>{{ config_form.logo.errors }}</div></div>
+        </div>
+        <div class="document-field"><label for="{{ config_form.country_name.id_for_label }}">{{ config_form.country_name.label }}</label>{{ config_form.country_name }}{{ config_form.country_name.errors }}</div>
+        <div class="document-field"><label for="{{ config_form.issuer_name.id_for_label }}">{{ config_form.issuer_name.label }}</label>{{ config_form.issuer_name }}{{ config_form.issuer_name.errors }}</div>
+        <div class="document-field"><label for="{{ config_form.page_size.id_for_label }}">{{ config_form.page_size.label }}</label>{{ config_form.page_size }}{{ config_form.page_size.errors }}</div>
+        <div class="document-field"><label for="{{ config_form.page_margin_mm.id_for_label }}">{{ config_form.page_margin_mm.label }}</label>{{ config_form.page_margin_mm }}{{ config_form.page_margin_mm.errors }}</div>
+        <div class="document-field"><label for="{{ config_form.logo_width_px.id_for_label }}">{{ config_form.logo_width_px.label }}</label>{{ config_form.logo_width_px }}{{ config_form.logo_width_px.errors }}</div>
+      </div>
+      <div class="document-switches"><label>{{ config_form.show_logo }} {{ config_form.show_logo.label }}</label><label>{{ config_form.apply_page_format_to_all }} {{ config_form.apply_page_format_to_all.label }}</label></div>
+
+      <div class="document-divider"><h2>Certificat de laboratoire</h2><p>Personnalisez les libellés et les rubriques visibles du certificat.</p></div>
+      <div class="document-data-note"><strong><i class="fas fa-lock mr-1" aria-hidden="true"></i> Données du dossier, non modifiables ici</strong><p>Le numéro du certificat, le client, le produit, les dates, les quantités, les résultats d’analyse, la décision de conformité, les signataires et la destination du QR code proviennent des données validées du dossier. Ces valeurs ne peuvent pas être remplacées par un texte saisi dans les paramètres.</p></div>
+      <div class="document-grid">
+        {% for field in certificate_fields %}
+            <div class="document-field {% if field.name == 'footer_text' %}document-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+        {% endfor %}
+      </div>
+      <div class="document-divider document-divider-small"><h3>Rubriques visibles</h3></div>
+      <div class="document-switches document-switch-grid"><label>{{ config_form.show_client_details }} {{ config_form.show_client_details.label }}</label><label>{{ config_form.show_sample_details }} {{ config_form.show_sample_details.label }}</label><label>{{ config_form.show_analysis }} {{ config_form.show_analysis.label }}</label><label>{{ config_form.show_conclusion }} {{ config_form.show_conclusion.label }}</label><label>{{ config_form.show_signatures }} {{ config_form.show_signatures.label }}</label><label>{{ config_form.show_footer }} {{ config_form.show_footer.label }}</label><label>{{ config_form.show_verification_qr }} {{ config_form.show_verification_qr.label }}</label></div>
+
+      <div class="document-divider"><h2>Rapport d’échantillonnage</h2><p>Libellés du modèle actif. Les références du dossier, quantités et noms restent automatiques.</p></div>
+      <div class="document-grid">{% for field in sampling_fields %}<div class="document-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+
+      <div class="document-divider"><h2>Rapport d’inspection</h2><p>Libellés appliqués aux modèles actifs Hydro et administration. Les mesures et résultats restent issus de l’inspection.</p></div>
+      <div class="document-grid">{% for field in inspection_fields %}<div class="document-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+      <div class="document-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save mr-2" aria-hidden="true"></i>Enregistrer les réglages</button></div>
+    </form>
+
+    <div class="document-card">
+      <div class="document-card-title"><span class="document-icon document-icon-green"><i class="fas fa-file-alt" aria-hidden="true"></i></span><div><h2>Format par document</h2><p>Seuls les modèles PDF actuellement utilisés sont proposés. Vous pouvez leur appliquer un papier, des marges ou un titre particulier.</p></div></div>
+      <form method="post" class="document-profile-form">
+        {% csrf_token %}<input type="hidden" name="action" value="save_profile">
+        {% if selected_profile %}<input type="hidden" name="profile_id" value="{{ selected_profile.pk }}">{% endif %}
+        {% if profile_form.non_field_errors %}<div class="alert alert-danger">{{ profile_form.non_field_errors }}</div>{% endif %}
+        <div class="document-grid">
+          {% for field in profile_form %}<div class="document-field {% if field.name == 'template_name' %}document-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+        </div>
+        <div class="document-actions"><button type="submit" class="btn btn-primary">{% if selected_profile %}Enregistrer la modification{% else %}Ajouter le format{% endif %}</button>{% if selected_profile %}<a href="{% url 'settings_documents' %}" class="btn btn-light ml-2">Annuler</a>{% endif %}</div>
+      </form>
+      {% if profiles %}<div class="table-responsive document-profile-table"><table class="table table-sm mb-0"><thead><tr><th>Modèle PDF</th><th>Titre personnalisé</th><th>Format</th><th class="text-right">Actions</th></tr></thead><tbody>{% for profile in profiles %}<tr><td><code>{{ profile.template_name }}</code></td><td>{{ profile.printed_title|default:'—' }}</td><td>{{ profile.page_size|default:'Par défaut' }}{% if profile.page_margin_mm %} · {{ profile.page_margin_mm }} mm{% endif %}</td><td class="text-right"><a href="?profile={{ profile.pk }}" class="btn btn-sm btn-outline-primary">Modifier</a><form method="post" class="d-inline" onsubmit="return confirm('Supprimer ce format particulier ?');">{% csrf_token %}<input type="hidden" name="action" value="delete_profile"><input type="hidden" name="profile_id" value="{{ profile.pk }}"><button type="submit" class="btn btn-sm btn-outline-danger">Supprimer</button></form></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+    </div>
+  </div>
+</section>
+<style>
+.document-settings{background:#f5f7fb;min-height:calc(100vh - 100px);color:#203349}.document-settings .container-fluid{max-width:none;padding-left:24px;padding-right:24px}.document-settings-head{display:flex;justify-content:space-between;align-items:center;margin:0 0 16px}.document-settings-head h1{font-size:1.55rem;font-weight:700;margin:4px 0}.document-settings-head p,.document-card-title p,.document-divider p{color:#617189;margin:0;font-size:.88rem}.document-back{font-size:.82rem;font-weight:600}.document-head-icon{width:44px;height:44px;display:grid;place-items:center;background:#e5effb;color:#1769aa;border-radius:12px}.document-card{background:#fff;border:1px solid #dfe6ef;border-radius:12px;box-shadow:0 3px 12px rgba(25,50,83,.04);padding:20px;margin-bottom:16px}.document-card-title{display:flex;align-items:center;gap:12px;margin-bottom:18px}.document-card-title h2,.document-divider h2{font-size:1.06rem;font-weight:700;margin:0 0 3px}.document-icon{display:grid;place-items:center;background:#eaf1fc;color:#1769aa;border-radius:10px;width:38px;height:38px;flex:none}.document-icon-green{background:#e8f6ef;color:#177755}.document-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}.document-field label{font-size:.8rem;font-weight:700;margin:0 0 5px;display:block}.document-field .form-control{height:35px;font-size:.86rem;border-color:#d8e1ea}.document-field textarea.form-control{height:auto}.document-field small{display:block;color:#6e7c8e;margin-top:6px}.document-field .errorlist{color:#a62832;font-size:.8rem;padding-left:18px;margin:5px 0}.document-logo-field,.document-wide{grid-column:1/-1}.document-logo-row{display:flex;align-items:center;gap:14px}.document-logo-preview{width:95px;height:70px;display:grid;place-items:center;border:1px solid #dce4ee;border-radius:8px;background:#fbfcfe;flex:none}.document-logo-preview img{max-width:85px;max-height:60px}.document-switches{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 2px}.document-switches label{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e0e7f0;border-radius:8px;background:#f9fbfe;font-size:.83rem;font-weight:600;margin:0}.document-switches input{margin:0}.document-switch-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.document-divider{border-top:1px solid #e6ebf2;margin:20px 0 15px;padding-top:19px}.document-divider-small{margin-top:18px}.document-divider h3{font-size:.93rem;font-weight:700;margin:0}.document-actions{display:flex;align-items:center;margin-top:18px}.document-profile-table{margin-top:19px;border-top:1px solid #e7ecf2}.document-profile-table th{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:#617189;border-top:0}.document-profile-table td{font-size:.82rem;vertical-align:middle}.document-profile-table code{color:#28486c;font-size:.78rem}@media(max-width:900px){.document-grid,.document-switch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.document-settings .container-fluid{padding-left:12px;padding-right:12px}.document-card{padding:14px}.document-grid,.document-switch-grid{grid-template-columns:1fr}.document-logo-row{align-items:flex-start;flex-direction:column}}
+.document-data-note{background:#f0f6fd;border:1px solid #d7e6f6;border-radius:9px;padding:11px 13px;margin:0 0 16px}.document-data-note strong{display:block;color:#26527e;font-size:.84rem;margin-bottom:3px}.document-data-note p{margin:0;color:#536981;font-size:.81rem;line-height:1.45}
+</style>
+{% endblock %}

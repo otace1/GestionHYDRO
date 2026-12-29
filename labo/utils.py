@@ -45,10 +45,31 @@ def weasyprint_url_fetcher(url):
 
 
 def render_to_pdf_content(template_src, context_dict=None):
+    from app_settings.document_print import (
+        format_pdf_html, get_print_profile, get_print_settings, is_occ_logo_url, logo_bytes,
+    )
+
     template = get_template(template_src)
-    html = template.render(context_dict or {})
+    context = context_dict or {}
+    print_settings = context.get('document_print_settings') or get_print_settings()
+    context = {**context, 'document_print_settings': print_settings}
+    profile = get_print_profile(template_src)
+    html = format_pdf_html(template.render(context), print_settings, profile)
     base_url = Path(getattr(settings, "BASE_DIR", Path.cwd())).resolve().as_uri()
-    return HTML(string=html, base_url=base_url, url_fetcher=weasyprint_url_fetcher).write_pdf()
+
+    def print_url_fetcher(url):
+        if is_occ_logo_url(url):
+            logo = logo_bytes(print_settings)
+            if logo is None:
+                return {'string': b'', 'mime_type': 'image/png',
+                        'redirected_url': 'data:application/octet-stream,'}
+            content, mime = logo
+            # Prevent WeasyPrint from later reopening the original /media path.
+            return {'string': content, 'mime_type': mime,
+                    'redirected_url': 'data:application/octet-stream,'}
+        return weasyprint_url_fetcher(url)
+
+    return HTML(string=html, base_url=base_url, url_fetcher=print_url_fetcher).write_pdf()
 
 
 def render_to_pdf(template_src, context_dict=None):

@@ -47,6 +47,9 @@ urlpatterns = [
 
     path('enregistrementEchantillonnage/', enregistrementEchantillonnage, name='enregistrementEchantillonnage'),  # ShowPer user saved Data
 
+    path('methodesEchantillonnage/', methodesEchantillonnage, name='methodesEchantillonnage'),  # Methodes d'echantillonnage
+    path('rapportEchantillonnage/', rapportEchantillonnage, name='rapportEchantillonnage'),  # Reimpression d'un rapport
+
     path('cargaisonInspectionList/', cargaisonInspectionList, name='cargaisonInspectionList'),  # ShowPer user saved Data
     path('cargaisonListeDechargement/', cargaisonListeDechargement, name='cargaisonListeDechargement'),  # ShowPer user saved Data
     path('cargaisonEchantillonnageList/', cargaisonEchantillonnageList, name='cargaisonEchantillonnageList'),  # ShowPer user saved Data

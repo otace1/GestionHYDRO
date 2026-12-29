@@ -7,6 +7,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 
 from accounts.models import AffectationLaboratoire, ListeLaboratoire
+from app_settings.document_print import get_print_settings, logo_data_uri
 from enreg.certificate_verification import (
     build_certificate_qr_data_uri,
     ensure_certificate_verification_token,
@@ -363,6 +364,31 @@ def _build_analysis_rows(product_name, context):
     return rows
 
 
+def _certificate_conclusion(impression_data, cargaison):
+    """The printed decision must follow the validated record, not layout text."""
+    decision = getattr(impression_data, 'isConforme', None)
+    if decision is None:
+        state = getattr(cargaison, 'conformite', None)
+        if state == 'Conforme aux exigences':
+            decision = True
+        elif state == 'Non conforme aux exigences':
+            decision = False
+    if decision is True:
+        return 'Conclusion : Produit conforme aux exigences des paramètres effectués'
+    if decision is False:
+        return 'Conclusion : Produit non conforme aux exigences des paramètres effectués'
+    return 'Conclusion : décision de conformité non renseignée'
+
+
+def _verification_assets(cargaison, print_settings, request=None):
+    # Keep verification identity stable even if this layout hides the QR.
+    ensure_certificate_verification_token(cargaison)
+    if not print_settings.show_verification_qr:
+        return '', ''
+    url = get_certificate_verification_url(cargaison, request=request)
+    return url, build_certificate_qr_data_uri(url)
+
+
 def build_certificate_context(
     cargaison,
     request=None,
@@ -380,9 +406,10 @@ def build_certificate_context(
         "entrepot_echantillon__laboreception",
     ).get(pk=cargaison.pk)
 
-    ensure_certificate_verification_token(cargaison)
-    certificate_verification_url = get_certificate_verification_url(cargaison, request=request)
-    certificate_qr_data_uri = build_certificate_qr_data_uri(certificate_verification_url)
+    document_print_settings = get_print_settings()
+    certificate_verification_url, certificate_qr_data_uri = _verification_assets(
+        cargaison, document_print_settings, request=request,
+    )
 
     echantillon = cargaison.entrepot_echantillon
     laboratoire = echantillon.laboreception if echantillon else None
@@ -422,7 +449,9 @@ def build_certificate_context(
         "date_impression_document": date_impression_document or timezone.localdate(),
         "certificate_verification_url": certificate_verification_url,
         "certificate_qr_data_uri": certificate_qr_data_uri,
-        "occ_logo_data_uri": _occ_logo_data_uri(),
+        "certificate_conclusion": _certificate_conclusion(impression_data, cargaison),
+        "occ_logo_data_uri": logo_data_uri(document_print_settings),
+        "document_print_settings": document_print_settings,
         "declarant": getattr(cargaison, "declarant", None) or getattr(cargaison, "transitaire", None) or "",
     }
     
