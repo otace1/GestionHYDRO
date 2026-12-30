@@ -3,6 +3,9 @@ set -eu
 
 cd /app
 
+echo '[release] reconciling verified existing schema...'
+python manage.py reconcile_existing_schema --record
+
 echo '[release] checking migration history and schema conflicts...'
 python manage.py check_release_migrations
 

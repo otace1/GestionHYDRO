@@ -13,39 +13,32 @@ Use one `prepare-release` job with this run command:
 sh /scripts/prepare-release.sh
 ```
 
-The script checks migration history and pending table, column, and index
-creations, then runs `migrate --noinput` and `collectstatic --noinput`. A schema
-conflict stops the job **before** Django applies any pending migration. Keep a
+The script first reconciles fully verified structural migrations whose tables,
+columns, or indexes already exist. It then checks pending schema conflicts,
+runs `migrate --noinput`, and runs `collectstatic --noinput`. A partial schema
+or unresolved conflict stops the job **before** Django applies any pending migration. Keep a
 managed database backup before releasing schema changes; MySQL DDL may not roll
 back after a failed migration.
 
-## Existing table with an unrecorded initial migration
+## Existing schema with an unrecorded migration
 
-Do not delete the table or use `--fake-initial` across every app. Django's
+Do not delete a table or use `--fake-initial` across every app. Django's
 `--fake-initial` checks table existence, not the full schema of a `CreateModel`.
-For the current `app_settings_reportconfiguration` case, run the read-only check
-against the same database as the release job:
+To inspect the current database without writing to it, run:
 
 ```sh
-python manage.py reconcile_initial_migration app_settings 0001_initial
+python manage.py reconcile_existing_schema
 ```
 
-It checks the main table and its two many-to-many tables, their required
-columns, types, nullability, primary keys, and named constraints. If it reports
-`Verified`, take a database backup and record this specific initial migration:
+The release script uses `--record` after the same verification. It records only
+pending migrations consisting entirely of supported structural operations:
+`CreateModel`, `AddField`, and ordinary field based `AddIndex`. It verifies the
+expected objects and schema, including automatic many-to-many tables. The
+command is independent of app and migration names. It never runs DDL or changes
+business rows; only verified entries are written to `django_migrations`.
 
-```sh
-python manage.py reconcile_initial_migration app_settings 0001_initial --record
-```
-
-This changes only `django_migrations`; it does not change business tables or
-rows. Then rerun the normal release job. The command is safe to rerun: it
-reports when a migration is already recorded or when no initial tables exist.
-It refuses partial or mismatched schema, pending dependencies, and migrations
-that contain operations other than `CreateModel`. Those cases require a
-reviewed forward migration or a verified database repair.
-
-For later releases, run the normal job without any reconciliation command. If
-the preflight detects another conflict, inspect the named migration and schema
-before changing migration history. Never edit or renumber a migration that was
-already deployed.
+When a migration contains data operations, alters or removes fields, has a
+partial schema, or fails validation, the command leaves it unrecorded. Inspect
+the named migration and schema, then prepare a reviewed forward repair or run
+the normal migration where appropriate. Never edit or renumber a migration that
+was already deployed.

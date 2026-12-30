@@ -51,6 +51,21 @@ def _verify_table(connection, model, table):
                 raise CommandError(f'{table}.{field.column}: decimal precision does not match.')
         if column.null_ok is not None and bool(column.null_ok) != bool(field.null):
             raise CommandError(f'{table}.{field.column}: nullability does not match.')
+        if field.unique and not field.primary_key and not any(
+            item.get('unique') and item.get('columns') == [field.column]
+            for item in constraints.values()
+        ):
+            raise CommandError(f'{table}.{field.column}: unique constraint is missing.')
+        if field.db_index and not field.unique and not any(
+            item.get('index') and field.column in item.get('columns', [])
+            for item in constraints.values()
+        ):
+            raise CommandError(f'{table}.{field.column}: index is missing.')
+        if field.is_relation and field.many_to_one and field.db_constraint and not any(
+            item.get('foreign_key') and field.column in item.get('columns', [])
+            for item in constraints.values()
+        ):
+            raise CommandError(f'{table}.{field.column}: foreign key is missing.')
 
     pk_columns = {field.column for field in model._meta.local_fields if field.primary_key}
     if pk_columns and not any(
