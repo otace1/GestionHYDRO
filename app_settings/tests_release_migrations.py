@@ -2,11 +2,11 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.core.management.base import CommandError
-from django.db import migrations
+from django.db import migrations, models
 from django.test import SimpleTestCase
 
 from app_settings.management.commands.check_release_migrations import pending_schema_conflicts
-from app_settings.management.commands.reconcile_initial_migration import verify_initial_migration
+from app_settings.management.commands.reconcile_initial_migration import _expected_type, verify_initial_migration
 from app_settings.management.commands.reconcile_existing_schema import (
     reconcile_existing_schema, verify_existing_migration,
 )
@@ -14,6 +14,9 @@ from app_settings.models import ReportConfiguration
 
 
 class ReleaseMigrationSafetyTests(SimpleTestCase):
+    def test_image_field_uses_text_column_in_mysql(self):
+        self.assertEqual(_expected_type(models.ImageField()), 'CharField')
+
     def _connection(self, tables):
         connection = MagicMock()
         connection.alias = 'default'

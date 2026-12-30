@@ -11,6 +11,8 @@ from django.db.migrations.recorder import MigrationRecorder
 
 
 def _expected_type(field):
+    if field.get_internal_type() in {'FileField', 'ImageField'}:
+        return 'CharField'
     if field.is_relation and field.many_to_one:
         target_type = field.target_field.get_internal_type()
         return {
