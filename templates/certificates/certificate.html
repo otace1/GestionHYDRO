@@ -7,6 +7,9 @@
         @page {
             size: {{ document_print_settings.page_size|default:'A4' }};
             margin: {{ document_print_settings.page_margin_mm|default:8 }}mm;
+            {% if document_print_settings.show_footer != False %}
+            margin-bottom: {{ footer_page_margin_mm|default:22 }}mm;
+            {% endif %}
         }
 
         body {
@@ -32,6 +35,17 @@
         img.signature {
             width: 80px !important;
             height: auto !important;
+        }
+
+        .signature-block,
+        .signature-block tr,
+        .signature-block td {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .signature-space {
+            min-height: 80px;
         }
 
         hr {
@@ -154,10 +168,16 @@
 
         #footerContent {
             position: fixed;
-            bottom: 0;
+            /* Keep the footer inside the page margin, clear of the signatures. */
+            bottom: -14mm;
             width: 100%;
             left: 0;
             right: 0;
+        }
+
+        .footer-rule {
+            border-top: 0.5px solid black;
+            margin-top: 1px;
         }
 
     </style>
@@ -325,21 +345,21 @@
     <tr>
         <td colspan="4">
             <center>
-                <table style="width: 100%; margin-top: 5px;">
+                <table class="signature-block" style="width: 100%; margin-top: 5px;">
                     <tr>
                         <td class="text-center w-50 font-10-5">
                             <span>{{ signGauche.poste }}</span><br/>
-                            {% if signGaucheSignatureUri %}
-                                <img src="{{ signGaucheSignatureUri }}" class="signature"/><br/>
-                            {% endif %}
+                            <div class="signature-space">
+                                {% if signGaucheSignatureUri %}<img src="{{ signGaucheSignatureUri }}" class="signature"/>{% endif %}
+                            </div>
                             <span><b class="b">{{ signGauche.first_name }} {{ signGauche.last_name }}</b></span><br/>
                             <span><b class="b">{{ signGauche.fonction }}</b></span><br/>
                         </td>
                         <td class="text-center w-50 font-10-5">
                             <span>{{ signDroite.poste }}</span><br/>
-                            {% if signDroiteSignatureUri %}
-                                <img src="{{ signDroiteSignatureUri }}" class="signature"/><br/>
-                            {% endif %}
+                            <div class="signature-space">
+                                {% if signDroiteSignatureUri %}<img src="{{ signDroiteSignatureUri }}" class="signature"/>{% endif %}
+                            </div>
                             <span><b class="b">{{ signDroite.first_name }} {{ signDroite.last_name }}</b></span><br/>
                             <span><b class="b">{{ signDroite.fonction }}</b></span><br/>
                         </td>
@@ -356,7 +376,14 @@
     <table class="w-100">
         <tr>
             <td class="text-center">
-                <span class="font-8">{{ document_print_settings.footer_text|linebreaksbr }}</span>
+                {% for line in document_print_settings.footer_text.splitlines %}
+                    {% if forloop.first %}
+                        <div class="font-8">{{ line }}</div>
+                        {% if not forloop.last %}<div class="footer-rule"></div>{% endif %}
+                    {% else %}
+                        <div class="font-8">{{ line }}</div>
+                    {% endif %}
+                {% endfor %}
             </td>
         </tr>
     </table>

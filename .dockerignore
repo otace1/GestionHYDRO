@@ -1,6 +1,15 @@
 /docker-compose.yml
 venv/
 .env
+.env*
+**/.env*
+**/prod.env
+.git/
+.git
+.idea/
+.agents/
+.codex/
+*.pdf
 .kube/
 gestionhydro-k8s-kubeconfig.yaml
 minikube-darwin-arm64

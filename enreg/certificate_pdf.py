@@ -450,6 +450,7 @@ def build_certificate_context(
         "certificate_verification_url": certificate_verification_url,
         "certificate_qr_data_uri": certificate_qr_data_uri,
         "certificate_conclusion": _certificate_conclusion(impression_data, cargaison),
+        "footer_page_margin_mm": (document_print_settings.page_margin_mm or 8) + 14,
         "occ_logo_data_uri": logo_data_uri(document_print_settings),
         "document_print_settings": document_print_settings,
         "declarant": getattr(cargaison, "declarant", None) or getattr(cargaison, "transitaire", None) or "",
