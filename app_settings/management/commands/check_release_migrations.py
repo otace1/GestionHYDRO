@@ -5,6 +5,24 @@ from django.db import connections, migrations, router
 from django.db.migrations.executor import MigrationExecutor
 
 
+# These deployed operations inspect the schema before creating an object. Keep
+# the list explicit so a future custom subclass is not silently treated as safe.
+_EXISTING_SCHEMA_AWARE_OPERATIONS = {
+    'hydrocarbures.migration_operations.CreateModelIfMissing',
+    'hydrocarbures.migration_operations.AddFieldIfMissing',
+    'hydrocarbures.migration_operations.AddIndexIfMissing',
+    'enreg.migrations.0006_impression_query_indexes.AddFieldIfMissing',
+    'enreg.migrations.0006_impression_query_indexes.AddIndexIfMissing',
+    'enreg.migrations.0007_cargaison_payment_scope_index.AddFieldIfMissing',
+    'enreg.migrations.0007_cargaison_payment_scope_index.AddIndexIfMissing',
+}
+
+
+def _handles_existing_schema(operation):
+    operation_class = type(operation)
+    return f'{operation_class.__module__}.{operation_class.__name__}' in _EXISTING_SCHEMA_AWARE_OPERATIONS
+
+
 def pending_schema_conflicts(connection):
     """Find schema objects that a pending migration would try to create again."""
     executor = MigrationExecutor(connection)
@@ -23,6 +41,8 @@ def pending_schema_conflicts(connection):
         state = executor.loader.project_state((migration.app_label, migration.name), at_end=True)
         label = f'{migration.app_label}.{migration.name}'
         for operation in migration.operations:
+            if _handles_existing_schema(operation):
+                continue
             if isinstance(operation, migrations.CreateModel):
                 model = state.apps.get_model(migration.app_label, operation.name)
                 if router.allow_migrate_model(connection.alias, model) and model._meta.db_table in tables:

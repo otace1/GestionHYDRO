@@ -11,6 +11,7 @@ from app_settings.management.commands.reconcile_existing_schema import (
     reconcile_existing_schema, verify_existing_migration,
 )
 from app_settings.models import ReportConfiguration
+from hydrocarbures.migration_operations import AddFieldIfMissing
 
 
 class ReleaseMigrationSafetyTests(SimpleTestCase):
@@ -37,6 +38,23 @@ class ReleaseMigrationSafetyTests(SimpleTestCase):
             count, conflicts = pending_schema_conflicts(self._connection(['app_settings_reportconfiguration']))
         self.assertEqual(count, 1)
         self.assertIn('app_settings.0001_initial: table app_settings_reportconfiguration already exists', conflicts)
+
+    def test_preflight_allows_existing_column_for_if_missing_operation(self):
+        migration = SimpleNamespace(
+            app_label='enreg', name='0003_cargaison_date_resultat',
+            operations=[AddFieldIfMissing(
+                model_name='cargaison', name='date_resultat',
+                field=models.DateTimeField(null=True),
+            )],
+        )
+        executor = MagicMock()
+        executor.loader.graph.leaf_nodes.return_value = [('enreg', migration.name)]
+        executor.migration_plan.return_value = [(migration, False)]
+        executor.loader.project_state.return_value.apps.get_model.return_value = ReportConfiguration
+        with patch('app_settings.management.commands.check_release_migrations.MigrationExecutor', return_value=executor):
+            count, conflicts = pending_schema_conflicts(self._connection(['app_settings_reportconfiguration']))
+        self.assertEqual(count, 1)
+        self.assertEqual(conflicts, [])
 
     def test_reconcile_rejects_missing_many_to_many_tables(self):
         key = ('app_settings', '0001_initial')
