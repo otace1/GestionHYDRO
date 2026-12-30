@@ -3,10 +3,6 @@ set -euo pipefail
 
 cd /app/
 
-echo "[entrypoint] migrate..."
-#python manage.py migrate --noinput
-python manage.py migrate django_celery_results --noinput || true
-
 # ---- Gunicorn tuning for TIMEOUT / OOM-ish behavior ----
 # Increase timeout so long DB queries don't get killed mid-read.
 GUNICORN_TIMEOUT="${GUNICORN_TIMEOUT:-180}"          # 180s

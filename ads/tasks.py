@@ -81,8 +81,11 @@ def exportRapportBrutExcel(self, params: dict):
         # Lazy imports to avoid heavy initialization at worker start
         from django.db.models import Q
         from django.utils import timezone
-        from django.core.files.base import ContentFile
+        from django.core.files import File
         from django.core.files.storage import default_storage
+        from labo.generated_document_storage import generated_document_storage
+        from tempfile import SpooledTemporaryFile
+        from uuid import uuid4
         from openpyxl import Workbook
         from enreg.models import Cargaison
 
@@ -310,20 +313,19 @@ def exportRapportBrutExcel(self, params: dict):
         # -------------------------
         now_dt = timezone.now()
         now = now_dt.strftime('%Y%m%d%H%M%S')
-        file_name = f"rapport_brut_{now}.xlsx"
+        file_name = f"rapport_brut_{now}_{uuid4().hex[:8]}.xlsx"
         file_path = f"xlsx/{now_dt.strftime('%Y')}/{now_dt.strftime('%m')}/{file_name}"
 
-        import io as _io
-        content = _io.BytesIO()
-        wb.save(content)
-        content.seek(0)
+        with SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode='w+b') as content:
+            wb.save(content)
+            content.seek(0)
+            storage_key = generated_document_storage(default_storage).save(
+                file_path, File(content, name=file_name)
+            )
 
-        default_storage.save(file_path, ContentFile(content.read()))
-        file_url = default_storage.url(file_path)
+        return {'storage_key': storage_key, 'file_name': file_name, 'rows': done}
 
-        return {'file_url': file_url, 'file_name': file_name}
-
-    except Exception as e:
-        # Let Celery mark the task as FAILURE by raising if you prefer,
-        # but keeping your current pattern:
-        return {'error': str(e)}
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('ADS report export failed')
+        raise

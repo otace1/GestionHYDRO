@@ -329,8 +329,8 @@ class RequisitionAccessTests(TestCase):
             'storage_key': 'private/report.xlsx', 'file_name': 'report.xlsx', 'rows': 1,
         })
         with patch('shydro.views.AsyncResult', return_value=task), \
-             patch('shydro.views.default_storage.exists', return_value=True), \
-             patch('shydro.views.default_storage.open', return_value=__import__('io').BytesIO(b'xlsx')):
+             patch('shydro.views.generated_document_storage') as storage_factory:
+            storage_factory.return_value.open.return_value = io.BytesIO(b'xlsx')
             own = RequestFactory().get('/shydro/checkExportTaskStatus/test-export-task')
             own.user = self.user
             status = json.loads(checkExportTaskStatus(own, 'test-export-task').content)
@@ -384,16 +384,17 @@ class RequisitionAccessTests(TestCase):
             self.assertEqual(downloadRapportActiviteExport(request, 'scoped-export-task').status_code, 404)
 
     def test_activity_export_keeps_cargo_references_as_text(self):
-        from django.core.files.storage import default_storage
+        from django.core.files.storage import FileSystemStorage
         from openpyxl import load_workbook
         from shydro.tasks import export_rapport_activite_xlsx
 
         Cargaison.objects.filter(pk=self.cargo.pk).update(immatriculation='=2+2')
-        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root), \
+        with tempfile.TemporaryDirectory() as media_root, \
+             patch('shydro.tasks.generated_document_storage', return_value=FileSystemStorage(location=media_root)), \
              patch.object(export_rapport_activite_xlsx, 'update_state'):
             result = export_rapport_activite_xlsx.run({'date_from': '2020-01-01'}, self.user.id)
             self.assertEqual(result['rows'], 1)
-            with default_storage.open(result['storage_key'], 'rb') as file:
+            with FileSystemStorage(location=media_root).open(result['storage_key'], 'rb') as file:
                 cell = load_workbook(file, read_only=True).active['G2']
                 self.assertEqual(cell.value, '=2+2')
                 self.assertEqual(cell.data_type, 's')

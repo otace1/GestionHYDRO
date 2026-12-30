@@ -17,6 +17,7 @@ from django.db.models.functions import Round, Coalesce, Cast
 from django.forms import FloatField, DecimalField
 from django.http import FileResponse, JsonResponse
 from django.core.files.storage import default_storage
+from labo.generated_document_storage import generated_document_storage
 from django.urls import reverse
 from django.shortcuts import render, redirect, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -1982,7 +1983,7 @@ def downloadRapportActiviteExport(request, task_id):
         return HttpResponse('Fichier introuvable', status=404)
     try:
         return FileResponse(
-            default_storage.open(storage_key, 'rb'),
+            generated_document_storage(default_storage).open(storage_key, 'rb'),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             as_attachment=True,
             filename=result.get('file_name', 'rapport_activite.xlsx'),

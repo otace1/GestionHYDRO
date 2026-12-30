@@ -46,6 +46,8 @@ urlpatterns = [
 
     path('rapport/brut/', views.rapportBrut, name='rapportBrut'),
     path('rapport/brutEx/', views.rapportBrutExport, name='rapportBrutExport'),
+    path('rapport/brutEx/status/<str:task_id>/', views.rapportBrutExportStatus, name='rapportBrutExportStatus'),
+    path('rapport/brutEx/download/<str:task_id>/', views.rapportBrutExportDownload, name='rapportBrutExportDownload'),
     path('rapport/filtres/', views.rapportFiltres, name='rapportFiltres'),
     path('rapport/brutJ/', views.rapportBrutJournalier, name='rapportBrutJournalier'),
     path('rapport/response/', views.rapportBrutResponse, name='rapportBrutResponse'),

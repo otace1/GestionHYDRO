@@ -1473,15 +1473,24 @@
         },
         body: JSON.stringify(payload || {})
       }).then(function(r){
-        if(!r.ok) throw new Error("Impossible de démarrer l'export.");
-        return r.json();
+        return r.json().then(function(data){
+          if(!r.ok) throw new Error(data.error || "Impossible de démarrer l'export.");
+          return data;
+        });
       });
+    }
+
+    function finishExport(){
+      $('#btn-generate-rapport').prop('disabled', false).removeClass('disabled');
     }
 
     function pollProgress(taskId){
       function tick(){
-        fetch('/shydro/checkExportTaskStatus/' + taskId)
-          .then(r => r.json())
+        fetch('{% url "rapportBrutExportStatus" task_id="__TASK__" %}'.replace('__TASK__', encodeURIComponent(taskId)))
+          .then(function(r){
+            if(!r.ok) throw new Error('Suivi de l’export indisponible.');
+            return r.json();
+          })
           .then(function(data){
             var state = data.state;
 
@@ -1502,22 +1511,24 @@
             }
 
             if(state === 'SUCCESS'){
-              updateExportToast({ percent: 100, text: 'Export terminé !', state: 'SUCCESS' });
-
               var res = data.result || {};
-              if(res.file_url){
-                var a = document.createElement('a');
-                a.href = res.file_url;
-                a.download = res.file_name || '';
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
+              if(!res.file_url){
+                throw new Error('Le fichier d’export est indisponible.');
               }
+              updateExportToast({ percent: 100, text: 'Export terminé !', state: 'SUCCESS' });
+              var a = document.createElement('a');
+              a.href = res.file_url;
+              a.download = res.file_name || '';
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
 
+              finishExport();
               setTimeout(function(){ $('#export-toast').toast('hide'); }, 2000);
               return;
             }
 
+            finishExport();
             updateExportToast({
               percent: 100,
               text: "Échec de l'export",
@@ -1526,6 +1537,7 @@
             });
           })
           .catch(function(e){
+            finishExport();
             updateExportToast({
               percent: 100,
               text: 'Erreur lors du suivi',
@@ -1580,6 +1592,7 @@
           }
         })
         .catch(function(err){
+          finishExport();
           ensureExportToast();
           updateExportToast({
             percent: 100,
@@ -1587,11 +1600,6 @@
             state: 'FAILURE',
             error: err.message || ''
           });
-        })
-        .finally(function(){
-          setTimeout(function(){
-            $btn.prop('disabled', false).removeClass('disabled');
-          }, 800);
         });
     });
 

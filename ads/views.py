@@ -9,7 +9,11 @@ from io import BytesIO
 import pandas as pd
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.cache import never_cache
+from django.http import FileResponse
+from django.core.files.storage import default_storage
+from celery.result import AsyncResult
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
 from django.core.cache import cache
 from django.utils import timezone
@@ -19,7 +23,7 @@ from django.http import JsonResponse, HttpResponseBadRequest, HttpResponseForbid
 from django.shortcuts import render, redirect, get_object_or_404, HttpResponseRedirect, HttpResponse
 from django.urls import reverse
 
-from accounts.models import AffectationVille, AffectationLaboratoire, ListeLaboratoire, MyUser
+from accounts.models import AffectationVille, AffectationLaboratoire, ListeLaboratoire, MyUser, UserActivityLog
 from enreg.certificate_pdf import render_certificate_pdf_base64
 from shydro.numact import num_cert_inspection
 
@@ -39,6 +43,7 @@ from enreg.models import (
 )
 from hydrocarbures.celery import app
 from labo.utils import render_to_pdf
+from labo.generated_document_storage import generated_document_storage
 from .forms import (
     EntrepotForm, EntrepotEditForm, ImportateurForm, ImportateurEditForm, VilleForm,
     ProduitForm, ProduitEditForm, RechercheStat
@@ -15278,10 +15283,83 @@ def rapportFiltres(request):
 
 
 
+def _valid_export_date(value):
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _owns_ads_export(user, task_id):
+    return (len(task_id) <= 100 and UserActivityLog.objects.filter(
+        user_id=user.id, action='Ads Export Task', object_id=task_id,
+    ).exists())
+
+
 @login_required(login_url='login')
+@never_cache
+@require_GET
+def rapportBrutExportStatus(request, task_id):
+    if not can_view_dashboard(request.user) or not _owns_ads_export(request.user, task_id):
+        return JsonResponse({'error': 'Export introuvable.'}, status=404)
+    task = AsyncResult(task_id, app=app)
+    state = task.state or 'PENDING'
+    response = {'state': state, 'progress': 0}
+    if state == 'PROGRESS':
+        info = task.info if isinstance(task.info, dict) else {}
+        percent = info.get('percent', 0)
+        response['progress'] = max(0, min(99, percent)) if isinstance(percent, (int, float)) else 0
+    elif state == 'SUCCESS':
+        result = task.result if isinstance(task.result, dict) else {}
+        if result.get('storage_key'):
+            response['progress'] = 100
+            response['result'] = {
+                'file_url': reverse('rapportBrutExportDownload', kwargs={'task_id': task_id}),
+                'file_name': result.get('file_name', 'rapport_brut.xlsx'),
+            }
+        else:
+            response.update({'state': 'FAILURE', 'error': 'Fichier indisponible. Réessayez.'})
+    elif state in ('FAILURE', 'REVOKED'):
+        response.update({'state': 'FAILURE', 'error': 'Échec de génération. Réessayez.'})
+    return JsonResponse(response)
+
+
+@login_required(login_url='login')
+@never_cache
+@require_GET
+def rapportBrutExportDownload(request, task_id):
+    if not can_view_dashboard(request.user) or not _owns_ads_export(request.user, task_id):
+        return HttpResponse('Fichier introuvable', status=404)
+    task = AsyncResult(task_id, app=app)
+    result = task.result if task.state == 'SUCCESS' and isinstance(task.result, dict) else {}
+    storage_key = result.get('storage_key')
+    if not storage_key:
+        return HttpResponse('Fichier introuvable', status=404)
+    try:
+        return FileResponse(
+            generated_document_storage(default_storage).open(storage_key, 'rb'),
+            as_attachment=True,
+            filename=result.get('file_name', 'rapport_brut.xlsx'),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+    except FileNotFoundError:
+        return HttpResponse('Fichier introuvable', status=404)
+    except Exception:
+        logging.getLogger(__name__).exception('ADS export download failed')
+        return HttpResponse('Téléchargement impossible', status=500)
+
+
+@login_required(login_url='login')
+@require_POST
 def rapportBrutExport(request):
     # New fast-path: if JSON payload with compact filters is provided, start a Celery task
     # that will build the queryset and stream an Excel with progress updates.
+
+    if not can_view_dashboard(request.user):
+        return JsonResponse({'error': 'Accès refusé.'}, status=403)
+    if len(request.body) > 16384:
+        return JsonResponse({'error': 'Requête trop volumineuse.'}, status=400)
 
     # Optimized base queryset using denormalized fields
     qs = Cargaison.objects.values(
@@ -15312,12 +15390,16 @@ def rapportBrutExport(request):
     )
 
     if request.method == 'POST':
-        # Try to parse JSON payload for the new compact export flow
+        # Try to parse JSON payload for the asynchronous export flow.
         try:
             _payload_raw = (request.body or b'').decode('utf-8')
             _payload = json.loads(_payload_raw or '{}') if _payload_raw else {}
         except Exception:
+            if request.content_type == 'application/json':
+                return JsonResponse({'error': 'Requête invalide.'}, status=400)
             _payload = {}
+        if request.content_type == 'application/json' and not isinstance(_payload, dict):
+            return JsonResponse({'error': 'Requête invalide.'}, status=400)
 
         # Helper to normalize integers
         def _to_int(v):
@@ -15337,7 +15419,22 @@ def rapportBrutExport(request):
             'immatriculation', 'declaration', 'numdos',
             'frontiere_id', 'importateur_id', 'entrepot_id', 'produit_id'
         ]
-        if any(k in _payload for k in filter_keys):
+        if request.content_type == 'application/json' or (isinstance(_payload, dict) and any(k in _payload for k in filter_keys)):
+            for key in ('date_from', 'date_to'):
+                value = _payload.get(key) or ''
+                if not isinstance(value, str) or (value and (len(value) != 10 or not _valid_export_date(value))):
+                    return JsonResponse({'error': 'Date invalide.'}, status=400)
+            if _payload.get('date_from') and _payload.get('date_to') and _payload['date_from'] > _payload['date_to']:
+                return JsonResponse({'error': 'Période invalide.'}, status=400)
+            for key in ('entrepot_ville_id', 'frontiere_id', 'importateur', 'entrepot', 'produit',
+                        'importateur_id', 'entrepot_id', 'produit_id'):
+                value = _payload.get(key)
+                if value not in (None, '') and (not str(value).isdecimal() or len(str(value)) > 12):
+                    return JsonResponse({'error': 'Filtre invalide.'}, status=400)
+            for key in ('immatriculation', 'declaration', 'numdos'):
+                value = _payload.get(key)
+                if value is not None and (not isinstance(value, str) or len(value) > 100):
+                    return JsonResponse({'error': 'Filtre trop long.'}, status=400)
             params = {
                 'date_from': (_payload.get('date_from') or '').strip() if isinstance(_payload.get('date_from'), str) else (_payload.get('date_from') or ''),
                 'date_to': (_payload.get('date_to') or '').strip() if isinstance(_payload.get('date_to'), str) else (_payload.get('date_to') or ''),
@@ -15358,9 +15455,14 @@ def rapportBrutExport(request):
             try:
                 # Start Celery task (streaming exporter with progress)
                 result = app.send_task('ads.tasks.exportRapportBrutExcel', args=[params])
+                UserActivityLog.objects.create(
+                    user=request.user, action='Ads Export Task', object_id=result.id,
+                    description='Export du rapport brut lancé.',
+                )
                 return JsonResponse({'task_id': result.id})
-            except Exception as e:
-                return JsonResponse({'error': f'Failed to start export task: {e}'}, status=500)
+            except Exception:
+                logging.getLogger(__name__).exception('ADS export could not start')
+                return JsonResponse({'error': "Impossible de démarrer l'export. Réessayez."}, status=503)
 
         # ---------- Legacy paths below (session-based, serializing queryset) ----------
         # Accept values from JSON/POST body as a fallback to session-based values

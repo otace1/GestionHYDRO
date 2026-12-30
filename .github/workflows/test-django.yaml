@@ -54,8 +54,11 @@ jobs:
       - name: Django check
         run: python manage.py check
 
-      - name: Django makemigrations
-        run: python manage.py makemigrations --noinput
+      - name: Check committed migrations
+        run: python manage.py makemigrations --check --dry-run --noinput
+
+      - name: Check release migration conflicts
+        run: python manage.py check_release_migrations
 
       - name: Django migrate
         run: python manage.py migrate --noinput

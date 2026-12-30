@@ -4,6 +4,7 @@ import datetime
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from labo.generated_document_storage import generated_document_storage
 
 from hydrocarbures.celery import app
 from shydro.tables import RapportActivite
@@ -406,11 +407,11 @@ def cleanup_old_exports(self):
     """
     cutoff = timezone.now() - datetime.timedelta(hours=24)
 
-    from django.core.files.storage import default_storage
+    storage = generated_document_storage(default_storage)
 
     def list_recursive(prefix):
         try:
-            dirs, files = default_storage.listdir(prefix)
+            dirs, files = storage.listdir(prefix)
         except Exception:
             return []
         paths = [f"{prefix.rstrip('/')}/{f}" for f in files]
@@ -426,12 +427,12 @@ def cleanup_old_exports(self):
     for name in to_check:
         checked += 1
         try:
-            mtime = default_storage.modified_time(name)
+            mtime = storage.modified_time(name)
             # Some backends return naive datetimes
             if timezone.is_naive(mtime):
                 mtime = timezone.make_aware(mtime, timezone.get_current_timezone())
             if mtime < cutoff:
-                default_storage.delete(name)
+                storage.delete(name)
                 deleted += 1
         except Exception:
             # ignore errors per file
@@ -755,7 +756,9 @@ def export_rapport_activite_xlsx(self, params: dict, user_id: int):
     with tempfile.NamedTemporaryFile(suffix='.xlsx') as tmp:
         wb.save(tmp.name)
         tmp.seek(0)
-        saved_path = default_storage.save(file_path, File(tmp, name=file_name))
+        saved_path = generated_document_storage(default_storage).save(
+            file_path, File(tmp, name=file_name)
+        )
 
     return {
         'storage_key': saved_path, 'file_name': file_name, 'rows': done,
