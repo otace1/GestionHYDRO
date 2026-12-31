@@ -199,8 +199,8 @@ class Cargaison(models.Model):
 
     @property
     def date_essais(self):
-        """Use the recorded result date, or the legacy analysis entry date."""
-        return self.date_resultat or self.date_analyse
+        """Use the result, analysis, then lab reception date for certificates."""
+        return self.date_resultat or self.date_analyse or self.date_reception_labo
 
     def save(self, *args, **kwargs):
         if self.typeunitetransport and self.volume:
