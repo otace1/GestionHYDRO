@@ -3042,6 +3042,13 @@ def natureProduitLabo(request, pk):
 
 
 # Saisie saisieResultat
+def _record_result_input_date(cargaison_id):
+    """Keep the first recorded result entry as the date shown on the certificate."""
+    Cargaison.objects.filter(pk=cargaison_id, date_resultat__isnull=True).update(
+        date_resultat=timezone.now()
+    )
+
+
 @login_required(login_url='login')
 def saisieResultat(request, pk):
     template = 'labo_analyse_form.html'
@@ -3081,52 +3088,21 @@ def saisieResultatParametre(request, pk):
     cargaison = Cargaison.objects.get(idcargaison=id)
     parametre = ParametresProduits.objects.get(idParametre=pk)
     if request.method == 'POST':
-        valeurResultat = request.POST['valeurResultat']
-        if parametre.idParametre == 2 or parametre.idParametre == 8 or parametre.idParametre == 22:
-            try:
-                r = ResultatAnalyse.objects.get(idParametre=parametre, idcargaison=cargaison)
-                r.valeurResultatChar = valeurResultat
-                r.save(update_fields=['valeurResultatChar'])
-
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Test result input",
-                    description=f"User has input the test result for the record {cargaison.idcargaison}",
-                )
-                # print('OK')
-                return redirect('saisieResultat', id)
-            except:
-                r = ResultatAnalyse(valeurResultatChar=valeurResultat, idParametre=parametre, idcargaison=cargaison)
-                r.save()
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Test result input",
-                    description=f"User has input the test result for the record {cargaison.idcargaison}",
-                )
-                # print('OK')
-                return redirect('saisieResultat', id)
-        else:
-            try:
-                r = ResultatAnalyse.objects.get(idParametre=parametre, idcargaison=cargaison)
-                r.valeurResultat = valeurResultat
-                r.save(update_fields=['valeurResultat'])
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Test result input",
-                    description=f"User has input the test result for the record {cargaison.idcargaison}",
-                )
-                # print('OK')
-                return redirect('saisieResultat', id)
-            except:
-                r = ResultatAnalyse(valeurResultat=valeurResultat, idParametre=parametre, idcargaison=cargaison)
-                r.save()
-                UserActivityLog.objects.create(
-                    user=user,
-                    action="Test result input",
-                    description=f"User has input the test result for the record {cargaison.idcargaison}",
-                )
-                # print('OK')
-                return redirect('saisieResultat', id)
+        valeur_resultat = request.POST['valeurResultat']
+        field = 'valeurResultatChar' if parametre.pk in (2, 8, 22) else 'valeurResultat'
+        with transaction.atomic():
+            ResultatAnalyse.objects.update_or_create(
+                idParametre=parametre, idcargaison=cargaison,
+                defaults={field: valeur_resultat},
+            )
+            if valeur_resultat.strip():
+                _record_result_input_date(cargaison.pk)
+            UserActivityLog.objects.create(
+                user=user, action="Test result input",
+                object_id=str(cargaison.pk),
+                description=f"User has input the test result for the record {cargaison.idcargaison}",
+            )
+        return redirect('saisieResultat', id)
     else:
         return redirect('saisieResultat', id)
 
@@ -4883,6 +4859,11 @@ def saisieResultatParametreAjax(request):
         defaults=defaults
     )
 
+    completed = bool(defaults['valeurResultatChar'] if parametre_id in (2, 8, 22)
+                     else defaults['valeurResultat'] is not None)
+    if completed:
+        _record_result_input_date(cargaison.pk)
+
     UserActivityLog.objects.create(
         user=user,
         action="Test result input",
@@ -4890,7 +4871,7 @@ def saisieResultatParametreAjax(request):
         description=f"User {user.get_full_name()} input result for param {parametre_id} on cargaison {idcargaison}",
     )
 
-    return JsonResponse({'status': 'success', 'completed': bool(defaults['valeurResultatChar'] if parametre_id in (2, 8, 22) else defaults['valeurResultat'] is not None)})
+    return JsonResponse({'status': 'success', 'completed': completed})
 
 
 @login_required(login_url='login')

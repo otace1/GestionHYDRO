@@ -24,7 +24,8 @@ from enreg.models import (
 )
 from .views import (
     affichageenchantillon, affichageenchantillonResponse, receptionechantillon,
-    saisieResultatAjax, saisieResultatParametreAjax, validationResulat, clearSaisie, correctionNature,
+    saisieResultatAjax, saisieResultatParametre, saisieResultatParametreAjax,
+    validationResulat, clearSaisie, correctionNature,
     affichagetableauvalidation1Response, affichageDetailsResultats, conformeAjx,
     nonconformeAjx, refaireAjx, bulkConforme1, laboValidationKPIs,
     affichagetableauvalidation2Response, affichageDetailsResultatsDroite,
@@ -579,12 +580,35 @@ class LaboAnalyseModalTests(TestCase):
         response = self.post(saisieResultatParametreAjax, idcargaison=self.cargo.pk,
                              idParametre=self.param.pk, inputValue='0')
         self.assertTrue(json.loads(response.content)['completed'])
+        self.cargo.refresh_from_db()
+        first_entry = self.cargo.date_resultat
+        self.assertIsNotNone(first_entry)
+        self.assertEqual(self.post(saisieResultatParametreAjax, idcargaison=self.cargo.pk,
+                                   idParametre=self.param.pk, inputValue='2').status_code, 200)
+        self.cargo.refresh_from_db()
+        self.assertEqual(self.cargo.date_resultat, first_entry)
         self.assertEqual(self.post(clearSaisie, idcargaison=self.cargo.pk,
                                    rowId=self.param.pk).status_code, 200)
         self.assertEqual(self.post(validationResulat, idcargaison=self.cargo.pk).status_code, 200)
         self.cargo.refresh_from_db()
         self.assertEqual(self.cargo.etat, 'Validation en cours 1')
+        self.assertEqual(self.cargo.date_resultat, first_entry)
         self.assertEqual(self.post(validationResulat, idcargaison=self.cargo.pk).status_code, 404)
+
+    def test_blank_result_does_not_date_the_certificate(self):
+        response = self.post(saisieResultatParametreAjax, idcargaison=self.cargo.pk,
+                             idParametre=self.param.pk, inputValue='')
+        self.assertFalse(json.loads(response.content)['completed'])
+        self.cargo.refresh_from_db()
+        self.assertIsNone(self.cargo.date_resultat)
+
+    def test_legacy_result_entry_sets_the_same_date(self):
+        request = RequestFactory().post('/labo/saisieResultatParametre/', {'valeurResultat': '1.5'})
+        request.user = self.user
+        request.session = {'pk': self.cargo.pk}
+        self.assertEqual(saisieResultatParametre(request, self.param.pk).status_code, 302)
+        self.cargo.refresh_from_db()
+        self.assertIsNotNone(self.cargo.date_resultat)
 
     def test_validate_without_results(self):
         self.assertEqual(self.post(validationResulat, idcargaison=self.cargo.pk).status_code, 200)

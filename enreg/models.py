@@ -197,6 +197,11 @@ class Cargaison(models.Model):
     date_resultat = models.DateTimeField(null=True, blank=True, db_index=True)
     certificate_verification_token = models.CharField(max_length=64, null=True, blank=True, unique=True, db_index=True)
 
+    @property
+    def date_essais(self):
+        """Use the recorded result date, or the legacy analysis entry date."""
+        return self.date_resultat or self.date_analyse
+
     def save(self, *args, **kwargs):
         if self.typeunitetransport and self.volume:
             if self.typeunitetransport.unitetransport.strip().upper() == "CAMION CITERNE" and self.volume > 50:

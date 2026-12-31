@@ -445,7 +445,7 @@ def build_certificate_context(
         "signDroiteSignature": getattr(sign_droite, "signature", None) if sign_droite else None,
         "impressionData": impression_data,
         "laboratoireData": laboratoire_data,
-        "date_resultat": cargaison.date_resultat,
+        "date_resultat": cargaison.date_essais,
         "date_impression_document": date_impression_document or timezone.localdate(),
         "certificate_verification_url": certificate_verification_url,
         "certificate_qr_data_uri": certificate_qr_data_uri,
