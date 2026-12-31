@@ -1,4 +1,5 @@
 from io import BytesIO
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -23,6 +24,45 @@ from enreg.certificate_pdf import _certificate_conclusion, _verification_assets
 
 
 class DocumentPrintFormatTests(SimpleTestCase):
+    def test_report_metadata_visibility_can_be_set_independently(self):
+        config = CertificatePrintSettings(show_analysis=False, show_footer=False)
+        context = {
+            'document_print_settings': config,
+            'province': 'HAUT-KATANGA',
+            'date_impression_document': date(2026, 12, 31),
+            'date_resultat': date(2026, 11, 26),
+        }
+        labels = {
+            'show_report_issuance_place': 'Lieu d’émission du rapport',
+            'show_report_issuance_date': "Date d'émission du rapport",
+            'show_test_date': "Date d'essais",
+        }
+        template = get_template('certificates/certificate.html')
+        visible = template.render(context)
+        for label in labels.values():
+            self.assertIn(label, visible)
+        self.assertIn('31/12/2026', visible)
+        self.assertIn('26/11/2026', visible)
+
+        for field, hidden_label in labels.items():
+            with self.subTest(field=field):
+                setattr(config, field, False)
+                markup = template.render(context)
+                self.assertNotIn(hidden_label, markup)
+                for other_field, other_label in labels.items():
+                    if other_field != field:
+                        self.assertIn(other_label, markup)
+                setattr(config, field, True)
+
+        data = model_to_dict(config)
+        for field in labels:
+            data.pop(field)
+        form = CertificatePrintSettingsForm(data=data, instance=config)
+        self.assertTrue(form.is_valid(), form.errors)
+        saved_config = form.save(commit=False)
+        for field in labels:
+            self.assertFalse(getattr(saved_config, field))
+
     def test_empty_decision_rule_is_accepted_and_omitted_from_certificate(self):
         config = CertificatePrintSettings()
         data = model_to_dict(config)

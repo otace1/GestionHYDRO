@@ -86,6 +86,9 @@ class CertificatePrintSettings(models.Model):
     )
 
     show_client_details = models.BooleanField(default=True)
+    show_report_issuance_place = models.BooleanField(default=True)
+    show_report_issuance_date = models.BooleanField(default=True)
+    show_test_date = models.BooleanField(default=True)
     show_sample_details = models.BooleanField(default=True)
     show_analysis = models.BooleanField(default=True)
     show_conclusion = models.BooleanField(default=True)
