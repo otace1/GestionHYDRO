@@ -52,6 +52,25 @@ class CertificateResultsSheetTests(SimpleTestCase):
         self.assertEqual(len(PdfReader(BytesIO(pdf)).pages), 1)
         render.assert_called_once_with(CERTIFICATE_TEMPLATE, context)
 
+    def test_report_copies_precede_single_results_sheet(self):
+        one_page = self.one_page_pdf()
+        config = CertificatePrintSettings(report_copy_count=3, show_results_sheet=True)
+        context = {'document_print_settings': config}
+        copy_context = {**context, 'is_copy': True}
+
+        with patch('enreg.certificate_pdf.build_certificate_context',
+                   return_value=(CERTIFICATE_TEMPLATE, context, 'GASOIL')):
+            with patch('enreg.certificate_pdf.render_to_pdf_content',
+                       side_effect=[one_page, one_page, one_page]) as render:
+                pdf, _ = render_certificate_pdf_content(cargaison=object())
+
+        self.assertEqual(len(PdfReader(BytesIO(pdf)).pages), 4)
+        self.assertEqual(render.call_args_list, [
+            call(CERTIFICATE_TEMPLATE, context),
+            call(CERTIFICATE_TEMPLATE, copy_context),
+            call(RESULTS_SHEET_TEMPLATE, context),
+        ])
+
     def test_results_sheet_renders_reference_sections_on_one_page(self):
         config = CertificatePrintSettings(show_logo=False)
         sampled_at = datetime(2026, 11, 26, 12, 2, tzinfo=timezone.utc)

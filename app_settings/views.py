@@ -232,6 +232,7 @@ def document_print_settings(request):
         'config_form': config_form,
         'certificate_fields': [config_form[name] for name in (
             'document_reference', 'province_prefix', 'laboratory_name', 'report_title',
+            'report_copy_count',
             'product_heading', 'sample_heading', 'analysis_heading', 'requirements_label',
             'results_label', 'method_label', 'decision_rule', 'result_scope_text', 'footer_text',
         )],

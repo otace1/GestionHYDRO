@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from accounts.models import Roles
 
 class ReportConfiguration(models.Model):
@@ -92,6 +93,9 @@ class CertificatePrintSettings(models.Model):
     show_sample_details = models.BooleanField(default=True)
     show_analysis = models.BooleanField(default=True)
     show_results_sheet = models.BooleanField(default=False)
+    report_copy_count = models.PositiveSmallIntegerField(
+        default=1, validators=[MinValueValidator(1), MaxValueValidator(10)],
+    )
     show_conclusion = models.BooleanField(default=True)
     show_signatures = models.BooleanField(default=True)
     show_footer = models.BooleanField(default=True)

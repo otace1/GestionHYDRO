@@ -24,6 +24,20 @@ from enreg.certificate_pdf import _certificate_conclusion, _verification_assets
 
 
 class DocumentPrintFormatTests(SimpleTestCase):
+    def test_report_copy_count_includes_original_and_is_bounded(self):
+        config = CertificatePrintSettings()
+        self.assertEqual(config.report_copy_count, 1)
+        data = model_to_dict(config)
+        data['report_copy_count'] = '3'
+        form = CertificatePrintSettingsForm(data=data, instance=config)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save(commit=False).report_copy_count, 3)
+
+        for value in ('0', '11'):
+            with self.subTest(value=value):
+                data['report_copy_count'] = value
+                self.assertFalse(CertificatePrintSettingsForm(data=data).is_valid())
+
     def test_results_sheet_can_be_enabled_in_certificate_settings(self):
         config = CertificatePrintSettings()
         self.assertFalse(config.show_results_sheet)

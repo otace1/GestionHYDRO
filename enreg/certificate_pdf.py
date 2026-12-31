@@ -507,13 +507,20 @@ def render_certificate_pdf_content(
         date_impression_document=date_impression_document,
     )
     certificate_pdf = render_to_pdf_content(template, context)
-    if not context["document_print_settings"].show_results_sheet:
+    print_settings = context["document_print_settings"]
+    copy_count = print_settings.report_copy_count
+    if copy_count == 1 and not print_settings.show_results_sheet:
         return certificate_pdf, product_name
 
-    results_sheet_pdf = render_to_pdf_content(RESULTS_SHEET_TEMPLATE, context)
     writer = PdfWriter()
     writer.append(BytesIO(certificate_pdf))
-    writer.append(BytesIO(results_sheet_pdf))
+    if copy_count > 1:
+        watermarked_pdf = render_to_pdf_content(template, {**context, "is_copy": True})
+        for _ in range(copy_count - 1):
+            writer.append(BytesIO(watermarked_pdf))
+    if print_settings.show_results_sheet:
+        results_sheet_pdf = render_to_pdf_content(RESULTS_SHEET_TEMPLATE, context)
+        writer.append(BytesIO(results_sheet_pdf))
     output = BytesIO()
     writer.write(output)
     return output.getvalue(), product_name

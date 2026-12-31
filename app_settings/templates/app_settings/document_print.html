@@ -34,7 +34,7 @@
       <div class="document-data-note"><strong><i class="fas fa-lock mr-1" aria-hidden="true"></i> Données du dossier, non modifiables ici</strong><p>Le numéro du certificat, le client, le produit, les dates, les quantités, les résultats d’analyse, la décision de conformité, les signataires et la destination du QR code proviennent des données validées du dossier. Ces valeurs ne peuvent pas être remplacées par un texte saisi dans les paramètres.</p></div>
       <div class="document-grid">
         {% for field in certificate_fields %}
-            <div class="document-field {% if field.name == 'footer_text' %}document-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.name == 'decision_rule' %}<small>Facultatif. Laissez vide pour masquer cette ligne sur le certificat.</small>{% endif %}</div>
+            <div class="document-field {% if field.name == 'footer_text' %}document-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.name == 'decision_rule' %}<small>Facultatif. Laissez vide pour masquer cette ligne sur le certificat.</small>{% elif field.name == 'report_copy_count' %}<small>De 1 à 10 exemplaires. Seul l'original est sans filigrane.</small>{% endif %}</div>
         {% endfor %}
       </div>
       <div class="document-divider document-divider-small"><h3>Rubriques visibles</h3></div>
