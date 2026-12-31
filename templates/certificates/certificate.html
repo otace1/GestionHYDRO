@@ -48,6 +48,11 @@
             min-height: 80px;
         }
 
+        .signature-details,
+        .signature-details div {
+            line-height: 1.1;
+        }
+
         hr {
             display: block;
             margin-top: 0.08em;
@@ -348,20 +353,24 @@
                 <table class="signature-block" style="width: 100%; margin-top: 5px;">
                     <tr>
                         <td class="text-center w-50 font-10-5">
-                            <span>{{ signGauche.poste }}</span><br/>
+                            <div class="signature-details">
+                                {% if signGauche.fonction %}<div>{{ signGauche.fonction }}</div>{% endif %}
+                                {% if signGauche.first_name or signGauche.last_name %}<div><b class="b">{{ signGauche.first_name }} {{ signGauche.last_name }}</b></div>{% endif %}
+                                {% if signGauche.poste %}<div>{{ signGauche.poste }}</div>{% endif %}
+                            </div>
                             <div class="signature-space">
                                 {% if signGaucheSignatureUri %}<img src="{{ signGaucheSignatureUri }}" class="signature"/>{% endif %}
                             </div>
-                            <span><b class="b">{{ signGauche.first_name }} {{ signGauche.last_name }}</b></span><br/>
-                            <span><b class="b">{{ signGauche.fonction }}</b></span><br/>
                         </td>
                         <td class="text-center w-50 font-10-5">
-                            <span>{{ signDroite.poste }}</span><br/>
+                            <div class="signature-details">
+                                {% if signDroite.fonction %}<div>{{ signDroite.fonction }}</div>{% endif %}
+                                {% if signDroite.first_name or signDroite.last_name %}<div><b class="b">{{ signDroite.first_name }} {{ signDroite.last_name }}</b></div>{% endif %}
+                                {% if signDroite.poste %}<div>{{ signDroite.poste }}</div>{% endif %}
+                            </div>
                             <div class="signature-space">
                                 {% if signDroiteSignatureUri %}<img src="{{ signDroiteSignatureUri }}" class="signature"/>{% endif %}
                             </div>
-                            <span><b class="b">{{ signDroite.first_name }} {{ signDroite.last_name }}</b></span><br/>
-                            <span><b class="b">{{ signDroite.fonction }}</b></span><br/>
                         </td>
                     </tr>
                 </table>

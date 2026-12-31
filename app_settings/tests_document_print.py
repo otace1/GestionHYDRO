@@ -40,6 +40,25 @@ class DocumentPrintFormatTests(SimpleTestCase):
         self.assertNotIn('simple acceptation', markup)
         self.assertIn('Conclusion de test', markup)
 
+    def test_signer_details_are_together_before_signature(self):
+        config = CertificatePrintSettings(show_analysis=False, show_footer=False)
+        markup = get_template('certificates/certificate.html').render({
+            'document_print_settings': config,
+            'signGauche': {'fonction': 'Fonction gauche', 'first_name': 'Prénom',
+                           'last_name': 'Gauche', 'poste': 'Titre gauche'},
+            'signDroite': {'fonction': 'Fonction droite', 'first_name': 'Prénom',
+                           'last_name': 'Droite', 'poste': 'Titre droite'},
+            'signGaucheSignatureUri': 'data:image/png;base64,GAUCHE',
+            'signDroiteSignatureUri': 'data:image/png;base64,DROITE',
+        })
+
+        for side in ('gauche', 'droite'):
+            name = f'Prénom {side.capitalize()}'
+            positions = [markup.index(f'Fonction {side}'), markup.index(name),
+                         markup.index(f'Titre {side}'), markup.index(f'base64,{side.upper()}')]
+            self.assertEqual(positions, sorted(positions))
+            self.assertNotIn('signature-space', markup[positions[0]:positions[2]])
+
     def test_shared_format_only_changes_print_headers_and_known_logo(self):
         config = CertificatePrintSettings(country_name='Pays <test>', issuer_name='Nouvel organisme',
                                           show_logo=False, apply_page_format_to_all=True)
