@@ -1,6 +1,9 @@
 import base64
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
+
+from pypdf import PdfWriter
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -18,6 +21,7 @@ from labo.utils import render_to_pdf_content
 
 
 CERTIFICATE_TEMPLATE = "certificates/certificate.html"
+RESULTS_SHEET_TEMPLATE = "certificates/results_sheet.html"
 
 
 @lru_cache(maxsize=1)
@@ -502,7 +506,17 @@ def render_certificate_pdf_content(
         impression_data=impression_data,
         date_impression_document=date_impression_document,
     )
-    return render_to_pdf_content(template, context), product_name
+    certificate_pdf = render_to_pdf_content(template, context)
+    if not context["document_print_settings"].show_results_sheet:
+        return certificate_pdf, product_name
+
+    results_sheet_pdf = render_to_pdf_content(RESULTS_SHEET_TEMPLATE, context)
+    writer = PdfWriter()
+    writer.append(BytesIO(certificate_pdf))
+    writer.append(BytesIO(results_sheet_pdf))
+    output = BytesIO()
+    writer.write(output)
+    return output.getvalue(), product_name
 
 
 def render_certificate_pdf_response(**kwargs):

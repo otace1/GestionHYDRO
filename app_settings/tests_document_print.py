@@ -24,6 +24,15 @@ from enreg.certificate_pdf import _certificate_conclusion, _verification_assets
 
 
 class DocumentPrintFormatTests(SimpleTestCase):
+    def test_results_sheet_can_be_enabled_in_certificate_settings(self):
+        config = CertificatePrintSettings()
+        self.assertFalse(config.show_results_sheet)
+        data = model_to_dict(config)
+        data['show_results_sheet'] = 'on'
+        form = CertificatePrintSettingsForm(data=data, instance=config)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertTrue(form.save(commit=False).show_results_sheet)
+
     def test_report_metadata_visibility_can_be_set_independently(self):
         config = CertificatePrintSettings(show_analysis=False, show_footer=False)
         context = {

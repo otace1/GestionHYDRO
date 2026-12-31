@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Fiche des résultats</title>
+    <style>
+        @page {
+            size: {{ document_print_settings.page_size|default:'A4' }};
+            margin: {{ document_print_settings.page_margin_mm|default:8 }}mm;
+        }
+        body { font-family: "Times New Roman", Times, serif; font-size: 9px; line-height: 1.25; color: #000; }
+        table { width: 100%; border-collapse: collapse; }
+        td, th { vertical-align: top; }
+        .header td { text-align: center; }
+        .header .logo { width: 17%; text-align: left; }
+        .header .logo img { width: 80px; height: auto; }
+        .header .identity { width: 66%; font-size: 12px; line-height: 1.35; }
+        .header .side { width: 17%; }
+        .rule { border-top: 1px solid #000; margin: 7px 5% 4px; }
+        .laboratory-name, .report-number { text-align: center; font-weight: bold; margin: 4px 0; }
+        .control { margin-top: 6px; font-size: 10px; }
+        .control td { width: 50%; border: 1px solid #000; text-align: center; padding: 2px; }
+        .summary { margin: 8px 0 6px; }
+        .summary td { width: 50%; }
+        .section-title { font-weight: bold; text-decoration: underline; margin: 4px 0 2px; }
+        .sample-reference { margin: 2px 0 5px; }
+        .sample-details td { width: 50%; border: 1px solid #000; padding: 3px 4px; line-height: 1.35; }
+        .sample-details div { margin: 1px 0; }
+        .analysis { margin-top: 10px; font-size: 8.5px; }
+        .analysis th, .analysis td { border: 1px solid #000; padding: 2px 3px; }
+        .analysis th { text-align: center; font-weight: normal; }
+        .analysis td:not(:first-child) { text-align: center; }
+        .analysis tr { break-inside: avoid; }
+        .analysis .section td { font-weight: bold; text-decoration: underline; }
+        .conclusion { margin: 4px 0 7px; }
+        .signoff td { border: 1px solid #000; text-align: center; height: 15px; padding: 2px; }
+        .signoff td:first-child { width: 25%; }
+    </style>
+</head>
+<body>
+    <table class="header">
+        <tr>
+            <td class="logo">{% if occ_logo_data_uri %}<img src="{{ occ_logo_data_uri }}" alt="Logo OCC">{% endif %}</td>
+            <td class="identity">
+                <div>{{ document_print_settings.country_name }}</div>
+                <div>{{ document_print_settings.issuer_name }}</div>
+                <div>{{ document_print_settings.province_prefix }} {{ province }}</div>
+                {% if laboratoireData %}<div>{{ laboratoireData }}</div>{% endif %}
+            </td>
+            <td class="side"></td>
+        </tr>
+    </table>
+    <div class="rule"></div>
+    <div class="laboratory-name">{{ document_print_settings.laboratory_name }}</div>
+    <table class="control">
+        <tr><td><b>FICHE DES RESULTATS</b></td><td><b>ETF : 300.104.05</b></td></tr>
+        <tr><td></td><td>Rév 02 du 22/09/2016</td></tr>
+        <tr><td></td><td>Page 1/1</td></tr>
+    </table>
+    <div class="report-number">{{ document_print_settings.report_title }} N° PP {{ laboratoire.numcertificatqualite }}/{{ annee }}</div>
+    <table class="summary">
+        <tr>
+            <td>Date : {{ date_resultat|date:"d/m/Y" }}</td>
+            <td>{% if document_print_settings.show_client_details %}Client : {{ cargaison.importateur }}<br>Déclarant : {{ declarant }}{% endif %}</td>
+        </tr>
+    </table>
+    <div class="section-title">I. IDENTIFICATION DU PRODUIT : {{ cargaison.produit }}</div>
+    <div class="section-title">II. IDENTIFICATION DE L'ECHANTILLON :</div>
+    <div class="sample-reference">Document de référence : Rapport d'échantillonnage n° {{ echantillon.numrappechauto }} du {{ echantillon.dateechantillonage|date:"d/m/Y H:i" }}</div>
+    <table class="sample-details">
+        <tr>
+            <td>
+                <div>II.1. Provenance : {{ cargaison.provenance.name }}</div>
+                <div>II.2. Marque d'identification : {{ echantillon.matricule }}</div>
+                <div>II.3. Nombre d'échantillons de labo : {{ echantillon.qte }} L</div>
+                <div>II.4. Date de réception au labo : {{ laboratoire.datereceptionlabo|date:"d/m/Y H:i" }}</div>
+                <div>II.5. Quantité marchandise : {{ cargaison.volume }}</div>
+            </td>
+            <td>
+                <div>II.6. Lieu/date du prélèvement : {{ cargaison.entrepot }} / {{ echantillon.dateechantillonage|date:"d/m/Y H:i" }}</div>
+                <div>II.7. Prélevé et soumis par : OCC</div>
+                <div>II.8. Code labo : {{ laboratoire.codelabo }}/PP/2/{{ mois }}/{{ annee }}</div>
+                <div>II.9. Type d'emballage : Boite Métallique</div>
+                <div>II.10. N° de dossier : {{ cargaison.numdos }}</div>
+                <div>II.11. Camion : {{ cargaison.immatriculation }}</div>
+            </td>
+        </tr>
+    </table>
+    <table class="analysis">
+        <thead>
+            <tr><th style="width:30%">III. ESSAI + UNITES DE MESURE</th><th style="width:20%">{{ document_print_settings.requirements_label }}</th><th style="width:20%">{{ document_print_settings.results_label }}</th><th style="width:30%">{{ document_print_settings.method_label }}</th></tr>
+        </thead>
+        <tbody>
+            {% for row in analysis_rows %}
+                {% if row.type == 'section' %}
+                    <tr class="section"><td>{{ row.label|safe }}</td><td></td><td></td><td></td></tr>
+                {% else %}
+                    <tr><td>{{ row.label|safe }}</td><td>{{ row.requirement|safe }}</td><td>{{ row.result|default_if_none:"" }}</td><td>{{ row.method|safe }}</td></tr>
+                {% endif %}
+            {% endfor %}
+        </tbody>
+    </table>
+    <div class="conclusion">{{ certificate_conclusion }}</div>
+    <table class="signoff">
+        <tr><td></td><td>ANALYSTE</td><td>RT/LACHIMIE</td><td>RTL</td></tr>
+        <tr><td>NOM</td><td></td><td></td><td></td></tr>
+        <tr><td>SIGNATURE</td><td></td><td></td><td></td></tr>
+        <tr><td>DATE</td><td></td><td></td><td></td></tr>
+    </table>
+</body>
+</html>
