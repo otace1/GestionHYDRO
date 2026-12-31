@@ -332,7 +332,7 @@
     {% if document_print_settings.show_conclusion != False %}
     <tr>
         <td colspan="4" class="font-10 lh-1-5" style="padding: 5px;">
-            <span>{{ document_print_settings.decision_rule|default:'La règle de décision de conformité est celle dite de "simple acceptation (W=O)"' }}</span><br/>
+            {% if document_print_settings.decision_rule %}<span>{{ document_print_settings.decision_rule }}</span><br/>{% endif %}
             <span>{{ certificate_conclusion|default:'Conclusion : décision de conformité non renseignée' }}</span><br>
             <span>{{ document_print_settings.result_scope_text|default:"Les résultats obtenus concernent l'objet soumis aux essais." }}</span>
         </td>

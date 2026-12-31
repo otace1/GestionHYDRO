@@ -23,6 +23,23 @@ from enreg.certificate_pdf import _certificate_conclusion, _verification_assets
 
 
 class DocumentPrintFormatTests(SimpleTestCase):
+    def test_empty_decision_rule_is_accepted_and_omitted_from_certificate(self):
+        config = CertificatePrintSettings()
+        data = model_to_dict(config)
+        data['decision_rule'] = ''
+        form = CertificatePrintSettingsForm(data=data, instance=config)
+
+        self.assertTrue(form.is_valid(), form.errors)
+        saved_config = form.save(commit=False)
+        self.assertEqual(saved_config.decision_rule, '')
+
+        markup = get_template('certificates/certificate.html').render({
+            'document_print_settings': saved_config,
+            'certificate_conclusion': 'Conclusion de test',
+        })
+        self.assertNotIn('simple acceptation', markup)
+        self.assertIn('Conclusion de test', markup)
+
     def test_shared_format_only_changes_print_headers_and_known_logo(self):
         config = CertificatePrintSettings(country_name='Pays <test>', issuer_name='Nouvel organisme',
                                           show_logo=False, apply_page_format_to_all=True)

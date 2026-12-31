@@ -66,6 +66,7 @@ class CertificatePrintSettings(models.Model):
     method_label = models.CharField(max_length=80, default="METHODE D'ESSAIS")
     decision_rule = models.CharField(
         max_length=255,
+        blank=True,
         default='La règle de décision de conformité est celle dite de "simple acceptation (W=O)"',
     )
     # Historical value kept for compatibility; the printed conclusion now comes
