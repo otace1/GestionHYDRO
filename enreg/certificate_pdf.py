@@ -3,7 +3,9 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
+from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfgen import canvas
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -22,6 +24,33 @@ from labo.utils import render_to_pdf_content
 
 CERTIFICATE_TEMPLATE = "certificates/certificate.html"
 RESULTS_SHEET_TEMPLATE = "certificates/results_sheet.html"
+
+
+def _watermarked_copy(pdf_content, label):
+    """Mark each report page as a copy without covering its printed content."""
+    reader = PdfReader(BytesIO(pdf_content))
+    writer = PdfWriter()
+    for page in reader.pages:
+        width = float(page.mediabox.width)
+        height = float(page.mediabox.height)
+        overlay = BytesIO()
+        watermark = canvas.Canvas(overlay, pagesize=(width, height))
+        watermark.saveState()
+        watermark.translate(width / 2, height / 2)
+        watermark.rotate(35)
+        watermark.setFillColorRGB(0.32, 0.36, 0.40)
+        watermark.setFillAlpha(0.15)
+        font_size = min(66, 66 * width * 0.75 / stringWidth(label, "Helvetica-Bold", 66))
+        watermark.setFont("Helvetica-Bold", font_size)
+        watermark.drawCentredString(0, -font_size / 3, label)
+        watermark.restoreState()
+        watermark.save()
+        overlay.seek(0)
+        page.merge_page(PdfReader(overlay).pages[0], over=False)
+        writer.add_page(page)
+    output = BytesIO()
+    writer.write(output)
+    return output.getvalue()
 
 
 @lru_cache(maxsize=1)
@@ -515,7 +544,11 @@ def render_certificate_pdf_content(
     writer = PdfWriter()
     writer.append(BytesIO(certificate_pdf))
     if copy_count > 1:
-        watermarked_pdf = render_to_pdf_content(template, {**context, "is_copy": True})
+        watermark_text = (print_settings.copy_watermark_text or '').strip()
+        watermarked_pdf = (
+            _watermarked_copy(certificate_pdf, watermark_text)
+            if print_settings.show_copy_watermark and watermark_text else certificate_pdf
+        )
         for _ in range(copy_count - 1):
             writer.append(BytesIO(watermarked_pdf))
     if print_settings.show_results_sheet:

@@ -87,9 +87,7 @@ def mark_certificate_as_printed(idcargaison):
 
 
 def get_entrepot_stats(user, q=None, f=None):
-    counts = dashboard_stats(user, q or '', f or '')
-    counts['sampled'] = counts['completed']
-    return counts
+    return dashboard_stats(user, q or '', f or '')
 
 
 @login_required(login_url='login')
@@ -165,6 +163,7 @@ def start_warehouse_activity_export(request):
         'date_from': cleaned['date_from'].isoformat(),
         'date_to': cleaned['date_to'].isoformat(),
         'warehouse': cleaned['warehouse'],
+        'status': cleaned['status'],
     }
     scope_ids = [int(cleaned['warehouse'])] if cleaned['warehouse'] else [warehouse.pk for warehouse in warehouses]
     throttle_key = f'warehouse:activity-export:queue:{request.user.pk}'
@@ -259,6 +258,8 @@ class GestionEchantillonage():
             return HttpResponseBadRequest(str(exc))
 
         tab = request.GET.get('tab', 'pending')
+        if tab in ('inspected', 'completed'):
+            return redirect('warehouse_activity_report')
         if tab not in TAB_FILTERS:
             tab = 'pending'
         base = search_cargo(warehouse_cargo(user), q, f)
@@ -269,14 +270,12 @@ class GestionEchantillonage():
                 When(entrepot__ville__isnull=True, then=Value('No Ville')),
                 default=Value('Pending'), output_field=CharField(),
             ))
-        order = '-impressionresultat__printDate' if tab == 'to_unload' else '-date_inspection' if tab == 'inspected' else '-dateheurecargaison'
+        order = '-impressionresultat__printDate' if tab == 'to_unload' else '-dateheurecargaison'
         queryset = queryset.order_by(order, '-pk')
         table_class, prefix = {
             'pending': (EchantillonTable, '1_'),
             'to_inspect': (EnAttenteInspection, '4_'),
-            'inspected': (CargaisonInspecteeTable, '6_'),
             'to_unload': (CargaisonDechargement, '5_'),
-            'completed': (RapportEchantillonage, '3_'),
         }[tab]
         table = table_class(queryset, prefix=prefix)
         RequestConfig(request, paginate={'per_page': 10}).configure(table)
@@ -497,7 +496,7 @@ class GestionDechargement():
 def impressionRe(request, pk):
     # Generer le rapport d'echantillonage
     c = get_assigned_cargo(request, pk, related=('entrepot__ville', 'importateur', 'produit', 'voie'))
-    template = 'rapportechantillonage.html'
+    template = 'entrepot/rapportechantillonage.html'
     e = get_object_or_404(Entrepot_echantillon, idcargaison=pk)
     entrepot = c.entrepot
     dateechantillonage = e.dateechantillonage
@@ -550,7 +549,7 @@ def impressionRapport(request, pk):
         raise PermissionDenied
     province = cargaison.entrepot.ville.province.upper()
 
-    template = 'rapport.html'
+    template = 'entrepot/rapport.html'
     #
     # pk = request.session['id']
 
@@ -782,7 +781,7 @@ def view_pdf(request):
 
 @login_required(login_url='login')
 def rapportechantillonage(request, pk):
-    template = 'rapportechantillonage.html'
+    template = 'entrepot/rapportechantillonage.html'
     c = get_assigned_cargo(request, pk, related=('entrepot', 'importateur', 'produit', 'voie'))
     e = get_object_or_404(Entrepot_echantillon, idcargaison=pk)
 

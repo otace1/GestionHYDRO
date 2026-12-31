@@ -240,21 +240,9 @@
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if active_tab == 'inspected' %}active{% endif %}" href="?tab=inspected{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'inspected' %}aria-current="page"{% endif %}>
-              {% trans "Cargaisons inspectées" %}
-              <span class="badge">{{ stats.inspected|default:"0" }}</span>
-            </a>
-          </li>
-          <li class="nav-item">
             <a class="nav-link {% if active_tab == 'to_unload' %}active{% endif %}" href="?tab=to_unload{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'to_unload' %}aria-current="page"{% endif %}>
               {% trans "En attente de déchargement" %}
               <span class="badge">{{ stats.to_unload|default:"0" }}</span>
-            </a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link {% if active_tab == 'completed' %}active{% endif %}" href="?tab=completed{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if search_f %}&amp;f={{ search_f|urlencode }}{% endif %}" {% if active_tab == 'completed' %}aria-current="page"{% endif %}>
-              {% trans "Cargaisons échantillonnées" %}
-              <span class="badge">{{ stats.sampled|default:"0" }}</span>
             </a>
           </li>
         </ul>

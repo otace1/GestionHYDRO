@@ -1,0 +1,84 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Rapport d’échantillonnage</title>
+  <style>
+    @page { size: A4; margin: 10mm; }
+    body { margin: 0; color: #111; font: 9pt/1.32 "Times New Roman", Times, serif; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    td { vertical-align: top; }
+    .letterhead { margin-bottom: 13mm; }
+    .letterhead .logo-cell { width: 22%; vertical-align: middle; text-align: left; }
+    .letterhead .logo-cell img { width: 92px; height: auto; }
+    .letterhead .identity { text-align: center; vertical-align: middle; }
+    .issuer { margin: 0 0 4px; font-size: 12pt; font-weight: bold; }
+    .report-title { margin: 0 0 7px; font-size: 11.5pt; font-weight: bold; }
+    .legal { margin: 0; font-size: 7.4pt; line-height: 1.35; }
+    .metadata { margin-bottom: 7px; font-size: 9pt; }
+    .metadata td:first-child, .metadata td:last-child { white-space: nowrap; }
+    .metadata td:nth-child(1) { width: 20%; }
+    .metadata td:nth-child(2) { width: 45%; }
+    .metadata td:nth-child(3) { width: 35%; text-align: right; font-size: 8.3pt; }
+    .intro { margin: 0 0 15px; }
+    .report-section { margin-bottom: 15px; break-inside: avoid; }
+    .section-heading { border: .6pt solid #222; padding: 3px 5px; margin-bottom: 6px; font-size: 9pt; font-weight: normal; }
+    .detail-row { margin: 0 2px 6px; }
+    .detail-row .value { font-weight: normal; }
+    .detail-row:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <table class="letterhead">
+    <tr>
+      <td class="logo-cell"><img src="{% static 'Logo_occ_new.png' %}" alt="Logo OCC"></td>
+      <td class="identity">
+        <div class="issuer">{{ document_print_settings.issuer_name|default:'OFFICE CONGOLAIS DE CONTROLE' }}</div>
+        <div class="report-title">{{ document_print_settings.sampling_report_title|default:'RAPPORT D’ECHANTILLONNAGE' }} N° {{ numrappechauto }}</div>
+        <p class="legal">Etablissement Public à caractère technique et scientifique créé par Ordonnance-loi n° 74-013 du 10 janvier 1974<br>
+          telle que modifiée par le décret n° 09/42 du 03 décembre 2009 fixant ses statuts.<br>
+          98, avenue du Port, Kinshasa/Gombe – B.P. 8806 – NIF A0700325M – E-mail : occ_dg@occ.cd – site Web : www.occ.cd</p>
+      </td>
+    </tr>
+  </table>
+
+  <table class="metadata"><tr>
+    <td>N° DOSSIER : {{ numdos }}</td>
+    <td>Imp. Entité : {{ importateur }}</td>
+    <td>Le {{ dateech|date:"j F Y H:i" }}</td>
+  </tr></table>
+  <p class="intro">Conformément aux dispositions légales, nous avons procédé dans les installations de {{ entrepot }} au prélèvement d’échantillons.</p>
+
+  <section class="report-section">
+    <div class="section-heading">{{ document_print_settings.sampling_agent_heading|default:'Agent échantillonneur' }}</div>
+    <div class="detail-row">Noms &amp; post-noms :</div>
+    <div class="detail-row">N° de Téléphone :</div>
+    <div class="detail-row">Matricule : <span class="value">{{ matricule }}</span></div>
+  </section>
+
+  <section class="report-section">
+    <div class="section-heading">{{ document_print_settings.sampling_client_heading|default:'Client' }}</div>
+    <div class="detail-row">Noms : <span class="value">{{ importateur }}</span></div>
+    <div class="detail-row">Qualité : <span class="value">IMPORTATEUR</span></div>
+    <div class="detail-row">Adresse : <span class="value">{{ adresseimportateur }}</span></div>
+  </section>
+
+  <section class="report-section">
+    <div class="section-heading">{{ document_print_settings.sampling_goods_heading|default:'Marchandise' }}</div>
+    <div class="detail-row">Nature de la marchandise : <span class="value">PRODUIT PETROLIER</span></div>
+    <div class="detail-row">Marque du produit : <span class="value">{{ produit }}</span></div>
+    <div class="detail-row">Quantité de la marchandise : <span class="value">{{ volume }} m³</span></div>
+    <div class="detail-row">Pays d'origine/de provenance : <span class="value">{{ provenance }}</span></div>
+    <div class="detail-row">Nombre de LT : <span class="value">1</span></div>
+    <div class="detail-row">Arrivée par : <span class="value">VOIE {{ voie }} dans : {{ immatriculation }}</span></div>
+    <div class="detail-row">Type d'emballage : <span class="value">BOITE METALLIQUE</span></div>
+    <div class="detail-row">Nombres de plombs : N° {{ numplombh }}</div>
+    <div class="detail-row">Méthodes d'échantillonnage utilisées : <span class="value">{{ methodeutilisee }}</span></div>
+    {% if conformite %}<div class="detail-row">Aspect organoleptique : <span class="value">{{ conformite }}</span></div>{% endif %}
+    <div class="detail-row">Date et Heure d'échantillonnage : <span class="value">Le {{ dateechantillonage|date:"j F Y H:i" }}</span></div>
+    <div class="detail-row">Date et Heure d'expédition au Laboratoire :</div>
+    <div class="detail-row">Nombre de produit remis au Laboratoire : <span class="value">{{ qtelabo }} L</span></div>
+  </section>
+</body>
+</html>

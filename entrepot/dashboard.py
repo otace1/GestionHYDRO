@@ -12,10 +12,10 @@ from enreg.models import Cargaison, ImpressionResultat
 TAB_FILTERS = {
     'pending': Q(etat="En attente d'echantillonage"),
     'to_inspect': Q(etatInspection=True),
-    'inspected': Q(etatInspection=False, numact__isnull=False),
     'to_unload': Q(etat='Conforme aux exigences', impressionresultat__isConforme=1),
-    'completed': Q(rapechctrl=1) | Q(etat='Echantillonner'),
 }
+
+SAMPLED_FILTER = Q(rapechctrl=1) | Q(etat='Echantillonner')
 
 
 def warehouse_cargo(user):
@@ -59,7 +59,7 @@ def dashboard_stats(user, q='', f=''):
     counts = searched.aggregate(**{
         name: Count('pk', filter=condition)
         for name, condition in TAB_FILTERS.items()
-    })
+    }, sampled=Count('pk', filter=SAMPLED_FILTER))
     counts['today'] = base.filter(dateheurecargaison__gte=start, dateheurecargaison__lt=end).count()
     counts['alerts'] = ImpressionResultat.objects.filter(
         idcargaison_id__in=base.values('pk'),

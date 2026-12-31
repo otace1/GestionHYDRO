@@ -24,6 +24,24 @@ from enreg.certificate_pdf import _certificate_conclusion, _verification_assets
 
 
 class DocumentPrintFormatTests(SimpleTestCase):
+    def test_copy_watermark_text_and_visibility_can_be_configured(self):
+        config = CertificatePrintSettings()
+        self.assertEqual(config.copy_watermark_text, 'COPIE')
+        self.assertTrue(config.show_copy_watermark)
+
+        data = model_to_dict(config)
+        data['copy_watermark_text'] = ' DUPLICATA '
+        form = CertificatePrintSettingsForm(data=data, instance=config)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save(commit=False).copy_watermark_text, 'DUPLICATA')
+
+        data['copy_watermark_text'] = ''
+        self.assertFalse(CertificatePrintSettingsForm(data=data).is_valid())
+        data.pop('show_copy_watermark')
+        form = CertificatePrintSettingsForm(data=data, instance=config)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.save(commit=False).show_copy_watermark)
+
     def test_report_copy_count_includes_original_and_is_bounded(self):
         config = CertificatePrintSettings()
         self.assertEqual(config.report_copy_count, 1)
@@ -150,6 +168,8 @@ class DocumentPrintFormatTests(SimpleTestCase):
         self.assertIn('report/act.html', printable_templates())
         self.assertIn('rapportechantillonage.html', printable_templates())
         self.assertIn('rapport.html', printable_templates())
+        self.assertIn('entrepot/rapportechantillonage.html', printable_templates())
+        self.assertIn('entrepot/rapport.html', printable_templates())
         self.assertIn('documents/rapportInspection.html', printable_templates())
         self.assertNotIn('report/Report1/gasoilreport.html', printable_templates())
         config = CertificatePrintSettings()
@@ -246,6 +266,31 @@ class DocumentPrintFormatTests(SimpleTestCase):
                 self.assertIn('Arrivée et déchargement', inspection)
                 self.assertIn('Caractéristiques', inspection)
                 self.assertIn('Contrôleur', inspection)
+
+    def test_warehouse_report_templates_use_their_own_layout(self):
+        config = CertificatePrintSettings(
+            sampling_report_title='Prélèvement contrôlé',
+            inspection_report_title='Certificat de contrôle',
+        )
+        sampling_template = get_template('entrepot/rapportechantillonage.html')
+        inspection_template = get_template('entrepot/rapport.html')
+        self.assertIn('/entrepot/templates/entrepot/', sampling_template.origin.name)
+        self.assertIn('/entrepot/templates/entrepot/', inspection_template.origin.name)
+
+        sampling = sampling_template.render({
+            'document_print_settings': config, 'numrappechauto': 'ECH-123',
+        })
+        self.assertIn('Prélèvement contrôlé N° ECH-123', sampling)
+        self.assertIn('class="section-heading"', sampling)
+
+        inspection = inspection_template.render({
+            'document_print_settings': config,
+            'inspection': SimpleNamespace(volumein='Cu.Mtrs', weightin='Cu.Mtrs',
+                                          tempin='Cu.Mtrs', innagein='CM'),
+        })
+        self.assertIn('Certificat de contrôle', inspection)
+        self.assertIn('VOLUME IN: Cu.Mtrs', inspection)
+        self.assertNotIn('Cu.Mtrs Cu.Mtrs', inspection)
 
 
 class DocumentPrintViewTests(TestCase):

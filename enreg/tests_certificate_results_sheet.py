@@ -56,20 +56,44 @@ class CertificateResultsSheetTests(SimpleTestCase):
         one_page = self.one_page_pdf()
         config = CertificatePrintSettings(report_copy_count=3, show_results_sheet=True)
         context = {'document_print_settings': config}
-        copy_context = {**context, 'is_copy': True}
-
         with patch('enreg.certificate_pdf.build_certificate_context',
                    return_value=(CERTIFICATE_TEMPLATE, context, 'GASOIL')):
             with patch('enreg.certificate_pdf.render_to_pdf_content',
-                       side_effect=[one_page, one_page, one_page]) as render:
+                       side_effect=[one_page, one_page]) as render:
                 pdf, _ = render_certificate_pdf_content(cargaison=object())
 
-        self.assertEqual(len(PdfReader(BytesIO(pdf)).pages), 4)
+        pages = PdfReader(BytesIO(pdf)).pages
+        self.assertEqual(len(pages), 4)
+        self.assertNotIn('COPIE', pages[0].extract_text())
+        self.assertIn('COPIE', pages[1].extract_text())
+        self.assertIn('COPIE', pages[2].extract_text())
+        self.assertNotIn('COPIE', pages[3].extract_text())
         self.assertEqual(render.call_args_list, [
             call(CERTIFICATE_TEMPLATE, context),
-            call(CERTIFICATE_TEMPLATE, copy_context),
             call(RESULTS_SHEET_TEMPLATE, context),
         ])
+
+    def test_copy_watermark_uses_settings_and_can_be_hidden(self):
+        one_page = self.one_page_pdf()
+        config = CertificatePrintSettings(report_copy_count=2, copy_watermark_text='DUPLICATA')
+        context = {'document_print_settings': config}
+
+        with patch('enreg.certificate_pdf.build_certificate_context',
+                   return_value=(CERTIFICATE_TEMPLATE, context, 'GASOIL')):
+            with patch('enreg.certificate_pdf.render_to_pdf_content', return_value=one_page):
+                pdf, _ = render_certificate_pdf_content(cargaison=object())
+        pages = PdfReader(BytesIO(pdf)).pages
+        self.assertNotIn('DUPLICATA', pages[0].extract_text())
+        self.assertIn('DUPLICATA', pages[1].extract_text())
+
+        config.show_copy_watermark = False
+        with patch('enreg.certificate_pdf.build_certificate_context',
+                   return_value=(CERTIFICATE_TEMPLATE, context, 'GASOIL')):
+            with patch('enreg.certificate_pdf.render_to_pdf_content', return_value=one_page):
+                pdf, _ = render_certificate_pdf_content(cargaison=object())
+        self.assertEqual(len(PdfReader(BytesIO(pdf)).pages), 2)
+        self.assertTrue(all('DUPLICATA' not in page.extract_text()
+                            for page in PdfReader(BytesIO(pdf)).pages))
 
     def test_results_sheet_renders_reference_sections_on_one_page(self):
         config = CertificatePrintSettings(show_logo=False)

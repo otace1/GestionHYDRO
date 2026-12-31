@@ -16,7 +16,7 @@
   .warehouse-report h1 { margin: 0 0 3px; font-size: 1.55rem; font-weight: 700; }
   .warehouse-report p { margin: 0; color: #60767f; font-size: .85rem; }
   .warehouse-report-card { background: #fff; border: 1px solid #d9e3e6; border-radius: 8px; margin-bottom: 16px; }
-  .warehouse-report-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; padding: 15px; }
+  .warehouse-report-filter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; padding: 15px; }
   .warehouse-report-filter label { display: block; margin-bottom: 4px; color: #60767f; font-size: .74rem; font-weight: 700; }
   .warehouse-report-filter .form-control { height: 35px; font-size: .82rem; }
   .warehouse-report-filter .btn { height: 35px; white-space: nowrap; }
@@ -47,7 +47,7 @@
   .warehouse-report-footer .pagination { margin: 0; }
   .warehouse-report-empty { padding: 22px 15px; color: #60767f; font-size: .85rem; }
   @media (max-width: 1050px) { .warehouse-report-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } .warehouse-report-stat { border-bottom: 1px solid #d9e3e6; } }
-  @media (max-width: 850px) { .warehouse-report-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1050px) { .warehouse-report-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) { .warehouse-report { padding: 14px 12px 24px; } .warehouse-report-head { align-items: flex-start; flex-direction: column; } .warehouse-report-filter { grid-template-columns: 1fr; } .warehouse-report-footer { align-items: flex-start; flex-direction: column; } }
 </style>
 <section class="content warehouse-report">
@@ -64,6 +64,7 @@
         <input type="hidden" name="date_from" value="{{ form.cleaned_data.date_from|date:'Y-m-d' }}">
         <input type="hidden" name="date_to" value="{{ form.cleaned_data.date_to|date:'Y-m-d' }}">
         <input type="hidden" name="warehouse" value="{{ form.cleaned_data.warehouse }}">
+        <input type="hidden" name="status" value="{{ form.cleaned_data.status }}">
         <button id="warehouse-export-button" class="btn btn-sm warehouse-report-export" type="submit"><i class="fas fa-file-excel mr-1" aria-hidden="true"></i>Exporter Excel</button>
       </form>
       {% endif %}
@@ -94,6 +95,11 @@
         <label for="{{ form.warehouse.id_for_label }}">{{ form.warehouse.label }}</label>
         {{ form.warehouse }}
         {% for error in form.warehouse.errors %}<div class="warehouse-report-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div>
+        <label for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+        {{ form.status }}
+        {% for error in form.status.errors %}<div class="warehouse-report-error">{{ error }}</div>{% endfor %}
       </div>
       <button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-filter mr-1" aria-hidden="true"></i>Afficher</button>
     </form>

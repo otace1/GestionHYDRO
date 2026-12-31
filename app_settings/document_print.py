@@ -20,8 +20,10 @@ _SRC = re.compile(r'\bsrc\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', re.IGNORE
 # labo and ads. Old copies kept in templates/ are intentionally not listed.
 ACTIVE_PRINT_TEMPLATES = {
     'certificates/certificate.html': 'Certificat de laboratoire',
-    'rapportechantillonage.html': 'Rapport d’échantillonnage',
-    'rapport.html': 'Rapport d’inspection',
+    'rapportechantillonage.html': 'Rapport Hydro · échantillonnage',
+    'rapport.html': 'Rapport Hydro · inspection',
+    'entrepot/rapportechantillonage.html': 'Rapport entrepôt · échantillonnage',
+    'entrepot/rapport.html': 'Rapport entrepôt · inspection',
     'documents/rapportInspection.html': 'Rapport d’inspection (administration)',
     'report/act.html': 'Attestation de codification',
     'report/impression_report.html': 'Rapport des impressions',

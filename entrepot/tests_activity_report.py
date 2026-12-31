@@ -13,7 +13,10 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from accounts.models import AffectationEntrepot, AffectationVille, MyUser, Roles
-from enreg.models import Cargaison, Entrepot, Entrepot_echantillon, Importateur, Inspection, Produit, Ville, Voie
+from enreg.models import (
+    Cargaison, Entrepot, Entrepot_echantillon, Importateur, ImpressionResultat,
+    Inspection, Produit, Ville, Voie,
+)
 
 from .activity_report import WarehouseActivityFilters
 from .tasks import export_warehouse_activity_xlsx
@@ -51,10 +54,62 @@ class WarehouseActivityReportTests(TestCase):
         self.assertNotContains(response, 'CAMION-' + str(self.other.pk))
         self.assertContains(response, 'Exporter Excel')
 
+    def test_status_filter_uses_report_milestones_and_pending_states(self):
+        cargo = Cargaison.objects.get(entrepot=self.assigned)
+        cargo.etat = 'En attente requisition'
+        cargo.save(update_fields=['etat'])
+        choices = dict(WarehouseActivityFilters().fields['status'].choices)
+        self.assertEqual(set(choices), {'', 'sampled', 'inspected', 'pending_requisition', 'to_unload'})
+
+        def filtered_count(status):
+            response = self.client.get(self.url, {'status': status})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context['form'].cleaned_data['status'], status)
+            self.assertIn('status=' + status, response.context['filter_query'])
+            return response.context['summary']['cargo_count']
+
+        self.assertEqual(filtered_count('pending_requisition'), 1)
+        self.assertEqual(filtered_count('sampled'), 0)
+        Entrepot_echantillon.objects.create(idcargaison=cargo)
+        self.assertEqual(filtered_count('sampled'), 1)
+        self.assertEqual(filtered_count('inspected'), 0)
+        Inspection.objects.create(idcargaison=cargo, dens=820, temp=20)
+        self.assertEqual(filtered_count('inspected'), 1)
+        cargo.etat = 'Conforme aux exigences'
+        cargo.save(update_fields=['etat'])
+        ImpressionResultat.objects.create(idcargaison=cargo, isConforme=True)
+        self.assertEqual(filtered_count('to_unload'), 1)
+        ImpressionResultat.objects.create(idcargaison=cargo, isConforme=True)
+        self.assertEqual(filtered_count('to_unload'), 1)
+        cargo.dateDechargement = timezone.now()
+        cargo.save(update_fields=['dateDechargement'])
+        self.assertEqual(filtered_count('to_unload'), 0)
+
+    def test_invalid_status_filter_is_rejected(self):
+        response = self.client.get(self.url, {'status': 'unknown'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('status', response.context['form'].errors)
+        self.assertIsNone(response.context['page'])
+
     def test_main_page_links_to_report(self):
         response = self.client.get(reverse('entrepot'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, f'href="{self.url}"')
+
+    def test_main_register_shows_only_active_stages(self):
+        response = self.client.get(reverse('entrepot'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'tab=pending')
+        self.assertContains(response, 'tab=to_inspect')
+        self.assertContains(response, 'tab=to_unload')
+        self.assertNotContains(response, 'tab=inspected')
+        self.assertNotContains(response, 'tab=completed')
+
+    def test_historical_register_links_open_activity_report(self):
+        for tab in ('inspected', 'completed'):
+            with self.subTest(tab=tab):
+                response = self.client.get(reverse('entrepot'), {'tab': tab})
+                self.assertRedirects(response, self.url)
 
     def test_document_actions_and_inspected_gsv_follow_availability(self):
         cargo = Cargaison.objects.get(entrepot=self.assigned)
@@ -86,11 +141,24 @@ class WarehouseActivityReportTests(TestCase):
         cargo = Cargaison.objects.get(entrepot=self.assigned)
         Entrepot_echantillon.objects.create(idcargaison=cargo)
         url = reverse('rapportechantillonage', args=[cargo.pk])
-        with patch('entrepot.views.render_to_pdf', side_effect=lambda *args: HttpResponse(b'%PDF', content_type='application/pdf')):
+        with patch('entrepot.views.render_to_pdf',
+                   side_effect=lambda *args: HttpResponse(b'%PDF', content_type='application/pdf')) as render:
             inline_response = self.client.get(url, {'view': '1'})
             download_response = self.client.get(url)
+            self.assertEqual(render.call_args.args[0], 'entrepot/rapportechantillonage.html')
         self.assertTrue(inline_response['Content-Disposition'].startswith('inline;'))
         self.assertTrue(download_response['Content-Disposition'].startswith('attachment;'))
+
+    def test_inspection_report_uses_warehouse_template(self):
+        cargo = Cargaison.objects.get(entrepot=self.assigned)
+        AffectationVille.objects.create(username=self.user, ville=self.city)
+        Inspection.objects.create(idcargaison=cargo, dens=820, temp=20)
+        with patch('entrepot.views.num_cert_inspection', return_value=8), \
+             patch('entrepot.views.render_to_pdf',
+                   return_value=HttpResponse(b'%PDF', content_type='application/pdf')) as render:
+            response = self.client.get(reverse('rapport', args=[cargo.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(render.call_args.args[0], 'entrepot/rapport.html')
 
     def test_other_warehouse_filter_cannot_expand_scope(self):
         response = self.client.get(self.url, {'warehouse': str(self.other.pk)})
@@ -123,11 +191,13 @@ class WarehouseActivityReportTests(TestCase):
             delay.assert_not_called()
             task_id = 'ed5ae490-f087-4b1e-89f1-c752fcb1e4ca'
             delay.return_value = SimpleNamespace(id=task_id)
-            accepted = self.client.post(url, {'date_from': today, 'date_to': today, 'warehouse': str(self.assigned.pk)})
+            accepted = self.client.post(url, {'date_from': today, 'date_to': today,
+                                              'warehouse': str(self.assigned.pk), 'status': 'sampled'})
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(accepted.json()['task_id'], task_id)
         self.assertEqual(self.client.session['warehouse_activity_exports'][task_id], [self.assigned.pk])
         self.assertEqual(delay.call_args.args[2], [self.assigned.pk])
+        self.assertEqual(delay.call_args.args[0]['status'], 'sampled')
 
     def test_export_start_requires_csrf(self):
         client = Client(enforce_csrf_checks=True)
@@ -162,9 +232,15 @@ class WarehouseActivityReportTests(TestCase):
     def test_export_task_writes_only_assigned_rows_as_excel_text(self):
         cargo = Cargaison.objects.get(entrepot=self.assigned)
         cargo.immatriculation = '=1+1'
-        cargo.save(update_fields=['immatriculation'])
+        cargo.etat = 'En attente requisition'
+        cargo.save(update_fields=['immatriculation', 'etat'])
+        Cargaison.objects.create(
+            entrepot=self.assigned, importateur=cargo.importateur, produit=cargo.produit,
+            frontiere=cargo.frontiere, voie=cargo.voie, volume=1, provenance='CD',
+            immatriculation='HORS-FILTRE',
+        )
         today = timezone.localdate().isoformat()
-        params = {'date_from': today, 'date_to': today, 'warehouse': ''}
+        params = {'date_from': today, 'date_to': today, 'warehouse': '', 'status': 'pending_requisition'}
         with TemporaryDirectory() as directory:
             storage = FileSystemStorage(location=directory)
             with patch('entrepot.tasks.generated_document_storage', return_value=storage):

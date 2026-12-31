@@ -96,6 +96,8 @@ class CertificatePrintSettings(models.Model):
     report_copy_count = models.PositiveSmallIntegerField(
         default=1, validators=[MinValueValidator(1), MaxValueValidator(10)],
     )
+    show_copy_watermark = models.BooleanField(default=True)
+    copy_watermark_text = models.CharField(max_length=32, default='COPIE', blank=True)
     show_conclusion = models.BooleanField(default=True)
     show_signatures = models.BooleanField(default=True)
     show_footer = models.BooleanField(default=True)

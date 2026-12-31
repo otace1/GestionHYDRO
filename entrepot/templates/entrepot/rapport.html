@@ -1,0 +1,164 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Rapport d’inspection</title>
+  <style>
+    @page { size: A4; margin: 6mm; }
+    body { margin: 0; color: #111; font: 7.6pt/1.2 "Times New Roman", Times, serif; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { vertical-align: top; }
+    .head { width: 95%; margin-bottom: 11mm; }
+    .head .brand { width: 42%; text-align: center; padding: 2px 9px 0 0; vertical-align: top; }
+    .head .brand div { margin-bottom: 3px; }
+    .head .brand img { width: 90px; height: auto; margin: 4px 0; }
+    .head .details { width: 58%; border: .6pt solid #222; padding: 5px 7px; }
+    .head .details div { margin-bottom: 2px; }
+    .head .details div:last-child { margin-bottom: 0; }
+    .section { margin-bottom: 11px; break-inside: avoid; }
+    .matrix { font-size: 7.2pt; }
+    .matrix td, .matrix th { border: .55pt solid #222; padding: 3px 4px; vertical-align: middle; }
+    .matrix th { font-weight: normal; text-align: center; }
+    .matrix .value { text-align: center; }
+    .matrix .number { text-align: right; white-space: nowrap; }
+    .matrix .section-title { text-align: center; font-weight: normal; padding: 3px; }
+    .matrix .total { font-weight: bold; }
+    .seal-table td { text-align: center; }
+    .measurements td { text-align: center; font-size: 6.5pt; padding: 3px 2px; white-space: nowrap; }
+    .arrival { font-size: 6.8pt; }
+    .arrival th, .arrival td { text-align: center; padding: 3px 2px; }
+    .comparison { margin-bottom: 11px; }
+    .comparison > tbody > tr > td { width: 33.333%; vertical-align: top; padding: 0; }
+    .comparison .matrix { font-size: 7pt; }
+    .comparison .matrix td, .comparison .matrix th { padding: 3px 3px; }
+    .comparison .matrix td:first-child { white-space: nowrap; }
+    .comparison td + td .matrix { border-left: 0; }
+    .comparison td + td .matrix td:first-child,
+    .comparison td + td .matrix th:first-child { border-left: 0; }
+    .comparison .matrix tr { height: 20px; }
+    .comparison .matrix .group-title { height: 20px; }
+    .final-row { margin-bottom: 15px; }
+    .final-row > tbody > tr > td { vertical-align: top; padding: 0; }
+    .final-row .difference { width: 37%; }
+    .final-row .charges { width: 63%; padding-top: 20px; }
+    .charges .matrix td, .charges .matrix th { text-align: center; }
+    .signatures { margin-top: 16px; text-align: center; break-inside: avoid; }
+    .signatures td { width: 50%; padding: 0 10px; }
+    .signatures .sign-space { height: 24px; }
+    .signatures small { font-size: 7pt; }
+  </style>
+</head>
+<body>
+  <table class="head"><tr>
+    <td class="brand">
+      <div>{{ document_print_settings.country_name|default:'REPUBLIQUE DEMOCRATIQUE DU CONGO' }}</div>
+      <div>{{ document_print_settings.issuer_name|default:'OFFICE CONGOLAIS DE CONTROLE' }}</div>
+      <img src="{% static 'img/occ.png' %}" alt="Logo OCC">
+      <div>DIRECTION PROVINCIALE {% if province == 'ITURI' %}DE L'{% else %}DU{% endif %} {{ province }}</div>
+    </td>
+    <td class="details">
+      <div>{{ document_print_settings.inspection_report_title|default:'INSPECTION CERTIFICATE' }} N° : {{ numCertInspection }}</div>
+      <div>MATRC. TRUCK / TOWED : {{ cargaison.immatriculation }}</div>
+      <div>ENTRANCE : {{ cargaison.frontiere }}</div>
+      <div>ARRIVAL DATE : {{ cargaison.dateheurecargaison|date:"j F Y H:i" }}</div>
+      <div>ORIGIN : {{ cargaison.provenance.name }}</div>
+      <div>PROVENANCE : {{ cargaison.provenance.name }}</div>
+      <div>PRODUCT : {{ cargaison.produit }}</div>
+      <div>OPERATION DATE : {{ inspection.dateinspection|date:"j F Y H:i" }}</div>
+      <div>RECEIVER : {{ cargaison.importateur }}</div>
+      <div>CONSIGNER : {{ cargaison.entrepot }}</div>
+    </td>
+  </tr></table>
+
+  <section class="section">
+    <table class="matrix seal-table"><tr><th class="section-title">{{ document_print_settings.inspection_seals_heading|default:'LOWER SEALS' }}</th></tr>
+      <tr><td>{% for item in seal %}{% if not forloop.first %} &nbsp; · &nbsp; {% endif %}{{ item.manifoldnumber }} | {{ item.sealstate }}{% empty %}—{% endfor %}</td></tr>
+    </table>
+  </section>
+
+  <section class="section">
+    <table class="matrix measurements"><tr>
+      <td>VOLUME IN: {{ inspection.volumein|default_if_none:'—' }}</td>
+      <td>WEIGHT IN: {{ inspection.weightin|default_if_none:'—' }}</td>
+      <td>TEMP.IN: {{ inspection.tempin|default_if_none:'—' }}</td>
+      <td>TABLE USED: 54B</td>
+      <td>INNAGE IN: {{ inspection.innagein|default_if_none:'—' }}</td>
+    </tr></table>
+  </section>
+
+  <section class="section">
+    <table class="matrix arrival">
+      <colgroup><col style="width:6%"><col style="width:12%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>
+      <thead>
+        <tr><th class="section-title" colspan="9">{{ document_print_settings.inspection_arrival_heading|default:'ON ARRIVAL AND TO BE DISCHARGED' }}</th></tr>
+        <tr><th>COMP</th><th>UPPER SEAL</th><th>INNAGE</th><th>GOV</th><th>TEMP.C°</th><th>DEN.AT 15°C</th><th>V.C.F.T.54B</th><th>GSV</th><th>MTA</th></tr>
+      </thead>
+      <tbody>
+        {% for data in compartiment %}<tr>
+          <td>{{ data.compart }}</td><td>{{ data.sealNumber }}</td><td>{{ data.innage }}</td>
+          <td>{{ data.gov|floatformat:3 }}</td><td>{{ data.tempcomp|floatformat:2 }}</td><td>{{ densite }}</td>
+          <td>{{ data.vcf }}</td><td>{{ data.gsv|floatformat:3 }}</td><td>{{ data.mta }}</td>
+        </tr>{% endfor %}
+        <tr class="total"><td></td><td></td><td>TOTAL</td><td>{{ govTotal|floatformat:3 }}</td><td></td><td></td><td>TOTAL</td><td>{{ gsvTotal|floatformat:3 }}</td><td>{{ mtaTotal|floatformat:3 }}</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <table class="comparison"><tr>
+    <td><table class="matrix"><tr><th class="group-title" colspan="2">{{ document_print_settings.inspection_specifications_heading|default:'SPECIFICATIONS' }}</th></tr>
+      <tr><td>DENSITY/T° OBS</td><td>{{ densite }}</td></tr>
+      <tr><td>COLOR</td><td>{{ color }}</td></tr>
+      <tr><td>ASPECT</td><td>{{ aspect }}</td></tr>
+      <tr><td>ODOR</td><td>{{ odor }}</td></tr>
+    </table></td>
+    <td><table class="matrix"><tr><th class="group-title" colspan="2">L.T. QUANTITY</th></tr>
+      <tr><td>GOV</td><td>{{ govLt|floatformat:3 }}</td></tr>
+      <tr><td>GSV</td><td>{{ gsvLt|floatformat:3 }}</td></tr>
+      <tr><td>MTV</td><td>{{ mtvLt|floatformat:3 }}</td></tr>
+      <tr><td>MTA</td><td>{{ mtaLt|floatformat:3 }}</td></tr>
+    </table></td>
+    <td><table class="matrix"><tr><th class="group-title" colspan="2">RECEIVER METER READ IN CUBIC METER</th></tr>
+      <tr><td>METER BEFORE</td><td>{{ inspection.meterbefore }}</td></tr>
+      <tr><td>METER AFTER</td><td>{{ inspection.meterafter }}</td></tr>
+      <tr><td>GOV METER</td><td>{{ govmeter|floatformat:3 }}</td></tr>
+      <tr><td>GSV METER</td><td>{{ gsvMeter|floatformat:3 }}</td></tr>
+    </table></td>
+  </tr></table>
+
+  <table class="comparison"><tr>
+    <td><table class="matrix"><tr><th class="group-title" colspan="3">DIFFERENCE L.T./TANKER</th></tr>
+      <tr><td>GOV</td><td>{{ govLtTanker|floatformat:3 }}</td><td>{{ prLtTanker|floatformat:3 }}</td></tr>
+      <tr><td>GSV</td><td>{{ gsvLtTanker|floatformat:3 }}</td><td>{{ prGsvLtTanker|floatformat:3 }}</td></tr>
+      <tr><td>MTV</td><td>{{ mtvLtTanker|floatformat:3 }}</td><td>{{ prMtvLtTanker|floatformat:3 }}</td></tr>
+      <tr><td>MTA</td><td>{{ mtaLtTanker|floatformat:3 }}</td><td>{{ prMtaLtTanker|floatformat:3 }}</td></tr>
+    </table></td>
+    <td><table class="matrix"><tr><th class="group-title" colspan="2">CERTIFIED QUANTITY</th></tr>
+      <tr><td>GOV</td><td>{{ govMax|floatformat:3 }}</td></tr>
+      <tr><td>GSV</td><td>{{ gsvMax|floatformat:3 }}</td></tr>
+      <tr><td>MTA</td><td>{{ mtaMax|floatformat:3 }}</td></tr>
+    </table></td>
+    <td><table class="matrix"><tr><th class="group-title" colspan="2">DIFFERENCE TANKER/METER</th></tr>
+      <tr><td>GOV</td><td>{{ govTankerMeter|floatformat:3 }}</td></tr>
+      <tr><td>GSV</td><td>{{ gsvTankerMeter|floatformat:3 }}</td></tr>
+      <tr><td>MTA</td><td>{{ mtaTankerMeter|floatformat:3 }}</td></tr>
+    </table></td>
+  </tr></table>
+
+  <table class="final-row"><tr>
+    <td class="difference"><table class="matrix"><tr><th colspan="3">DIFFERENCE L.T./METER</th></tr>
+      <tr><td>GOV</td><td>{{ govLtMeter|floatformat:3 }}</td><td>{{ prLtMeter|floatformat:3 }}</td></tr>
+      <tr><td>GSV</td><td>{{ gsvLtMeter|floatformat:3 }}</td><td>{{ prGsvLtMeter|floatformat:3 }}</td></tr>
+      <tr><td>MTA</td><td>{{ mtaLtMeter|floatformat:3 }}</td><td>{{ prMtaLtMeter|floatformat:3 }}</td></tr>
+    </table></td>
+    <td class="charges"><table class="matrix"><tr><th>CUBIC METER PRICE IN $</th><th>FRAIS OCC A PAYER</th></tr>
+      <tr><td>11 USD</td><td>{{ fraisOcc|floatformat:3 }} USD</td></tr>
+    </table></td>
+  </tr></table>
+
+  <table class="signatures"><tr><td>RECEIVER REPRESENTATIVE</td><td>{{ document_print_settings.inspection_inspector_heading|default:'INSPECTOR' }}</td></tr>
+    <tr><td class="sign-space"></td><td class="sign-space"></td></tr>
+    <tr><td><small>(Name &amp; Signature)</small></td><td><small>(Name &amp; Signature)</small></td></tr>
+  </table>
+</body>
+</html>

@@ -18,13 +18,14 @@ class CertificatePrintSettingsForm(forms.ModelForm):
             'logo', 'show_logo', 'page_size', 'page_margin_mm', 'logo_width_px',
             'apply_page_format_to_all',
             'document_reference', 'country_name', 'issuer_name', 'province_prefix',
-            'laboratory_name', 'report_title', 'report_copy_count',
+            'laboratory_name', 'report_title', 'report_copy_count', 'copy_watermark_text',
             'product_heading', 'sample_heading',
             'analysis_heading', 'requirements_label', 'results_label', 'method_label',
             'decision_rule', 'result_scope_text', 'footer_text',
             'show_client_details', 'show_report_issuance_place',
             'show_report_issuance_date', 'show_test_date',
             'show_sample_details', 'show_analysis', 'show_results_sheet',
+            'show_copy_watermark',
             'show_conclusion', 'show_signatures', 'show_footer', 'show_verification_qr',
             'sampling_report_title', 'sampling_agent_heading', 'sampling_client_heading',
             'sampling_goods_heading', 'inspection_report_title', 'inspection_seals_heading',
@@ -45,6 +46,7 @@ class CertificatePrintSettingsForm(forms.ModelForm):
             'laboratory_name': 'Nom du laboratoire',
             'report_title': 'Titre du certificat',
             'report_copy_count': "Nombre d'exemplaires du rapport d'essai (original inclus)",
+            'copy_watermark_text': 'Texte du filigrane des copies',
             'product_heading': 'Rubrique produit',
             'sample_heading': "Rubrique identification de l'échantillon",
             'analysis_heading': 'Rubrique paramètres',
@@ -61,6 +63,7 @@ class CertificatePrintSettingsForm(forms.ModelForm):
             'show_sample_details': "Afficher l'identification de l'échantillon",
             'show_analysis': "Afficher le tableau d'analyses",
             'show_results_sheet': 'Joindre la fiche des résultats au certificat',
+            'show_copy_watermark': 'Afficher le filigrane sur les copies',
             'show_conclusion': 'Afficher la conclusion',
             'show_signatures': 'Afficher les signatures',
             'show_footer': 'Afficher le pied de page',
@@ -107,6 +110,14 @@ class CertificatePrintSettingsForm(forms.ModelForm):
         if not 40 <= value <= 140:
             raise ValidationError('Indiquez une largeur entre 40 et 140 px.')
         return value
+
+    def clean(self):
+        cleaned = super().clean()
+        text = (cleaned.get('copy_watermark_text') or '').strip()
+        cleaned['copy_watermark_text'] = text
+        if cleaned.get('show_copy_watermark') and not text:
+            self.add_error('copy_watermark_text', 'Indiquez le texte du filigrane ou masquez-le.')
+        return cleaned
 
 
 class DocumentPrintProfileForm(forms.ModelForm):
