@@ -54,8 +54,8 @@ class DocumentPrintFormatTests(SimpleTestCase):
 
         for side in ('gauche', 'droite'):
             name = f'Prénom {side.capitalize()}'
-            positions = [markup.index(f'Fonction {side}'), markup.index(name),
-                         markup.index(f'Titre {side}'), markup.index(f'base64,{side.upper()}')]
+            positions = [markup.index(f'Titre {side}'), markup.index(name),
+                         markup.index(f'Fonction {side}'), markup.index(f'base64,{side.upper()}')]
             self.assertEqual(positions, sorted(positions))
             self.assertNotIn('signature-space', markup[positions[0]:positions[2]])
 

@@ -357,9 +357,9 @@
                     <tr>
                         <td class="text-center w-50 font-10-5">
                             <div class="signature-details">
-                                {% if signGauche.fonction %}<div>{{ signGauche.fonction }}</div>{% endif %}
-                                {% if signGauche.first_name or signGauche.last_name %}<div><b class="b">{{ signGauche.first_name }} {{ signGauche.last_name }}</b></div>{% endif %}
                                 {% if signGauche.poste %}<div>{{ signGauche.poste }}</div>{% endif %}
+                                {% if signGauche.first_name or signGauche.last_name %}<div><b class="b">{{ signGauche.first_name }} {{ signGauche.last_name }}</b></div>{% endif %}
+                                {% if signGauche.fonction %}<div>{{ signGauche.fonction }}</div>{% endif %}
                             </div>
                             <div class="signature-space">
                                 {% if signGaucheSignatureUri %}<img src="{{ signGaucheSignatureUri }}" class="signature"/>{% endif %}
@@ -367,9 +367,9 @@
                         </td>
                         <td class="text-center w-50 font-10-5">
                             <div class="signature-details">
-                                {% if signDroite.fonction %}<div>{{ signDroite.fonction }}</div>{% endif %}
-                                {% if signDroite.first_name or signDroite.last_name %}<div><b class="b">{{ signDroite.first_name }} {{ signDroite.last_name }}</b></div>{% endif %}
                                 {% if signDroite.poste %}<div>{{ signDroite.poste }}</div>{% endif %}
+                                {% if signDroite.first_name or signDroite.last_name %}<div><b class="b">{{ signDroite.first_name }} {{ signDroite.last_name }}</b></div>{% endif %}
+                                {% if signDroite.fonction %}<div>{{ signDroite.fonction }}</div>{% endif %}
                             </div>
                             <div class="signature-space">
                                 {% if signDroiteSignatureUri %}<img src="{{ signDroiteSignatureUri }}" class="signature"/>{% endif %}
