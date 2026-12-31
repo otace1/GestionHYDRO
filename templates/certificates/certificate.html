@@ -235,7 +235,7 @@
                     class="b">Lieu d’émission du rapport : {{ province }}</b></span><br>
             <span><b
                     class="b">Date d'émission du rapport : {{ date_impression_document|date:"d/m/Y" }}</b></span><br>
-            <span><b class="b">Date d'essais : {{ date_resultat|date:"d/m/Y H:i" }}</b></span>
+            <span><b class="b">Date d'essais : {{ date_resultat|date:"d/m/Y" }}</b></span>
         </td>
         {% if document_print_settings.show_client_details != False %}<td class="w-37 font-10 v-top">
             <span><b class="b"><span class="u">Client : </span>{{ cargaison.importateur }}</b></span><br/>
