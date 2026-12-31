@@ -153,10 +153,13 @@
             border-collapse: collapse;
         }
 
-        .header-compact {
+        .certificate-header-line {
+            line-height: 1.3;
+            margin-bottom: 1px;
+        }
 
-            line-height: 1.1;
-
+        .certificate-header-line:last-child {
+            margin-bottom: 0;
         }
 
         .u {
@@ -200,11 +203,11 @@
             {% if occ_logo_data_uri %}<img src="{{ occ_logo_data_uri }}" class="logo-occ" alt="Logo OCC"/>{% endif %}
         </td>
         <!-- HEADER -->
-        <td class="text-center font-13 w-80 header-compact">
-            <b class="b">{{ document_print_settings.country_name|default:'REPUBLIQUE DEMOCRATIQUE DU CONGO' }}</b><br/>
-            <b class="b">{{ document_print_settings.issuer_name|default:'OFFICE CONGOLAIS DE CONTROLE' }}</b><br/>
-            <b class="b">{{ document_print_settings.province_prefix|default:'DIRECTION PROVINCIALE DU' }} {{ province }}</b><br/>
-            {{ laboratoireData }}
+        <td class="text-center font-13 w-80">
+            <div class="certificate-header-line"><b class="b">{{ document_print_settings.country_name|default:'REPUBLIQUE DEMOCRATIQUE DU CONGO' }}</b></div>
+            <div class="certificate-header-line"><b class="b">{{ document_print_settings.issuer_name|default:'OFFICE CONGOLAIS DE CONTROLE' }}</b></div>
+            <div class="certificate-header-line"><b class="b">{{ document_print_settings.province_prefix|default:'DIRECTION PROVINCIALE DU' }} {{ province }}</b></div>
+            {% if laboratoireData %}<div class="certificate-header-line">{{ laboratoireData }}</div>{% endif %}
         </td>
         <!-- PAGE / QR -->
         <td class="w-10 text-right v-top">
